@@ -80,6 +80,9 @@ class Task(BaseModel):
     accepted_by: Optional[str] = None
     accepted_at: Optional[str] = None
     completed_at: Optional[str] = None
+    # New fields for pending completion workflow
+    marked_done_at: Optional[str] = None
+    marked_done_by: Optional[str] = None
 
 class TaskCreate(BaseModel):
     title: str = Field(..., min_length=5, max_length=100, description="Short but descriptive title")
@@ -105,3 +108,6 @@ class TaskOut(BaseModel):
     accepted_at: Optional[str] = None
     completed_at: Optional[str] = None
     completed_by: Optional[str] = None
+    # New fields for pending completion workflow
+    marked_done_at: Optional[str] = None
+    marked_done_by: Optional[str] = None
