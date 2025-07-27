@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SkillSwap Sign Up</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="logo">
+      <img src="./assets/logo-placeholder.png" alt="SkillSwap Logo" class="logo-img">
+      SkillSwap
+    </div>
+  </nav>
+
+  <main class="login-container fade-in">
+    <section class="login-box">
+      <h1 class="headline">Join SkillSwap PUP</h1>
+      <p class="subhead">Connect with fellow Iskos and start skill swapping</p>
+
+      <div class="steps">
+        <div class="circle active">1</div>
+        <span class="active-text">Details</span>
+        <div class="arrow">➔</div>
+        <div class="circle inactive">2</div>
+        <span class="inactive-text">Verify</span>
+      </div>
+
+      <form class="login-form" id="signup-form">
+        <label for="firstName">First Name</label>
+        <input type="text" id="firstName" placeholder="Juan" required />
+        <small id="fname-error" class="error-msg hidden">Only letters allowed in First Name</small>
+
+        <label for="lastName">Last Name</label>
+        <input type="text" id="lastName" placeholder="Dela Cruz" required />
+        <small id="lname-error" class="error-msg hidden">Only letters allowed in Last Name</small>
+
+        <label for="email">PUP Email Address</label>
+        <input type="email" id="email" name="email" placeholder="Email" required />
+        <small id="email-error" class="error-msg hidden">Email must end with @iskolarngbayan.pup.edu.ph</small>
+        <small id="email-exists" class="error-msg hidden">Email already in use!</small>
+        <small>Use your official PUP Webmail address for verification</small>
+
+        <div class="checkboxes">
+          <label><input type="checkbox" id="checkbox1" required /> I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a></label>
+          <label><input type="checkbox" id="checkbox2" required /> I confirm that I am a current PUP student with a valid PUP Webmail account</label>
+        </div>
+        <small id="checkbox-error" class="error-msg hidden">Please check all boxes to continue</small>
+
+        <button type="button" id="signup-btn">Verify Email</button>
+      </form>
+    </section>
+
+    <section class="auth-info-box">
+      <h3>What You'll Get</h3>
+      <p>Access to thousands of skilled Iskos</p>
+      <p>Earn points for helping others</p>
+      <p>Build your professional profile</p>
+      <p>Safe, verified student community</p>
+    </section>
+
+    <section class="bottom-links">
+      <p>Already have an account? <a href="index.html">Sign In</a></p>
+      <h4>Need Help?</h4>
+      <ul>
+        <li>• <a href="#">Contact Support</a></li>
+        <li>By signing up, you'll receive a verification email to your PUP account.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="./js/script.js"></script>
+</body>
+</html>

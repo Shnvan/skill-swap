@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SkillSwap Login</title>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="logo">
+      <img src="./assets/logo-placeholder.png" alt="SkillSwap Logo" class="logo-img">
+      SkillSwap
+    </div>
+  </nav>
+
+  <main class="login-container fade-in">
+    <section class="login-box">
+      <h1 class="headline">Welcome Back, Isko!</h1>
+      <p class="subhead">Sign in to your SkillSwap PUP account</p>
+
+      <div class="steps">
+        <div class="circle active">1</div>
+        <span class="active-text">Login</span>
+        <div class="arrow">➔</div>
+        <div class="circle inactive">2</div>
+        <span class="inactive-text">Verify</span>
+      </div>
+
+      <form class="login-form" id="login-form">
+        <label for="email">PUP Webmail Required</label>
+        <input type="email" id="email" name="email" placeholder="Email" required />
+        <small id="email-exists" class="error-msg hidden">Account not found!</small>
+        <small id="email-error" class="error-msg hidden">Email must end with @iskolarngbayan.pup.edu.ph</small>
+
+        <button type="button" id="login-btn">SEND OTP</button>
+      </form>
+    </section>
+
+    <section class="auth-info-box">
+      <h3>Secure Authentication</h3>
+      <p>PUP Webmail verification required</p>
+      <p>Two-factor authentication with OTP</p>
+      <p>Verified student community only</p>
+    </section>
+
+    <section class="bottom-links">
+      <p>Don't have an account? <a href="signup.html">Join SkillSwap PUP</a></p>
+      <h4>Need Help?</h4>
+      <ul>
+        <li>• <a href="#">Contact Support</a></li>
+        <li>Having trouble with your PUP email? <a href="#">Contact PUP IT support.</a></li>
+      </ul>
+    </section>
+  </main>
+
+  <script src="./js/script.js"></script>
+</body>
+</html>

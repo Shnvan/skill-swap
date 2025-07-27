@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>SkillSwap Task Feed</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script defer src="task-feed.js"></script>
+</head>
+<body>
+  <div class="task-feed-container">
+    <div class="task-feed-header">
+      <div>
+        <h1>Task Feed</h1>
+        <p>Browse available tasks and help fellow Iskos</p>
+      </div>
+      <button class="post-task-btn">+ POST NEW TASK</button>
+    </div>
+
+    
+
+    <p class="showing-tasks" id="showing-count"></p>
+
+    <!-- 🧠 Injected here by JS -->
+    <div id="task-feed-list" class="task-feed-cards"></div>
+
+    <div id="popup-modal" class="popup-modal hidden">
+  <div class="popup-content">
+    <button class="close-popup" aria-label="Close popup">×</button>
+    <!-- Content injected by JS -->
+  </div>
+</div>
+
+
+  </div>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>SkillSwap OTP Verification</title>
+    <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+    <nav class="navbar">
+    <div class="logo">
+        <img src="./assets/logo-placeholder.png" alt="SkillSwap Logo" class="logo-img">
+        SkillSwap
+    </div>
+</nav>
+
+
+    <main class="login-container fade-in">
+        <section class="login-box">
+            <h1 class="headline">Verify Your Identity</h1>
+            <p class="subhead">Enter the verification code sent to your PUP email</p>
+
+            <div class="steps">
+                <div class="circle inactive">1</div>
+                <span class="inactive-text">Login</span>
+                <div class="arrow">➔</div>
+                <div class="circle active">2</div>
+                <span class="active-text">Verify</span>
+            </div>
+
+            <form class="login-form otp-form">
+                <label>We've sent a 6-digit code to your PUP email: <strong>123456</strong></label>
+                <div class="otp-inputs">
+                    <input type="text" maxlength="1" />
+                    <input type="text" maxlength="1" />
+                    <input type="text" maxlength="1" />
+                    <span class="dot">•</span>
+                    <input type="text" maxlength="1" />
+                    <input type="text" maxlength="1" />
+                    <input type="text" maxlength="1" />
+                </div>
+                <button type="button" id="verify-btn">Verify & Sign In</button>
+                <a href="index.html" class="back-link">Back to Login</a>
+            </form>
+        </section>
+
+        <section class="auth-info-box">
+            <h3>Why OTP?</h3>
+            <p>Extra security for your account</p>
+            <p>Code sent to your PUP Outlook</p>
+            <p>Valid for 2 minutes only</p>
+        </section>
+
+        <section class="bottom-links">
+            <p>Don't have an account? <a href="signup.html">Join SkillSwap PUP</a></p>
+            <h4>Need Help?</h4>
+            <ul>
+                <li>• <a href="#">Contact Support</a></li>
+                <li>Didn't receive the code? Check your spam folder or <a href="#">resend</a>.</li>
+            </ul>
+        </section>
+    </main>
+
+    <script src="./js/script.js"></script>
+</body>
+</html>
