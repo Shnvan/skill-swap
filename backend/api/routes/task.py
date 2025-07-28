@@ -99,7 +99,7 @@ def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
     
     Args:
         task_id: The task identifier
-        status: The task status (open, accepted, pending_completion, completed)
+        status: The task status (open, accepted, completed)
         
     Returns:
         Optional[Dict]: Task data if found, None otherwise
@@ -107,7 +107,7 @@ def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
     if not task_id or not task_id.strip():
         return None
         
-    if not status or status not in ["open", "accepted", "pending_completion", "completed"]:
+    if not status or status not in ["open", "accepted", "completed"]:
         return None
         
     try:
@@ -367,8 +367,6 @@ async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_
             "accepted_at": None,
             "completed_at": None,
             "completed_by": None,
-            "marked_done_at": None,
-            "marked_done_by": None,
             "version": 1
         }
         
@@ -491,11 +489,6 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
                         status_code=409, 
                         detail=f"This task has already been accepted by another user{' (' + accepter + ')' if accepter else ''}."
                     )
-                elif status == "pending_completion":
-                    raise HTTPException(
-                        status_code=409, 
-                        detail="This task is pending completion approval and cannot be accepted."
-                    )
                 elif status == "completed":
                     raise HTTPException(
                         status_code=409, 
@@ -535,8 +528,6 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
             "posted_by": task["posted_by"],
             "accepted_by": user_id,
             "accepted_at": current_time,
-            "marked_done_at": None,
-            "marked_done_by": None,
             "version": task.get("version", 1) + 1
         }
         
@@ -561,11 +552,10 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
             detail="An unexpected error occurred while accepting the task. Please try again later."
         )
 
-@router.post("/{task_id}/mark-as-done", response_model=TaskOut)
-async def mark_task_as_done(task_id: str, user_id: str = Depends(get_current_user_id)):
+@router.post("/{task_id}/complete", response_model=TaskOut)
+async def complete_task(task_id: str, user_id: str = Depends(get_current_user_id)):
     """
-    Mark an accepted task as done (pending completion approval)
-    Only the user who accepted the task can mark it as done
+    Complete an accepted task with comprehensive validation
     """
     
     # Input validation
@@ -576,7 +566,7 @@ async def mark_task_as_done(task_id: str, user_id: str = Depends(get_current_use
         )
     
     # Validate user exists
-    await validate_user_exists(user_id, "mark tasks as done")
+    await validate_user_exists(user_id, "complete tasks")
     
     try:
         # Get current accepted task
@@ -595,29 +585,18 @@ async def mark_task_as_done(task_id: str, user_id: str = Depends(get_current_use
                 if status == "open":
                     raise HTTPException(
                         status_code=400, 
-                        detail="This task has not been accepted yet. You must accept the task before marking it as done."
+                        detail="This task has not been accepted yet. You must accept the task before completing it."
                     )
-                elif status == "pending_completion":
-                    marked_by = latest_task.get("marked_done_by")
-                    if marked_by == user_id:
-                        raise HTTPException(
-                            status_code=409, 
-                            detail="You have already marked this task as done. Please wait for the task creator to approve completion."
-                        )
-                    else:
-                        raise HTTPException(
-                            status_code=409, 
-                            detail="This task has already been marked as done by someone else."
-                        )
                 elif status == "completed":
+                    completer = latest_task.get("completed_by")
                     raise HTTPException(
                         status_code=409, 
-                        detail="This task has already been completed."
+                        detail=f"This task has already been completed{' by ' + completer if completer else ''}."
                     )
                 else:
                     raise HTTPException(
-                        status_code=400, 
-                        detail="This task is not in a state that can be marked as done."
+                        status_code=404, 
+                        detail="This task is not in a state that can be completed."
                     )
         
         # Validate user permission
@@ -625,122 +604,16 @@ async def mark_task_as_done(task_id: str, user_id: str = Depends(get_current_use
             accepter = task.get("accepted_by")
             raise HTTPException(
                 status_code=403, 
-                detail=f"You can only mark tasks as done that you have accepted. This task was accepted by {accepter if accepter else 'another user'}."
-            )
-        
-        # Check if already marked as done (race condition protection)
-        pending_task = get_task_by_composite_key(task_id.strip(), "pending_completion")
-        if pending_task:
-            marked_by = pending_task.get("marked_done_by")
-            raise HTTPException(
-                status_code=409, 
-                detail=f"This task was just marked as done{' by ' + marked_by if marked_by else ''}."
-            )
-        
-        # Create new pending_completion status entry
-        current_time = datetime.utcnow().isoformat()
-        update_data = {
-            "title": task["title"],
-            "description": task["description"],
-            "tags": task["tags"],
-            "location": task.get("location"),
-            "time": task.get("time"),
-            "timestamp": task["timestamp"],
-            "posted_by": task["posted_by"],
-            "accepted_by": task["accepted_by"],
-            "accepted_at": task["accepted_at"],
-            "marked_done_at": current_time,
-            "marked_done_by": user_id,
-            "version": task.get("version", 1) + 1
-        }
-        
-        updated_task = update_task_status(task_id.strip(), "accepted", "pending_completion", update_data)
-        logger.info(f"Task {task_id} successfully marked as done by user {user_id}")
-        
-        return TaskOut(**updated_task)
-        
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error marking task as done {task_id}: {error_code}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Database error occurred while marking task as done. Please try again."
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error marking task as done {task_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="An unexpected error occurred while marking the task as done. Please try again later."
-        )
-
-@router.post("/{task_id}/approve-completion", response_model=TaskOut)
-async def approve_task_completion(task_id: str, user_id: str = Depends(get_current_user_id)):
-    """
-    Approve task completion (move from pending_completion to completed)
-    Only the task creator can approve completion
-    """
-    
-    # Input validation
-    if not task_id or not task_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Task ID cannot be empty."
-        )
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "approve task completion")
-    
-    try:
-        # Get current pending_completion task
-        task = get_task_by_composite_key(task_id.strip(), "pending_completion")
-        
-        if not task:
-            # Check if task exists in any status
-            latest_task = get_latest_task_status(task_id.strip())
-            if not latest_task:
-                raise HTTPException(
-                    status_code=404, 
-                    detail=f"Task with ID '{task_id}' does not exist."
-                )
-            else:
-                status = latest_task.get("status")
-                if status == "open":
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task is still open and has not been marked as done yet."
-                    )
-                elif status == "accepted":
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task is accepted but has not been marked as done yet."
-                    )
-                elif status == "completed":
-                    raise HTTPException(
-                        status_code=409, 
-                        detail="This task has already been completed."
-                    )
-                else:
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task is not in a state that can be approved for completion."
-                    )
-        
-        # Validate user permission - only task creator can approve
-        if task.get("posted_by") != user_id:
-            poster = task.get("posted_by")
-            raise HTTPException(
-                status_code=403, 
-                detail=f"You can only approve completion for tasks you created. This task was created by {poster if poster else 'another user'}."
+                detail=f"You can only complete tasks that you have accepted. This task was accepted by {accepter if accepter else 'another user'}."
             )
         
         # Check if already completed (race condition protection)
         completed_task = get_task_by_composite_key(task_id.strip(), "completed")
         if completed_task:
+            completer = completed_task.get("completed_by")
             raise HTTPException(
                 status_code=409, 
-                detail="This task completion has already been approved."
+                detail=f"This task was just completed{' by ' + completer if completer else ''}."
             )
         
         # Create new completed status entry
@@ -755,15 +628,13 @@ async def approve_task_completion(task_id: str, user_id: str = Depends(get_curre
             "posted_by": task["posted_by"],
             "accepted_by": task["accepted_by"],
             "accepted_at": task["accepted_at"],
-            "marked_done_at": task["marked_done_at"],
-            "marked_done_by": task["marked_done_by"],
             "completed_at": current_time,
-            "completed_by": task["marked_done_by"],  # The person who marked it as done
+            "completed_by": user_id,
             "version": task.get("version", 1) + 1
         }
         
-        updated_task = update_task_status(task_id.strip(), "pending_completion", "completed", update_data)
-        logger.info(f"Task {task_id} completion approved by creator {user_id}")
+        updated_task = update_task_status(task_id.strip(), "accepted", "completed", update_data)
+        logger.info(f"Task {task_id} successfully completed by user {user_id}")
         
         return TaskOut(**updated_task)
         
@@ -771,129 +642,22 @@ async def approve_task_completion(task_id: str, user_id: str = Depends(get_curre
         raise
     except ClientError as e:
         error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error approving task completion {task_id}: {error_code}")
+        logger.error(f"DynamoDB error completing task {task_id}: {error_code}")
         raise HTTPException(
             status_code=500, 
-            detail="Database error occurred while approving task completion. Please try again."
+            detail="Database error occurred while completing task. Please try again."
         )
     except Exception as e:
-        logger.error(f"Unexpected error approving task completion {task_id}: {str(e)}")
+        logger.error(f"Unexpected error completing task {task_id}: {str(e)}")
         raise HTTPException(
             status_code=500, 
-            detail="An unexpected error occurred while approving task completion. Please try again later."
-        )
-
-@router.post("/{task_id}/reject-completion", response_model=TaskOut)
-async def reject_task_completion(task_id: str, user_id: str = Depends(get_current_user_id)):
-    """
-    Reject task completion (move from pending_completion back to accepted)
-    Only the task creator can reject completion
-    """
-    
-    # Input validation
-    if not task_id or not task_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Task ID cannot be empty."
-        )
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "reject task completion")
-    
-    try:
-        # Get current pending_completion task
-        task = get_task_by_composite_key(task_id.strip(), "pending_completion")
-        
-        if not task:
-            # Check if task exists in any status
-            latest_task = get_latest_task_status(task_id.strip())
-            if not latest_task:
-                raise HTTPException(
-                    status_code=404, 
-                    detail=f"Task with ID '{task_id}' does not exist."
-                )
-            else:
-                status = latest_task.get("status")
-                if status == "open":
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task is still open and has not been marked as done yet."
-                    )
-                elif status == "accepted":
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task is already in accepted status and has not been marked as done."
-                    )
-                elif status == "completed":
-                    raise HTTPException(
-                        status_code=409, 
-                        detail="This task has already been completed and cannot be rejected."
-                    )
-                else:
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task is not in a state that can be rejected."
-                    )
-        
-        # Validate user permission - only task creator can reject
-        if task.get("posted_by") != user_id:
-            poster = task.get("posted_by")
-            raise HTTPException(
-                status_code=403, 
-                detail=f"You can only reject completion for tasks you created. This task was created by {poster if poster else 'another user'}."
-            )
-        
-        # Check if already back to accepted (race condition protection)
-        accepted_task = get_task_by_composite_key(task_id.strip(), "accepted")
-        if accepted_task:
-            raise HTTPException(
-                status_code=409, 
-                detail="This task completion has already been rejected and moved back to accepted status."
-            )
-        
-        # Create new accepted status entry (without marked_done fields)
-        current_time = datetime.utcnow().isoformat()
-        update_data = {
-            "title": task["title"],
-            "description": task["description"],
-            "tags": task["tags"],
-            "location": task.get("location"),
-            "time": task.get("time"),
-            "timestamp": task["timestamp"],
-            "posted_by": task["posted_by"],
-            "accepted_by": task["accepted_by"],
-            "accepted_at": task["accepted_at"],
-            "marked_done_at": None,  # Reset marked as done fields
-            "marked_done_by": None,
-            "version": task.get("version", 1) + 1
-        }
-        
-        updated_task = update_task_status(task_id.strip(), "pending_completion", "accepted", update_data)
-        logger.info(f"Task {task_id} completion rejected by creator {user_id}, moved back to accepted")
-        
-        return TaskOut(**updated_task)
-        
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error rejecting task completion {task_id}: {error_code}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Database error occurred while rejecting task completion. Please try again."
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error rejecting task completion {task_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="An unexpected error occurred while rejecting task completion. Please try again later."
+            detail="An unexpected error occurred while completing the task. Please try again later."
         )
 
 @router.delete("/{task_id}", response_model=Dict[str, str])
 async def delete_task(task_id: str, user_id: str = Depends(get_current_user_id)):
     """
     Soft delete a task with comprehensive validation
-    Updated to handle pending_completion status
     """
     
     # Input validation
@@ -940,14 +704,6 @@ async def delete_task(task_id: str, user_id: str = Depends(get_current_user_id))
             raise HTTPException(
                 status_code=409,
                 detail=f"Cannot delete tasks that have been accepted. This task was accepted by {accepter if accepter else 'someone'}{' on ' + accepted_at if accepted_at else ''}. Please coordinate with the person who accepted it."
-            )
-        
-        if status == "pending_completion":
-            marked_by = task.get("marked_done_by")
-            marked_at = task.get("marked_done_at")
-            raise HTTPException(
-                status_code=409,
-                detail=f"Cannot delete tasks that are pending completion approval. This task was marked as done by {marked_by if marked_by else 'someone'}{' on ' + marked_at if marked_at else ''}. Please approve or reject the completion first."
             )
         
         # Perform soft delete
@@ -1037,13 +793,12 @@ async def get_task(task_id: str, user_id: str = Depends(get_current_user_id)):
 @router.get("/my/posted", response_model=Dict[str, Any])
 async def get_my_posted_tasks(
     user_id: str = Depends(get_current_user_id),
-    status: Optional[str] = Query(None, regex="^(open|accepted|pending_completion|completed)$", description="Filter by task status"),
+    status: Optional[str] = Query(None, regex="^(open|accepted|completed)$", description="Filter by task status"),
     limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
 ):
     """
     Get tasks posted by the current user with enhanced validation
-    Updated to include pending_completion status
     """
     
     # Validate user exists
@@ -1108,13 +863,12 @@ async def get_my_posted_tasks(
 @router.get("/my/accepted", response_model=Dict[str, Any])
 async def get_my_accepted_tasks(
     user_id: str = Depends(get_current_user_id),
-    status: Optional[str] = Query("accepted", regex="^(accepted|pending_completion|completed)$", description="Filter by task status"),
+    status: Optional[str] = Query("accepted", regex="^(accepted|completed)$", description="Filter by task status"),
     limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
 ):
     """
     Get tasks accepted by the current user with enhanced validation
-    Updated to include pending_completion status
     """
     
     # Validate user exists
@@ -1169,67 +923,6 @@ async def get_my_accepted_tasks(
         raise HTTPException(
             status_code=500, 
             detail="An unexpected error occurred while retrieving your accepted tasks. Please try again later."
-        )
-
-@router.get("/my/pending-approval", response_model=Dict[str, Any])
-async def get_my_tasks_pending_approval(
-    user_id: str = Depends(get_current_user_id),
-    limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
-    page_token: Optional[str] = Query(None, description="Token for pagination")
-):
-    """
-    Get tasks created by the current user that are pending completion approval
-    """
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "view tasks pending your approval")
-    
-    try:
-        filter_expr = (
-            Attr('posted_by').eq(user_id) & 
-            Attr('status').eq('pending_completion') &
-            Attr('deleted').not_exists()
-        )
-        
-        scan_params = {
-            "FilterExpression": filter_expr,
-            "Limit": limit
-        }
-        
-        if page_token:
-            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
-        
-        response = task_table.scan(**scan_params)
-        tasks = response.get("Items", [])
-        
-        next_token = None
-        if "LastEvaluatedKey" in response:
-            next_token = encode_pagination_token(response["LastEvaluatedKey"])
-        
-        logger.info(f"Retrieved {len(tasks)} tasks pending approval for user {user_id}")
-        
-        return {
-            "tasks": [TaskOut(**task) for task in tasks],
-            "count": len(tasks),
-            "next_page_token": next_token,
-            "has_more": next_token is not None,
-            "message": f"Found {len(tasks)} tasks awaiting your approval" if tasks else "No tasks are currently awaiting your approval"
-        }
-        
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error getting tasks pending approval: {error_code}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Database error occurred while retrieving tasks pending approval. Please try again."
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error getting tasks pending approval: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="An unexpected error occurred while retrieving tasks pending approval. Please try again later."
         )
 
 @router.get("/completed", response_model=Dict[str, Any])
