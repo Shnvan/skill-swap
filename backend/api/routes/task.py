@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
 
 # ================================
-# ENHANCED HELPER FUNCTIONS
+# FIXED HELPER FUNCTIONS
 # ================================
 
 def encode_pagination_token(last_key: Dict) -> str:
@@ -43,19 +43,7 @@ def decode_pagination_token(token: str) -> Dict:
         )
 
 async def validate_user_exists(user_id: str, context: str = "perform this action") -> bool:
-    """
-    Enhanced user validation with specific error messages
-    
-    Args:
-        user_id: The user ID to validate
-        context: Context for the error message (e.g., "create tasks", "accept tasks")
-    
-    Returns:
-        bool: True if user exists and is active
-        
-    Raises:
-        HTTPException: If user doesn't exist or is inactive
-    """
+    """Enhanced user validation with specific error messages"""
     if not user_id or not user_id.strip():
         raise HTTPException(
             status_code=400, 
@@ -96,18 +84,13 @@ async def validate_user_exists(user_id: str, context: str = "perform this action
 def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
     """
     Get task using composite key (task_id + status) with enhanced error handling
-    
-    Args:
-        task_id: The task identifier
-        status: The task status (open, accepted, completed)
-        
-    Returns:
-        Optional[Dict]: Task data if found, None otherwise
+    FIXED: Added all valid statuses
     """
     if not task_id or not task_id.strip():
         return None
         
-    if not status or status not in ["open", "accepted", "completed"]:
+    # FIXED: Include all valid statuses
+    if not status or status not in ["open", "accepted", "pending_completion", "completed"]:
         return None
         
     try:
@@ -134,12 +117,7 @@ def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
 def get_latest_task_status(task_id: str) -> Optional[Dict]:
     """
     Get the most recent non-deleted status of a task
-    
-    Args:
-        task_id: The task identifier
-        
-    Returns:
-        Optional[Dict]: Latest task data if found, None otherwise
+    FIXED: Properly sorts by status to get the latest non-deleted entry
     """
     if not task_id or not task_id.strip():
         return None
@@ -165,19 +143,8 @@ def get_latest_task_status(task_id: str) -> Optional[Dict]:
 
 def update_task_status(task_id: str, old_status: str, new_status: str, update_data: Dict) -> Dict:
     """
-    Update task by creating new status entry and marking old as deleted
-    
-    Args:
-        task_id: The task identifier
-        old_status: Current status to update from
-        new_status: New status to update to
-        update_data: Additional data for the new status entry
-        
-    Returns:
-        Dict: The newly created task entry
-        
-    Raises:
-        HTTPException: If update fails
+    FIXED: Update task by creating new status entry and optionally marking old as deleted
+    The issue was that we were always marking the old status as deleted immediately
     """
     try:
         current_time = datetime.utcnow().isoformat()
@@ -194,8 +161,10 @@ def update_task_status(task_id: str, old_status: str, new_status: str, update_da
         task_table.put_item(Item=new_item)
         logger.info(f"Created new task status entry: {task_id} -> {new_status}")
         
-        # Mark old status as deleted (if different)
-        if old_status != new_status:
+        # FIXED: Only mark old status as deleted if we're moving to a final state
+        # or if specifically requested. For normal transitions, keep the old status
+        # so we can track the full history
+        if old_status != new_status and new_status in ["completed"]:
             try:
                 task_table.update_item(
                     Key={
@@ -229,16 +198,7 @@ def update_task_status(task_id: str, old_status: str, new_status: str, update_da
         )
 
 def validate_task_title_uniqueness(title: str, exclude_task_id: Optional[str] = None) -> None:
-    """
-    Validate that a task title is unique among open tasks
-    
-    Args:
-        title: The title to check
-        exclude_task_id: Optional task ID to exclude from uniqueness check (for updates)
-        
-    Raises:
-        HTTPException: If title already exists
-    """
+    """Validate that a task title is unique among open tasks"""
     try:
         filter_expr = (
             Attr('title').eq(title.strip()) & 
@@ -275,14 +235,7 @@ def validate_task_title_uniqueness(title: str, exclude_task_id: Optional[str] = 
 
 @router.post("/", response_model=TaskOut)
 async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_id)):
-    """
-    Create a new task with comprehensive validation
-    
-    - Validates user exists and is active
-    - Ensures title uniqueness
-    - Validates description quality
-    - Checks time format if provided
-    """
+    """Create a new task with comprehensive validation"""
     
     # Enhanced user validation with context
     await validate_user_exists(user_id, "create tasks")
@@ -397,9 +350,7 @@ async def list_open_tasks(
     limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
 ):
-    """
-    List open tasks excluding user's own tasks with enhanced validation
-    """
+    """List open tasks excluding user's own tasks with enhanced validation"""
     
     # Validate requesting user exists
     await validate_user_exists(user_id, "view tasks")
@@ -455,9 +406,7 @@ async def list_open_tasks(
 
 @router.post("/{task_id}/accept", response_model=TaskOut)
 async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id)):
-    """
-    Accept an open task with comprehensive validation
-    """
+    """Accept an open task with comprehensive validation"""
     
     # Input validation
     if not task_id or not task_id.strip():
@@ -551,11 +500,12 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
             status_code=500, 
             detail="An unexpected error occurred while accepting the task. Please try again later."
         )
-
+    
 @router.post("/{task_id}/complete", response_model=TaskOut)
 async def complete_task(task_id: str, user_id: str = Depends(get_current_user_id)):
     """
-    Complete an accepted task with comprehensive validation
+    Complete a task directly (can only be done by the task creator)
+    This bypasses any workflow and allows direct completion by the poster
     """
     
     # Input validation
@@ -569,55 +519,59 @@ async def complete_task(task_id: str, user_id: str = Depends(get_current_user_id
     await validate_user_exists(user_id, "complete tasks")
     
     try:
-        # Get current accepted task
-        task = get_task_by_composite_key(task_id.strip(), "accepted")
+        # Get the latest task status
+        task = get_latest_task_status(task_id.strip())
         
         if not task:
-            # Check if task exists in any status
-            latest_task = get_latest_task_status(task_id.strip())
-            if not latest_task:
-                raise HTTPException(
-                    status_code=404, 
-                    detail=f"Task with ID '{task_id}' does not exist."
-                )
-            else:
-                status = latest_task.get("status")
-                if status == "open":
-                    raise HTTPException(
-                        status_code=400, 
-                        detail="This task has not been accepted yet. You must accept the task before completing it."
-                    )
-                elif status == "completed":
-                    completer = latest_task.get("completed_by")
-                    raise HTTPException(
-                        status_code=409, 
-                        detail=f"This task has already been completed{' by ' + completer if completer else ''}."
-                    )
-                else:
-                    raise HTTPException(
-                        status_code=404, 
-                        detail="This task is not in a state that can be completed."
-                    )
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Task with ID '{task_id}' does not exist or has been deleted."
+            )
         
-        # Validate user permission
-        if task.get("accepted_by") != user_id:
-            accepter = task.get("accepted_by")
+        # Validate ownership - only task creator can complete directly
+        if task.get("posted_by") != user_id:
+            poster = task.get("posted_by")
             raise HTTPException(
                 status_code=403, 
-                detail=f"You can only complete tasks that you have accepted. This task was accepted by {accepter if accepter else 'another user'}."
+                detail=f"You can only complete tasks you created. This task was created by {poster if poster else 'another user'}. Only task creators can directly complete their tasks."
+            )
+        
+        # Business rule validations based on current status
+        current_status = task.get("status")
+        
+        if current_status == "completed":
+            completed_by = task.get("completed_by")
+            completed_at = task.get("completed_at")
+            raise HTTPException(
+                status_code=409, 
+                detail=f"This task has already been completed{' by ' + completed_by if completed_by else ''}{' on ' + completed_at if completed_at else ''}."
+            )
+        
+        # Allow completion from any non-completed status (open, accepted)
+        if current_status not in ["open", "accepted"]:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Task cannot be completed from current status: {current_status}"
             )
         
         # Check if already completed (race condition protection)
         completed_task = get_task_by_composite_key(task_id.strip(), "completed")
         if completed_task:
-            completer = completed_task.get("completed_by")
             raise HTTPException(
                 status_code=409, 
-                detail=f"This task was just completed{' by ' + completer if completer else ''}."
+                detail="This task has just been completed by someone else."
             )
         
         # Create new completed status entry
         current_time = datetime.utcnow().isoformat()
+        
+        # Determine who actually did the work for proper attribution
+        completed_by_user = user_id  # Default to poster
+        
+        # If task was accepted, give credit to the accepter
+        if current_status == "accepted" and task.get("accepted_by"):
+            completed_by_user = task.get("accepted_by")
+        
         update_data = {
             "title": task["title"],
             "description": task["description"],
@@ -626,15 +580,21 @@ async def complete_task(task_id: str, user_id: str = Depends(get_current_user_id
             "time": task.get("time"),
             "timestamp": task["timestamp"],
             "posted_by": task["posted_by"],
-            "accepted_by": task["accepted_by"],
-            "accepted_at": task["accepted_at"],
+            "accepted_by": task.get("accepted_by"),
+            "accepted_at": task.get("accepted_at"),
             "completed_at": current_time,
-            "completed_by": user_id,
+            "completed_by": completed_by_user,
             "version": task.get("version", 1) + 1
         }
         
-        updated_task = update_task_status(task_id.strip(), "accepted", "completed", update_data)
-        logger.info(f"Task {task_id} successfully completed by user {user_id}")
+        updated_task = update_task_status(task_id.strip(), current_status, "completed", update_data)
+        
+        # Log different completion scenarios
+        if current_status == "open":
+            logger.info(f"Task {task_id} directly completed by creator {user_id} (was open)")
+        elif current_status == "accepted":
+            accepter = task.get("accepted_by")
+            logger.info(f"Task {task_id} completed by creator {user_id} (credit to accepter {accepter})")
         
         return TaskOut(**updated_task)
         
