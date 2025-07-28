@@ -11,7 +11,7 @@ UserBio = Annotated[Optional[str], Field(max_length=250)]
 class UserCreate(BaseModel):
     full_name: UserName
     email: EmailStr
-    skill: UserSkill
+    skill: Optional[UserSkill] = None
     bio: Optional[UserBio] = None
 
 class UserUpdate(BaseModel):

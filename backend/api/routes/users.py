@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional, Union
 from uuid import UUID
 from boto3.dynamodb.conditions import Attr
+import uuid
 
 from api.db import user_table
 from api.models import UserCreate, UserUpdate, UserProfile, PublicUser
@@ -135,41 +136,33 @@ def get_own_profile(user=Depends(get_current_user)):
 # Create new user
 # -------------------------------
 @router.post("/", response_model=UserProfile)
-def create_user(user_data: UserCreate, user=Depends(get_current_user)):
+def create_user(user_data: UserCreate):
     try:
-        # Check if the necessary fields are present
-        if not user_data.full_name or not user_data.skill or not user_data.email:
-            raise HTTPException(status_code=400, detail="Full name, skill, and email are required to create a user.")
+        # ✅ Generate user ID
+        user_id = str(uuid.uuid4())
 
-        user_id = user["id"]
+        # ✅ Prepare DynamoDB item
         item = {
             "id": user_id,
             "full_name": user_data.full_name,
-            "skill": user_data.skill,
+            "email": user_data.email,
+            "skill": user_data.skill or "",
+            "bio": user_data.bio or "",
             "full_name_lc": user_data.full_name.lower(),
-            "skill_lc": user_data.skill.lower(),
-            "is_active": True,
-            "email": user_data.email  # Include the email in the inserted data
+            "skill_lc": (user_data.skill or "").lower(),
+            "is_active": True
         }
 
-        # Insert the item into DynamoDB
-        response = user_table.put_item(Item=item)
-        print(f"Item inserted into DynamoDB: {item}")  # For debugging
+        # ✅ Save to DynamoDB
+        user_table.put_item(Item=item)
+        print(f"✅ User inserted: {item}")
 
-        # Return the inserted user data with email included
-        return {
-            "id": user_id,
-            "full_name": user_data.full_name,
-            "skill": user_data.skill,
-            "full_name_lc": user_data.full_name.lower(),
-            "skill_lc": user_data.skill.lower(),
-            "is_active": True,
-            "email": user_data.email  # Make sure email is included in the response
-        }
+        # ✅ Return full object (FastAPI filters it through UserProfile)
+        return item
 
     except Exception as e:
-        print(f"Error creating user: {e}")  # Log the error
-        raise HTTPException(status_code=500, detail=f"Error creating user: {str(e)}")
+        print(f"❌ Error creating user: {e}")
+        raise HTTPException(status_code=500, detail="Error creating user")
 
 
 # -------------------------------
@@ -208,4 +201,23 @@ def deactivate_user(user=Depends(get_current_user)):
         return {"message": "User deactivated"}
     
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error deactivating user: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Error deactivating user: {str(e)}") 
+    
+
+# -------------------------------
+# Fetch by email
+# -------------------------------
+
+
+@router.get("/by-email/{email}", response_model=PublicUser)
+def get_user_by_email(email: str):
+    try:
+        response = user_table.scan(
+            FilterExpression=Attr("email").eq(email)
+        )
+        items = response.get("Items", [])
+        if not items:
+            raise HTTPException(status_code=404, detail="User not found")
+        return items[0]
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error fetching user by email: {str(e)}")

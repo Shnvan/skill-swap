@@ -9,62 +9,24 @@
     <input type="text" id="task-title" placeholder="e.g., Need help with Photoshop poster design">
     <p class="form-note">Be specific and clear about what you need help with</p>
 
-    <label for="task-category">Category *</label>
-    <select id="task-category">
-      <option value="">Select a category</option>
-      <option>Design</option>
-      <option>Writing</option>
-      <option>Programming</option>
-      <option>Errands</option>
-    </select>
+    <label for="task-tags">Tags (comma separated) *</label>
+    <input type="text" id="task-tags" placeholder="Add more tags, e.g., urgent, indoor">
 
     <label for="task-desc">Task Description *</label>
     <textarea id="task-desc" placeholder="Provide detailed information about what you need help with..."></textarea>
     <p class="form-note">Include all relevant details to help others understand your needs</p>
-
-    <label for="task-reqs">Requirements (Optional)</label>
-    <textarea id="task-reqs" placeholder="e.g., Must have experience with Adobe Photoshop..."></textarea>
-
-    <label for="task-tags">Tags (Optional)</label>
-    <input type="text" id="task-tags" placeholder="e.g., Photoshop, Design, Urgent">
-    <p class="form-note">Separate with commas</p>
   </div>
 
   <div class="form-box">
     <h3 class="form-section-title">Task Details</h3>
 
-    <label for="task-points">Points to Offer *</label>
-    <div class="range-wrapper">
-      <span>5 pts</span>
-      <input type="range" id="task-points" min="5" max="200" step="5" value="25">
-      <span>200 pts</span>
-    </div>
-    <p class="form-note">Higher points typically attract more skilled helpers</p>
-
-    <label for="task-deadline">Deadline *</label>
-    <input type="datetime-local" id="task-deadline">
-
-    <label for="task-time">Estimated Time *</label>
-    <select id="task-time">
-      <option value="">Select time</option>
-      <option>Less than 1hr</option>
-      <option>1–2hrs</option>
-      <option>3–4hrs</option>
-      <option>5+ hrs</option>
-    </select>
+    <label for="task-time">Deadline *</label>
+    <input type="datetime-local" id="task-time">
 
     <label>Location Type *</label>
     <div class="radio-group">
       <input type="text" name="location-type" >
     </div>
-
-    <label for="task-files">Attachments (Optional)</label>
-    <div class="file-dropzone">
-      <p>📎 Upload files to help explain your task</p>
-      <input type="file" id="task-files" multiple>
-      <p class="form-note">PDF, DOC, JPG, PNG, ZIP up to 10MB each</p>
-    </div>
-  </div>
 
   <div class="form-box">
     <h3 class="form-section-title">Safety Guidelines</h3>
