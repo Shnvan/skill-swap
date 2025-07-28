@@ -72,55 +72,7 @@ def list_users(
 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error listing users: {str(e)}")
-    
-# -------------------------------
-# Update user profile (secured)
-# -------------------------------
-@router.put("/me", response_model=UserProfile)
-def update_user(user_data: UserUpdate, user=Depends(get_current_user)):
-    try:
-        # Get the current user ID from the request
-        user_id = user["id"]
-
-        # Fetch the current user item from DynamoDB
-        response = user_table.get_item(Key={"id": user_id})
-        item = response.get("Item")
-
-        if not item:
-            raise HTTPException(status_code=404, detail="User not found")
-
-        # Prepare updated fields
-        updated_item = item.copy()
-
-        # Update the fields if provided (the user can update any or all fields)
-        if user_data.full_name:
-            updated_item["full_name"] = user_data.full_name
-            updated_item["full_name_lc"] = user_data.full_name.lower()
-
-        if user_data.email:
-            updated_item["email"] = user_data.email
-
-        if user_data.skill is not None:  # skill can be an empty string or None
-            updated_item["skill"] = user_data.skill
-            updated_item["skill_lc"] = user_data.skill.lower() if user_data.skill else ""
-
-        if user_data.bio is not None:  # bio can be an empty string or None
-            updated_item["bio"] = user_data.bio
-
-        if user_data.location:
-            updated_item["location"] = user_data.location
-
-        # Update the item in the DynamoDB table
-        user_table.put_item(Item=updated_item)
-        print(f"✅ User updated: {updated_item}")
-
-        # Return the updated user profile
-        return updated_item
-
-    except Exception as e:
-        print(f"❌ Error updating user: {e}")
-        raise HTTPException(status_code=500, detail="Error updating user")
-
+     
 # -------------------------------
 # Search users by name or skill
 # -------------------------------
