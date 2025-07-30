@@ -6,6 +6,7 @@
     font-family: 'Poppins', sans-serif;
 }
 
+
 body {
     background-color: #f9faff;
     color: #1f2a40;
@@ -14,6 +15,7 @@ body {
     flex-direction: column;
     animation: fadeIn 1s ease;
 }
+
 
 @keyframes fadeIn {
     from {
@@ -25,6 +27,7 @@ body {
         transform: translateY(0);
     }
 }
+
 
 /* Navbar */
 .navbar {
@@ -41,11 +44,13 @@ body {
     z-index: 10;
 }
 
+
 .logo {
     font-size: 1.6rem;
     font-weight: 700;
     color: #ffffff;
 }
+
 
 /* Main Login Area */
 .login-container {
@@ -58,6 +63,7 @@ body {
     gap: 2rem;
 }
 
+
 .login-box {
     background: #ffffff;
     padding: 3rem;
@@ -68,6 +74,7 @@ body {
     text-align: center;
 }
 
+
 .headline {
     font-size: 1.8rem;
     font-weight: 600;
@@ -75,11 +82,13 @@ body {
     margin-bottom: 0.25rem;
 }
 
+
 .subhead {
     font-size: 0.95rem;
     color: #333;
     margin-bottom: 1.5rem;
 }
+
 
 .steps {
     display: flex;
@@ -88,6 +97,7 @@ body {
     gap: 0.5rem;
     margin-bottom: 2rem;
 }
+
 
 .circle {
     width: 32px;
@@ -100,30 +110,36 @@ body {
     font-size: 0.9rem;
 }
 
+
 .circle.active {
     background-color: #4A75FF;
     color: white;
 }
+
 
 .circle.inactive {
     background-color: #E1E6F7;
     color: #7A92D8;
 }
 
+
 .active-text {
     color: #4A75FF;
     font-weight: 500;
 }
+
 
 .inactive-text {
     color: #7A92D8;
     font-weight: 400;
 }
 
+
 .arrow {
     font-size: 1.3rem;
     color: #7A92D8;
 }
+
 
 /* Login Form */
 .login-form {
@@ -134,11 +150,13 @@ body {
     gap: 0.8rem;
 }
 
+
 .login-form label {
     font-weight: 500;
     color: #4A75FF;
     font-size: 0.9rem;
 }
+
 
 .login-form input {
     padding: 0.75rem 1rem;
@@ -150,10 +168,12 @@ body {
     transition: 0.2s;
 }
 
+
 .login-form input:focus {
     border-color: #4A75FF;
     box-shadow: 0 0 0 2px rgba(74, 117, 255, 0.2);
 }
+
 
 .login-form button {
     background-color: #4A75FF;
@@ -167,6 +187,7 @@ body {
     transition: 0.3s;
 }
 
+
 .login-form button:hover {
     background-color: transparent;
     border-color: #4A75FF;
@@ -174,6 +195,7 @@ body {
     box-shadow: 0 0 12px rgba(74, 117, 255, 0.5);
     transform: translateY(-1px);
 }
+
 
 /* Secure Auth Info Box */
 .auth-info-box {
@@ -187,16 +209,19 @@ body {
     transition: 0.3s;
 }
 
+
 .auth-info-box h3 {
     color: #4A75FF;
     font-size: 1rem;
     margin-bottom: 0.75rem;
 }
 
+
 .auth-info-box p {
     font-size: 0.85rem;
     margin-bottom: 0.5rem;
 }
+
 
 /* Bottom Links */
 .bottom-links {
@@ -205,15 +230,18 @@ body {
     margin-top: 0.5rem;
 }
 
+
 .bottom-links a {
     color: #4A75FF;
     text-decoration: none;
     transition: 0.2s;
 }
 
+
 .bottom-links a:hover {
     text-decoration: underline;
 }
+
 
 .bottom-links ul {
     list-style: none;
@@ -221,9 +249,11 @@ body {
     margin-top: 0.5rem;
 }
 
+
 .bottom-links li {
     margin-bottom: 0.3rem;
 }
+
 
 /* OTP Input Styles */
 .otp-inputs {
@@ -233,6 +263,7 @@ body {
     gap: 0.5rem;
     margin-bottom: 1rem;
 }
+
 
 .otp-inputs input {
     width: 40px;
@@ -245,15 +276,18 @@ body {
     transition: 0.2s;
 }
 
+
 .otp-inputs input:focus {
     border-color: #4A75FF;
     box-shadow: 0 0 5px rgba(74, 117, 255, 0.3);
 }
 
+
 .otp-inputs .dot {
     font-size: 1.5rem;
     color: #4A75FF;
 }
+
 
 .login-form select {
     padding: 0.75rem 1rem;
@@ -265,10 +299,12 @@ body {
     transition: 0.2s;
 }
 
+
 .login-form select:focus {
     border-color: #4A75FF;
     box-shadow: 0 0 0 2px rgba(74, 117, 255, 0.2);
 }
+
 
 /* Small text below inputs */
 .login-form small {
@@ -280,6 +316,7 @@ body {
     width: 100%;
 }
 
+
 /* Checkboxes */
 .checkboxes {
     margin: 1rem 0;
@@ -289,14 +326,17 @@ body {
     width: 100%;
 }
 
+
 .checkboxes label {
     display: block;
     margin-bottom: 0.5rem;
 }
 
+
 .checkboxes input[type="checkbox"] {
     margin-right: 0.5rem;
 }
+
 
 /* Links inside checkboxes */
 .checkboxes a {
@@ -304,9 +344,11 @@ body {
     text-decoration: none;
 }
 
+
 .checkboxes a:hover {
     text-decoration: underline;
 }
+
 
 .dashboard-body {
     display: flex;
@@ -315,6 +357,7 @@ body {
     background-color: #f9faff;
     font-family: 'Poppins', sans-serif;
 }
+
 
 .dashboard-navbar {
     display: flex;
@@ -325,12 +368,14 @@ body {
     color: #fff;
 }
 
+
 .dashboard-navbar .search-bar {
     padding: 0.5rem 1rem;
     border-radius: 8px;
     border: none;
     width: 300px;
 }
+
 
 .dashboard-navbar .avatar {
     width: 40px;
@@ -344,10 +389,12 @@ body {
     font-weight: 600;
 }
 
+
 .dashboard-container {
     display: flex;
     height: 100%;
 }
+
 
 .sidebar {
     background-color: #e6ebff;
@@ -359,6 +406,7 @@ body {
     box-shadow: 2px 0 5px rgba(0,0,0,0.05);
 }
 
+
 .sidebar a {
     text-decoration: none;
     color: #4A75FF;
@@ -367,10 +415,12 @@ body {
     transition: 0.2s;
 }
 
+
 .sidebar a:hover, .sidebar a.active {
     background-color: #4A75FF;
     color: white;
 }
+
 
 .main-dashboard {
     flex: 1;
@@ -381,6 +431,7 @@ body {
     background-color: #f9faff;
 }
 
+
 .welcome-box {
     background: linear-gradient(145deg, #4A75FF 0%, #a2bfff 100%);
     color: #fff;
@@ -390,14 +441,17 @@ body {
     box-shadow: 0 3px 10px rgba(0,0,0,0.1);
 }
 
+
 .welcome-box h2 {
     font-size: 1.7rem;
 }
+
 
 .stats-container {
     display: flex;
     gap: 1rem;
 }
+
 
 .stat-card {
     flex: 1;
@@ -409,15 +463,18 @@ body {
     transition: 0.2s;
 }
 
+
 .stat-card:hover {
     transform: translateY(-2px);
     box-shadow: 0 0 20px rgba(0,0,0,0.1);
 }
 
+
 .stat-card h3 {
     color: #4A75FF;
     font-weight: 600;
 }
+
 
 .stat-card p {
     font-size: 1.8rem;
@@ -426,10 +483,12 @@ body {
     color: #333;
 }
 
+
 .quick-actions {
     display: flex;
     gap: 1rem;
 }
+
 
 .action-card {
     flex: 1;
@@ -443,20 +502,24 @@ body {
     box-shadow: 0 0 15px rgba(0,0,0,0.05);
 }
 
+
 .action-card:hover {
     transform: translateY(-4px);
     box-shadow: 0 0 20px rgba(0,0,0,0.1);
 }
+
 
 .action-card.blue { background-color: #4A75FF; }
 .action-card.green { background-color: #4CAF50; }
 .action-card.violet { background-color: #6A5ACD; }
 .action-card.orange { background-color: #FF8C42; }
 
+
 .tasks-activity {
     display: flex;
     gap: 2rem;
 }
+
 
 .tasks-activity > div {
     flex: 1;
@@ -469,10 +532,12 @@ body {
     gap: 1rem;
 }
 
+
 .tasks-activity h4 {
     color: #4A75FF;
     font-weight: 600;
 }
+
 
 .activity-item {
     background-color: #f0f4ff;
@@ -484,14 +549,17 @@ body {
     font-size: 0.9rem;
 }
 
+
 .activity-item .points {
     color: #4CAF50;
     font-weight: 600;
 }
 
+
 .activity-item .minus {
     color: #FF5252;
 }
+
 
 .tasks-activity a {
     text-align: center;
@@ -500,6 +568,7 @@ body {
     text-decoration: none;
     font-weight: 500;
 }
+
 
 .congrats-box {
     background-color: #fff;
@@ -511,17 +580,20 @@ body {
     box-shadow: 0 0 12px rgba(0,0,0,0.05);
 }
 
+
 .congrats-box h4 {
     color: #4A75FF;
     font-size: 1.2rem;
     font-weight: 600;
 }
 
+
 .congrats-box p {
     color: #333;
     flex: 1;
     margin: 0 1rem;
 }
+
 
 .badge-btn {
     background-color: #4A75FF;
@@ -532,11 +604,13 @@ body {
     transition: 0.2s;
 }
 
+
 .badge-btn:hover {
     background-color: transparent;
     border: 2px solid #4A75FF;
     color: #4A75FF;
 }
+
 
 .dashboard-navbar {
     position: sticky;
@@ -551,6 +625,7 @@ body {
     box-shadow: 0 3px 10px rgba(0,0,0,0.1);
 }
 
+
 .search-bar {
     flex: 1;
     margin: 0 2rem;
@@ -560,6 +635,7 @@ body {
     outline: none;
     font-size: 0.9rem;
 }
+
 
 .avatar {
     background-color: #ffffff;
@@ -574,10 +650,12 @@ body {
     box-shadow: 0 0 3px rgba(0,0,0,0.1);
 }
 
+
 .dashboard-wrapper {
     display: flex;
     height: calc(100vh - 60px);
 }
+
 
 .sidebar {
     position: sticky;
@@ -592,6 +670,7 @@ body {
     box-shadow: 2px 0 5px rgba(0,0,0,0.05);
 }
 
+
 .sidebar a {
     text-decoration: none;
     color: #4A75FF;
@@ -601,17 +680,20 @@ body {
     transition: 0.3s;
 }
 
+
 .sidebar a:hover,
 .sidebar .active {
     background-color: #4A75FF;
     color: white;
 }
 
+
 .main-dashboard {
     flex: 1;
     padding: 2rem;
     overflow-y: auto;
 }
+
 
 .section-header {
     margin: 2rem 0 1rem;
@@ -620,12 +702,14 @@ body {
     font-size: 1.2rem;
 }
 
+
 .stats-container {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 1.5rem;
     margin: 1.5rem 0;
 }
+
 
 .stat-card {
     background: white;
@@ -637,26 +721,31 @@ body {
     box-shadow: 0 3px 10px rgba(0,0,0,0.05);
 }
 
+
 .stat-info h3 {
     font-weight: 600;
     color: #4A75FF;
 }
+
 
 .stat-info p {
     font-size: 1.5rem;
     font-weight: 700;
 }
 
+
 .stat-icon {
     font-size: 2rem;
     color: #4A75FF;
 }
+
 
 .quick-actions {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     gap: 1rem;
 }
+
 
 .action-card {
     background-color: #ffffff;
@@ -668,20 +757,24 @@ body {
     cursor: pointer;
 }
 
+
 .action-card .action-icon {
     font-size: 2rem;
     margin-bottom: 0.5rem;
 }
+
 
 .action-card:hover {
     transform: translateY(-3px);
     box-shadow: 0 4px 10px rgba(0,0,0,0.1);
 }
 
+
 .action-card.blue { background-color: #e3ecff; }
 .action-card.green { background-color: #d5f7e4; }
 .action-card.violet { background-color: #f0e4ff; }
 .action-card.orange { background-color: #ffe7d3; }
+
 
 .action-card strong {
     display: block;
@@ -690,16 +783,19 @@ body {
     margin-bottom: 0.2rem;
 }
 
+
 .action-card small {
     font-size: 0.8rem;
     color: #666;
 }
+
 
 .tasks-activity {
     display: flex;
     gap: 2rem;
     margin-top: 2rem;
 }
+
 
 .recent-activity, .upcoming-deadlines {
     flex: 1;
@@ -708,6 +804,7 @@ body {
     border-radius: 12px;
     box-shadow: 0 3px 10px rgba(0,0,0,0.05);
 }
+
 
 .activity-item {
     background-color: #f9faff;
@@ -720,14 +817,17 @@ body {
     font-size: 0.9rem;
 }
 
+
 .activity-item .points {
     color: green;
     font-weight: 600;
 }
 
+
 .activity-item .points.minus {
     color: red;
 }
+
 
 .congrats-box {
     background-color: #f0f4ff;
@@ -739,6 +839,7 @@ body {
     align-items: center;
 }
 
+
 .badge-btn {
     padding: 0.6rem 1rem;
     background-color: #4A75FF;
@@ -748,12 +849,14 @@ body {
     transition: 0.3s;
 }
 
+
 .badge-btn:hover {
     background-color: transparent;
     border: 1px solid #4A75FF;
     color: #4A75FF;
     box-shadow: 0 0 8px rgba(74,117,255,0.3);
 }
+
 
 .stat-card {
     background: white;
@@ -766,12 +869,14 @@ body {
     text-align: left;
 }
 
+
 .stat-info {
     display: flex;
     flex-direction: column;
     justify-content: center;
     align-items: flex-start;
 }
+
 
 .stat-info h3 {
     font-weight: 600;
@@ -780,17 +885,20 @@ body {
     font-size: 0.9rem;
 }
 
+
 .stat-info p {
     font-size: 1.8rem;
     font-weight: 700;
     color: #1f2a40;
 }
 
+
 .stat-icon {
     font-size: 2.5rem;
     color: #4A75FF;
     flex-shrink: 0;
 }
+
 
 /* Recent Activity and Upcoming Deadlines with Scroll */
 .activity-box, .deadlines-box {
@@ -803,11 +911,13 @@ body {
     margin-bottom: 1rem;
 }
 
+
 .activity-box h3, .deadlines-box h3 {
     font-size: 1.1rem;
     color: #4A75FF;
     margin-bottom: 1rem;
 }
+
 
 .activity-item, .deadline-item {
     background-color: #f9faff;
@@ -821,10 +931,12 @@ body {
     color: #1f2a40;
 }
 
+
 .activity-item span, .deadline-item span {
     color: #4A75FF;
     font-weight: 500;
 }
+
 
 .logo {
     display: flex;
@@ -835,13 +947,17 @@ body {
     color: #ffffff;
 }
 
+
 .logo-img {
     width: 32px;
     height: 32px;
     object-fit: contain;
 }
 
+
 ------------------------------
+
+
 
 
 /* Task Feed Section */
@@ -851,6 +967,7 @@ body {
   animation: fadeIn 0.4s ease-in-out;
 }
 
+
 .task-feed-header {
   display: flex;
   justify-content: space-between;
@@ -858,17 +975,20 @@ body {
   margin-bottom: 25px;
 }
 
+
 .task-feed-header h1 {
   font-size: 32px;
   font-weight: 700;
   color: #333;
 }
 
+
 .task-feed-header p {
   font-size: 16px;
   color: #666;
   margin-top: 5px;
 }
+
 
 .post-task-btn {
   background: #4f46e5;
@@ -885,12 +1005,14 @@ body {
   box-shadow: 0 0 10px rgba(79, 70, 229, 0.4);
 }
 
+
 .filter-box {
   background: #f5f5f5;
   padding: 18px 20px;
   border-radius: 12px;
   margin-bottom: 15px;
 }
+
 
 .filter-title {
   font-weight: bold;
@@ -900,6 +1022,7 @@ body {
   display: block;
 }
 
+
 .filter-content {
   display: flex;
   gap: 15px;
@@ -908,6 +1031,7 @@ body {
   overflow-x: auto;
   justify-content: flex-start;
 }
+
 
 .filter-content::-webkit-scrollbar {
   height: 6px;
@@ -919,6 +1043,7 @@ body {
 .filter-content::-webkit-scrollbar-track {
   background: #eee;
 }
+
 
 .task-search-bar,
 .task-select {
@@ -936,11 +1061,13 @@ body {
   box-shadow: 0 0 5px rgba(79, 70, 229, 0.3);
 }
 
+
 .showing-tasks {
   font-size: 14px;
   color: #555;
   margin: 12px 0 20px;
 }
+
 
 /* Task Cards */
 .task-card {
@@ -957,6 +1084,7 @@ body {
   transform: scale(1.01);
   box-shadow: 0 0 15px rgba(0,0,0,0.08);
 }
+
 
 .task-left {
   width: 60%;
@@ -991,6 +1119,7 @@ body {
   color: #666;
 }
 
+
 .task-right {
   width: 35%;
   display: flex;
@@ -1011,6 +1140,7 @@ body {
   justify-content: center;
   margin-bottom: 8px;
 }
+
 
 .task-right h4 {
   margin: 0;
@@ -1044,8 +1174,10 @@ body {
   background: #eef2ff;
 }
 
+
 /* === Post Task Page === */
 /* --- POST TASK STYLES --- */
+
 
 .task-form {
   display: flex;
@@ -1054,6 +1186,7 @@ body {
   margin-top: 1rem;
   animation: fadeIn 0.4s ease-in-out;
 }
+
 
 .form-box {
   background-color: #ffffffcc;
@@ -1064,6 +1197,7 @@ body {
   backdrop-filter: blur(8px);
 }
 
+
 .form-section-title {
   font-size: 1.25rem;
   font-weight: 600;
@@ -1071,12 +1205,14 @@ body {
   color: #444;
 }
 
+
 .task-form label {
   font-weight: 600;
   margin-top: 1rem;
   display: block;
   color: #333;
 }
+
 
 .task-form input[type="text"],
 .task-form input[type="datetime-local"],
@@ -1092,6 +1228,7 @@ body {
   transition: all 0.3s ease;
 }
 
+
 .task-form input[type="text"]:focus,
 .task-form input[type="datetime-local"]:focus,
 .task-form textarea:focus,
@@ -1102,10 +1239,12 @@ body {
   box-shadow: 0 0 5px #8a2be280;
 }
 
+
 .task-form textarea {
   min-height: 100px;
   resize: vertical;
 }
+
 
 .form-note {
   font-size: 0.875rem;
@@ -1113,12 +1252,14 @@ body {
   margin-top: 0.25rem;
 }
 
+
 .range-wrapper {
   display: flex;
   align-items: center;
   gap: 1rem;
   margin-top: 0.5rem;
 }
+
 
 .range-wrapper input[type="range"] {
   flex: 1;
@@ -1129,6 +1270,7 @@ body {
   outline: none;
   transition: background 0.3s ease;
 }
+
 
 .range-wrapper input[type="range"]::-webkit-slider-thumb {
   appearance: none;
@@ -1141,9 +1283,11 @@ body {
   transition: transform 0.2s;
 }
 
+
 .range-wrapper input[type="range"]::-webkit-slider-thumb:hover {
   transform: scale(1.2);
 }
+
 
 .radio-group {
   display: flex;
@@ -1151,12 +1295,14 @@ body {
   margin-top: 0.5rem;
 }
 
+
 .radio-group label {
   font-weight: 500;
   display: flex;
   align-items: center;
   gap: 0.5rem;
 }
+
 
 .file-dropzone {
   border: 2px dashed #aaa;
@@ -1167,14 +1313,17 @@ body {
   transition: border-color 0.3s ease, background 0.3s ease;
 }
 
+
 .file-dropzone:hover {
   border-color: #8a2be2;
   background-color: #f9f6ff;
 }
 
+
 .file-dropzone input[type="file"] {
   margin-top: 0.5rem;
 }
+
 
 .guidelines {
   padding-left: 1.5rem;
@@ -1182,12 +1331,14 @@ body {
   font-size: 0.95rem;
 }
 
+
 .form-buttons {
   display: flex;
   justify-content: flex-end;
   gap: 1rem;
   margin-top: 1.5rem;
 }
+
 
 .btn-primary {
   padding: 0.75rem 1.5rem;
@@ -1200,10 +1351,12 @@ body {
   transition: 0.3s;
 }
 
+
 .btn-primary:hover {
   background-color: #7322c2;
   box-shadow: 0 0 8px #8a2be280;
 }
+
 
 .btn-secondary {
   padding: 0.75rem 1.5rem;
@@ -1216,9 +1369,11 @@ body {
   transition: 0.3s;
 }
 
+
 .btn-secondary:hover {
   background-color: #b2b2b2;
 }
+
 
 @keyframes fadeIn {
   from {
@@ -1231,11 +1386,13 @@ body {
   }
 }
 
+
 /* email validation */
 /* Email error styles */
 .input-error {
   border: 2px solid red !important;
 }
+
 
 .error-msg {
   font-size: 0.85rem;
@@ -1244,9 +1401,11 @@ body {
   display: block;
 }
 
+
 .hidden {
   display: none !important;
 }
+
 
 /*  new appended validations */
 /* Input + Email + Name + Checkbox Error */
@@ -1254,6 +1413,7 @@ body {
   border: 2px solid red !important;
 }
 
+
 .error-msg {
   font-size: 0.85rem;
   color: red;
@@ -1261,13 +1421,16 @@ body {
   display: block;
 }
 
+
 .hidden {
   display: none !important;
 }
 
+
 .invalid {
   border: 1px solid red !important;
 }
+
 
 .error-msg {
   color: red;
@@ -1275,9 +1438,11 @@ body {
   margin-top: 5px;
 }
 
+
 .hidden {
   display: none;
 }
+
 
 .avatar-circle {
   width: 48px;
@@ -1294,8 +1459,10 @@ body {
   box-shadow: 0 0 5px #4f46e580;
 }
 
+
 /* POPUP TASK FEED */
 /* ========== POPUP MODAL STYLING ========== */
+
 
 /* Popup Modal Base */
 .popup-modal {
@@ -1312,10 +1479,12 @@ body {
   transition: opacity 0.3s ease;
 }
 
+
 /* Hidden by default */
 .popup-modal.hidden {
   display: none;
 }
+
 
 /* Popup Content */
 .popup-content {
@@ -1330,6 +1499,7 @@ body {
   font-family: 'Poppins', sans-serif;
 }
 
+
 /* Popup Title */
 .popup-content h2 {
   font-size: 1.75rem;
@@ -1338,6 +1508,7 @@ body {
   color: #222;
   text-align: center;
 }
+
 
 /* Tag Styles */
 .tags {
@@ -1348,6 +1519,7 @@ body {
   margin: 1rem 0;
 }
 
+
 .tag {
   background-color: #e0e7ff;
   color: #3730a3;
@@ -1356,12 +1528,14 @@ body {
   font-size: 0.875rem;
 }
 
+
 /* Description and Details */
 .popup-content p {
   margin: 0.6rem 0;
   font-size: 1rem;
   color: #444;
 }
+
 
 /* Popup Actions */
 .popup-actions {
@@ -1370,6 +1544,7 @@ body {
   gap: 0.75rem;
   margin-top: 2rem;
 }
+
 
 .btn-blue {
   background-color: #6366f1;
@@ -1382,10 +1557,12 @@ body {
   transition: all 0.2s ease;
 }
 
+
 .btn-blue:hover {
   background-color: #4f46e5;
   box-shadow: 0 0 0 3px #c7d2fe;
 }
+
 
 .btn-outline {
   background: none;
@@ -1398,9 +1575,11 @@ body {
   transition: all 0.2s ease;
 }
 
+
 .btn-outline:hover {
   background-color: #eef2ff;
 }
+
 
 /* Classic Close Button (×) */
 .close-popup {
@@ -1418,10 +1597,12 @@ body {
   transition: transform 0.2s ease, color 0.2s ease;
 }
 
+
 .close-popup:hover {
   color: #b91c1c; /* Darker red on hover */
   transform: scale(1.2);
 }
+
 
 /* Animation */
 @keyframes fadeInUp {
@@ -1434,3 +1615,281 @@ body {
     opacity: 1;
   }
 }
+
+
+/* NEW NEW NEW */
+/* ===== Accepted Tasks Popup Styling ===== */
+
+
+.popup-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 0.4s ease;
+}
+
+
+.popup-content {
+  background: #fff;
+  padding: 2rem;
+  width: 90%;
+  max-width: 800px;
+  border-radius: 20px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  position: relative;
+  animation: scaleIn 0.3s ease;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+
+.popup-title {
+  text-align: center;
+  font-size: 1.8rem;
+  margin-bottom: 1.5rem;
+  color: #333;
+}
+
+
+.task-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+
+.accepted-task-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f8f8fc;
+  padding: 1.2rem 1.5rem;
+  border-left: 6px solid #6e7cf2;
+  border-radius: 15px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: slideUp 0.4s ease;
+}
+
+
+.accepted-task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+
+.task-card-left {
+  flex: 1;
+  text-align: left;
+}
+
+
+.task-card-left h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.3rem;
+  color: #2c3e50;
+}
+
+
+.task-desc {
+  margin-bottom: 0.6rem;
+  color: #666;
+  font-size: 0.95rem;
+}
+
+
+.task-tags {
+  margin-bottom: 0.5rem;
+}
+
+
+.tag {
+  background: #e1e6ff;
+  color: #333;
+  padding: 0.3rem 0.7rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  margin-right: 0.4rem;
+  display: inline-block;
+}
+
+
+.task-points {
+  font-weight: bold;
+  color: #444;
+  font-size: 0.95rem;
+}
+
+
+.task-card-right {
+  display: flex;
+  align-items: center;
+  margin-left: 1rem;
+}
+
+
+.complete-task-btn {
+  background: #4caf50;
+  color: white;
+  border: none;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.2s ease;
+}
+
+
+.complete-task-btn:hover {
+  background: #45a049;
+  box-shadow: 0 0 12px #4caf50;
+  transform: scale(1.05);
+}
+
+
+/* Close popup X button (top right) */
+.close-popup-btn {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.5rem;
+  font-size: 1.5rem;
+  font-weight: bold;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  color: #666;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+
+.close-popup-btn:hover {
+  color: #e74c3c;
+}
+
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+@keyframes scaleIn {
+  from {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+
+/* Utility */
+.hidden {
+  display: none !important;
+}
+
+
+.animate-fadeIn {
+  animation: fadeIn 0.4s ease forwards;
+}
+
+
+.animate-slideUp {
+  animation: slideUp 0.4s ease forwards;
+}
+
+
+/* ===== Completed Tasks Popup Styling ===== */
+
+
+#completed-tasks-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(3px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+  display: none; /* hidden by default */
+}
+
+
+#completed-tasks-modal .popup-content {
+  background: #fff;
+  padding: 30px 40px;
+  border-radius: 16px;
+  max-width: 500px;
+  width: 90%;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  animation: fadeIn 0.25s ease-out;
+  text-align: center;
+}
+
+
+#completed-tasks-modal .popup-close-btn {
+  margin-top: 20px;
+  background-color: #7f5af0;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 30px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+
+#completed-tasks-modal .popup-close-btn:hover {
+  background-color: white;
+  color: #7f5af0;
+  border: 2px solid #7f5af0;
+}
+
+
+/* Fade-in animation */
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+
+

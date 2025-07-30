@@ -3,6 +3,7 @@ import json
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional, Union
 from uuid import UUID
+import asyncio
 from boto3.dynamodb.conditions import Attr
 import uuid
 
@@ -21,6 +22,36 @@ def decode_page_token(token: Optional[str]) -> Optional[dict]:
         return json.loads(decoded)
     except Exception:
         return None
+#bagong dagdag to para mafetch yung email and name sa contact details
+def get_user_sync(user_id: str) -> Optional[dict]:
+    response = user_table.get_item(Key={"id": user_id})
+    return response.get("Item")
+# Mock function simulating DB fetch for user info
+async def get_public_user_from_db(user_id: str) -> Optional[PublicUser]:
+    loop = asyncio.get_running_loop()
+    item = await loop.run_in_executor(None, get_user_sync, user_id)
+    if not item:
+        return None
+    return PublicUser(
+        id=item["id"],
+        full_name=item.get("full_name", ""),
+        email=item.get("email", ""),
+        skill=item.get("skill"),
+        bio=item.get("bio"),
+    )
+#kasama to
+@router.get("/public/{user_id}", response_model=PublicUser)
+async def get_public_user(user_id: str):
+    try:
+        user = await get_public_user_from_db(user_id)
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return user
+    except Exception as e:
+        import traceback
+        print(f"Error fetching public user {user_id}: {e}")
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail="Internal Server Error")
 
 # -------------------------------
 # List all active users with optional skill and full_name filter

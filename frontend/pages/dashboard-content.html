@@ -3,6 +3,7 @@
     <p>You have 3 pending tasks and 2 new messages waiting for you.</p>
 </div>
 
+
 <div class="stats-container">
     <div class="stat-card">
         <div class="stat-info">
@@ -18,13 +19,53 @@
         </div>
         <span class="stat-icon">📌</span>
     </div>
+   
+    <!-- NEW NEW NEW -->
+    <div class="stat-card">
+    <div class="stat-info">
+        <h3>My Tasks Accepted</h3>
+        <p><span>0</span></p>
+    </div>
+    <span class="stat-icon">🎯</span>
+    </div>
+
+
+
+
     <div class="stat-card">
         <div class="stat-info">
-            <h3>Points Available</h3>
-            <p>120</p>
+            <h3>DELETE POSTED TASK</h3>
         </div>
-        <span class="stat-icon">🎯</span>
+        <span class="stat-icon">🗑️</span>
     </div>
+</div>
+
+
+<h3 class="section-header">Quick Actions</h3>
+<div class="quick-actions">
+        <div class="action-card blue" id="my-tasks-accepted" style="cursor: pointer;">
+            <div class="action-icon">➕</div>
+            <strong>My Accepted Tasks</strong>
+            <small>Your all accepted tasks</small>
+        </div>
+
+
+
+
+    <div class="action-card green">
+        <div class="action-icon">🔍</div>
+        <strong>Browse Available Tasks</strong>
+        <small>Find tasks you can help with</small>
+    </div>
+
+
+    <div class="action-card violet">
+        <div class="action-icon">✅</div>
+        <strong>Task Completed</strong>
+        <small>Task Completed By Me</small>
+    </div>
+
+
     <div class="stat-card">
         <div class="stat-info">
             <h3>Trust Score</h3>
@@ -34,27 +75,30 @@
     </div>
 </div>
 
-<h3 class="section-header">Quick Actions</h3>
-<div class="quick-actions">
-    <div class="action-card blue">
-        <div class="action-icon">➕</div>
-        <strong>Post New Task</strong>
-        <small>Help with something? Post a task</small>
-    </div>
-    <div class="action-card green">
-        <div class="action-icon">🔍</div>
-        <strong>Browse Available Tasks</strong>
-        <small>Find tasks you can help with</small>
-    </div>
-    <div class="action-card violet">
-        <div class="action-icon">✅</div>
-        <strong>Check My Accepted Tasks</strong>
-        <small>See deadlines of accepted tasks</small>
-    </div>
-    <div class="action-card orange">
-        <div class="action-icon">👥</div>
-        <strong>POSTED TASKS</strong>
-        <small>Check current posted tasks</small>
-    </div>
+
+<!-- Popup for Task Completed -->
+<div id="completed-tasks-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
+  <div class="bg-white p-6 rounded-xl w-[90%] max-w-md relative shadow-lg">
+    <button id="close-completed-modal" class="absolute top-2 right-2 text-gray-500 hover:text-black text-xl">✖</button>
+    <!-- Your popup content here -->
+  </div>
 </div>
+
+
+
+<!-- Popup for My Tasks Accepted -->
+<div id="accepted-tasks-modal" class="modal hidden">
+  <div class="modal-content">
+    <span id="close-modal" class="close-btn">&times;</span>
+    <h2>My Tasks Accepted</h2>
+    <div id="acceptedTasksList" class="space-y-4">
+      <!-- Task cards injected here -->
+    </div>
+  </div>
+</div>
+
+
+
+
+
 

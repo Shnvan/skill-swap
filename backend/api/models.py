@@ -28,6 +28,7 @@ class UserProfile(UserCreate):
 class PublicUser(BaseModel):
     id: str
     full_name: str
+    email: Optional[str]
     skill: Optional[str]
     bio: Optional[str]
 

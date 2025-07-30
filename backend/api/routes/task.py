@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import List, Optional, Dict, Any
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
+from collections import defaultdict
 from api.db import task_table, user_table
 from api.routes.auth import get_current_user_id
 from api.models import TaskCreate, TaskOut
@@ -158,39 +159,22 @@ def get_full_task_history(task_id: str) -> List[Dict]:
 
 def build_complete_task_data(task_history: List[Dict]) -> Dict:
     """
-    Build complete task data by merging information from all status entries
-    This ensures no data is lost during status transitions
+    Return the most recent snapshot of the task from its history
     """
     if not task_history:
         return {}
+
+    # Sort by timestamp descending and return the most recent entry
+    latest = sorted(task_history, key=lambda x: x["timestamp"], reverse=True)[0]
     
-    # Start with the first entry (original task data)
-    base_task = task_history[0].copy()
-    
-    # Merge data from subsequent status changes
-    for entry in task_history[1:]:
-        # Update status-related fields
-        base_task["status"] = entry["status"]
-        base_task["updated_at"] = entry.get("updated_at", entry.get("timestamp"))
-        base_task["version"] = entry.get("version", base_task.get("version", 1))
-        
-        # Preserve acceptance data
-        if entry.get("accepted_by"):
-            base_task["accepted_by"] = entry["accepted_by"]
-            base_task["accepted_at"] = entry["accepted_at"]
-        
-        # Preserve completion data
-        if entry.get("completed_by"):
-            base_task["completed_by"] = entry["completed_by"]
-            base_task["completed_at"] = entry["completed_at"]
-    
-    # Ensure all required fields have values (not None)
-    base_task.setdefault("accepted_by", None)
-    base_task.setdefault("accepted_at", None)
-    base_task.setdefault("completed_by", None)
-    base_task.setdefault("completed_at", None)
-    
-    return base_task
+    # Ensure optional fields are at least present
+    latest.setdefault("accepted_by", None)
+    latest.setdefault("accepted_at", None)
+    latest.setdefault("completed_by", None)
+    latest.setdefault("completed_at", None)
+
+    return latest
+
 
 def update_task_status(task_id: str, old_status: str, new_status: str, additional_data: Dict = None) -> Dict:
     """
@@ -430,42 +414,45 @@ async def list_open_tasks(
     page_token: Optional[str] = Query(None, description="Token for pagination")
 ):
     """List open tasks excluding user's own tasks with enhanced validation"""
-    
-    # Validate requesting user exists
+
     await validate_user_exists(user_id, "view tasks")
-    
+
     try:
+        # ✅ Only exclude user's tasks and deleted ones
         filter_expr = (
-            Attr('status').eq("open") & 
-            Attr('posted_by').ne(user_id) & 
+            Attr('posted_by').ne(user_id) &
             Attr('deleted').not_exists()
         )
-        
+
         scan_params = {
             "FilterExpression": filter_expr,
             "Limit": limit
         }
-        
+
         if page_token:
             scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
-        
+
         response = task_table.scan(**scan_params)
         tasks = response.get("Items", [])
-        
-        # Build complete task data for each task
-        complete_tasks = []
+
+        # ✅ Group by task_id, pick latest, then filter open
+        from collections import defaultdict
+        task_versions = defaultdict(list)
         for task in tasks:
-            task_history = get_full_task_history(task["task_id"])
-            complete_task = build_complete_task_data(task_history) if task_history else task
-            complete_tasks.append(complete_task)
-        
-        # Generate next page token
+            task_versions[task["task_id"]].append(task)
+
+        complete_tasks = []
+        for versions in task_versions.values():
+            latest = sorted(versions, key=lambda x: x["timestamp"], reverse=True)[0]
+            if latest.get("status", "").lower() == "open":
+                complete_tasks.append(latest)
+
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
 
         logger.info(f"Listed {len(complete_tasks)} open tasks for user {user_id}")
-        
+
         return {
             "tasks": [TaskOut(**task) for task in complete_tasks],
             "count": len(complete_tasks),
@@ -473,20 +460,19 @@ async def list_open_tasks(
             "has_more": next_token is not None,
             "message": f"Found {len(complete_tasks)} available tasks" if complete_tasks else "No available tasks found"
         }
-        
+
     except HTTPException:
         raise
     except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error listing open tasks: {error_code}")
+        logger.error(f"DynamoDB error listing open tasks: {e.response['Error']['Code']}")
         raise HTTPException(
-            status_code=500, 
+            status_code=500,
             detail="Database error occurred while retrieving tasks. Please try again."
         )
     except Exception as e:
-        logger.error(f"Unexpected error fetching open tasks: {str(e)}")
+        logger.error(f"Unexpected error: {str(e)}")
         raise HTTPException(
-            status_code=500, 
+            status_code=500,
             detail="An unexpected error occurred while retrieving tasks. Please try again later."
         )
 

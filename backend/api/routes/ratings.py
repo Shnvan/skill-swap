@@ -116,14 +116,14 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
     
     try:
         # Get the completed task
-        response = task_table.get_item(
-            Key={
-                "task_id": task_id.strip(),
-                "status": "completed"
-            }
+        query_response = task_table.query(
+            KeyConditionExpression=Key("task_id").eq(task_id.strip()),
+            FilterExpression=Attr("status").eq("completed") & Attr("deleted").not_exists(),
+            Limit=1
         )
-        
-        if "Item" not in response:
+
+        # FIXED: Check for Items (plural), not Item (singular)
+        if not query_response.get("Items"):
             # Check if task exists in any status
             query_response = task_table.query(
                 KeyConditionExpression=Key('task_id').eq(task_id.strip()),
@@ -143,12 +143,16 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
                     detail=f"You can only rate completed tasks. This task is currently '{task_status}'."
                 )
         
-        task = response["Item"]
+        # FIXED: Get task from Items array
+        task = query_response["Items"][0]
         
         # Validate user involvement in the task
         posted_by = task.get("posted_by")
         completed_by = task.get("completed_by")
+        accepted_by = task.get("accepted_by")
         
+        involved_users = {posted_by, completed_by, accepted_by}
+
         # Check if the rating user was involved in the task
         if from_user_id not in [posted_by, completed_by]:
             raise HTTPException(
@@ -193,34 +197,6 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
             status_code=500, 
             detail="An unexpected error occurred while validating the task. Please try again later."
         )
-
-async def check_existing_rating(from_user_id: str, to_user_id: str, task_id: str) -> bool:
-    """
-    Check if a rating already exists for this combination
-    
-    Args:
-        from_user_id: The user giving the rating
-        to_user_id: The user receiving the rating  
-        task_id: The task identifier
-        
-    Returns:
-        bool: True if rating already exists
-    """
-    try:
-        response = rating_table.scan(
-            FilterExpression=(
-                Attr("from_user_id").eq(from_user_id) &
-                Attr("to_user_id").eq(to_user_id) &
-                Attr("task_id").eq(task_id)
-            ),
-            Limit=1
-        )
-        
-        return len(response.get("Items", [])) > 0
-        
-    except Exception as e:
-        logger.error(f"Error checking existing rating: {str(e)}")
-        return False
 
 def validate_rating_input(payload: RatingCreate) -> None:
     """
@@ -272,6 +248,34 @@ def validate_rating_input(payload: RatingCreate) -> None:
             status_code=400,
             detail="Task ID cannot be empty."
         )
+    
+async def check_existing_rating(from_user_id: str, to_user_id: str, task_id: str) -> bool:
+    """
+    Check if a rating already exists for this combination
+    
+    Args:
+        from_user_id: The user giving the rating
+        to_user_id: The user receiving the rating  
+        task_id: The task identifier
+        
+    Returns:
+        bool: True if rating already exists
+    """
+    try:
+        response = rating_table.scan(
+            FilterExpression=(
+                Attr("from_user_id").eq(from_user_id) &
+                Attr("to_user_id").eq(to_user_id) &
+                Attr("task_id").eq(task_id)
+            ),
+            Limit=1
+        )
+        
+        return len(response.get("Items", [])) > 0
+        
+    except Exception as e:
+        logger.error(f"Error checking existing rating: {str(e)}")
+        return False
 
 # ================================
 # ENHANCED API ENDPOINTS
