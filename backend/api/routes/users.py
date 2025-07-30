@@ -1,47 +1,469 @@
 import base64
 import json
-from fastapi import APIRouter, HTTPException, Depends
-from typing import List, Optional, Union
+import logging
+import re
+from fastapi import APIRouter, HTTPException, Depends, Query, Path
+from typing import List, Optional, Union, Dict, Any
 from uuid import UUID
 from boto3.dynamodb.conditions import Attr
+from botocore.exceptions import ClientError
 import uuid
 
-from api.db import user_table
+from api.db import user_table, task_table, rating_table, report_table
 from api.models import UserCreate, UserUpdate, UserProfile, PublicUser
-from api.routes.auth import get_current_user
+from api.routes.auth import get_current_user, get_current_user_id
+
+# Configure logging
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
-# --- Helper to decode the page_token query string ---
-def decode_page_token(token: Optional[str]) -> Optional[dict]:
-    if not token:
-        return None
-    try:
-        decoded = base64.urlsafe_b64decode(token.encode()).decode()
-        return json.loads(decoded)
-    except Exception:
-        return None
+# ================================
+# ENHANCED HELPER FUNCTIONS
+# ================================
 
-# -------------------------------
-# List all active users with optional skill and full_name filter
-# -------------------------------
-@router.get("/", response_model=Union[List[PublicUser], dict])
+def encode_pagination_token(last_key: Dict) -> str:
+    """Encode DynamoDB LastEvaluatedKey as base64 token"""
+    try:
+        return base64.urlsafe_b64encode(json.dumps(last_key).encode()).decode()
+    except Exception as e:
+        logger.error(f"Error encoding pagination token: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Failed to generate pagination token. Please try again."
+        )
+
+def decode_pagination_token(token: str) -> Dict:
+    """Decode base64 pagination token to DynamoDB key"""
+    try:
+        return json.loads(base64.urlsafe_b64decode(token).decode())
+    except Exception as e:
+        logger.error(f"Error decoding pagination token: {str(e)}")
+        raise HTTPException(
+            status_code=400, 
+            detail="Invalid pagination token format. Please use a valid token or start without pagination."
+        )
+
+def validate_email_format(email: str) -> bool:
+    """Validate email format using regex"""
+    email_pattern = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
+    return re.match(email_pattern, email) is not None
+
+def validate_user_id_format(user_id: str) -> bool:
+    """Validate user ID is a valid UUID format"""
+    try:
+        UUID(user_id)
+        return True
+    except ValueError:
+        return False
+
+async def validate_user_exists(user_id: str, context: str = "perform this action") -> Dict:
+    """
+    Validate that a user exists and return user data
+    
+    Args:
+        user_id: The user ID to validate
+        context: Context for the error message
+    
+    Returns:
+        Dict: User data if exists
+        
+    Raises:
+        HTTPException: If user doesn't exist
+    """
+    if not user_id or not user_id.strip():
+        raise HTTPException(
+            status_code=400, 
+            detail="User ID cannot be empty or contain only whitespace."
+        )
+    
+    if not validate_user_id_format(user_id.strip()):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid user ID format. User ID must be a valid UUID."
+        )
+    
+    try:
+        response = user_table.get_item(Key={"id": user_id.strip()})
+        
+        if "Item" not in response:
+            logger.warning(f"User validation failed: User {user_id} not found")
+            raise HTTPException(
+                status_code=404, 
+                detail=f"User with ID '{user_id}' does not exist in the system."
+            )
+        
+        return response["Item"]
+        
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error validating user {user_id}: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while validating user. Please try again."
+        )
+    except Exception as e:
+        logger.error(f"Error validating user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Unable to verify user account. Please try again later."
+        )
+
+async def check_email_uniqueness(email: str, exclude_user_id: Optional[str] = None) -> None:
+    """
+    Check if email is already in use by another user
+    
+    Args:
+        email: Email to check
+        exclude_user_id: User ID to exclude from check (for updates)
+        
+    Raises:
+        HTTPException: If email is already in use
+    """
+    try:
+        filter_expr = Attr("email").eq(email.lower())
+        if exclude_user_id:
+            filter_expr = filter_expr & Attr("id").ne(exclude_user_id)
+        
+        response = user_table.scan(
+            FilterExpression=filter_expr,
+            Limit=1
+        )
+        
+        if response.get("Items"):
+            raise HTTPException(
+                status_code=409,
+                detail=f"An account with email '{email}' already exists. Please use a different email or try logging in if this is your account."
+            )
+            
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error checking email uniqueness: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to verify email uniqueness. Please try again."
+        )
+
+def validate_user_input(data: Union[UserCreate, UserUpdate], is_update: bool = False) -> None:
+    """
+    Comprehensive validation of user input data
+    
+    Args:
+        data: User data to validate
+        is_update: Whether this is an update operation
+        
+    Raises:
+        HTTPException: If validation fails
+    """
+    # Full name validation (required for creation, optional for update)
+    if hasattr(data, 'full_name') and data.full_name is not None:
+        if not data.full_name.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Full name cannot be empty or contain only whitespace."
+            )
+        
+        if len(data.full_name.strip()) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Full name must be at least 2 characters long."
+            )
+        
+        if len(data.full_name.strip()) > 100:
+            raise HTTPException(
+                status_code=400,
+                detail="Full name must be less than 100 characters long."
+            )
+        
+        # Check for valid characters (letters, spaces, hyphens, apostrophes)
+        if not re.match(r"^[a-zA-Z\s\-'\.]+$", data.full_name.strip()):
+            raise HTTPException(
+                status_code=400,
+                detail="Full name can only contain letters, spaces, hyphens, apostrophes, and periods."
+            )
+    
+    # Email validation (required for creation)
+    if hasattr(data, 'email') and data.email is not None:
+        if not validate_email_format(data.email):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid email format. Please provide a valid email address."
+            )
+    
+    # Skill validation (optional)
+    if hasattr(data, 'skill') and data.skill is not None:
+        skill_stripped = data.skill.strip()
+        if skill_stripped:  # Only validate if skill is provided
+            if len(skill_stripped) < 2:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Skill must be at least 2 characters long if provided."
+                )
+            
+            if len(skill_stripped) > 50:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Skill must be less than 50 characters long."
+                )
+    
+    # Bio validation (optional)
+    if hasattr(data, 'bio') and data.bio is not None:
+        bio_stripped = data.bio.strip()
+        if bio_stripped:  # Only validate if bio is provided
+            if len(bio_stripped) > 250:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Bio must be less than 250 characters long. Current length: {len(bio_stripped)}"
+                )
+    
+    # Profile image validation (optional)
+    if hasattr(data, 'profile_image') and data.profile_image is not None:
+        if data.profile_image.strip():  # Only validate if URL is provided
+            # Basic URL validation
+            url_pattern = r'^https?://.+\..+'
+            if not re.match(url_pattern, data.profile_image.strip()):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Profile image must be a valid URL starting with http:// or https://"
+                )
+
+# ================================
+# STATISTICS CALCULATION FUNCTIONS
+# ================================
+
+async def calculate_user_statistics(user_id: str) -> Dict[str, Any]:
+    """
+    Calculate comprehensive statistics for a user
+    
+    Returns:
+        Dict containing user statistics including tasks, ratings, and performance metrics
+    """
+    try:
+        stats = {
+            "tasks": {
+                "posted": {"total": 0, "open": 0, "accepted": 0, "completed": 0},
+                "accepted": {"total": 0, "in_progress": 0, "completed": 0},
+                "completion_rate": 0.0
+            },
+            "ratings": {
+                "received": {"total": 0, "average": 0.0, "distribution": {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}},
+                "given": {"total": 0, "average": 0.0}
+            },
+            "reports": {
+                "sent": 0,
+                "received": 0
+            },
+            "performance": {
+                "reliability_score": 0.0,
+                "activity_level": "Unknown"
+            }
+        }
+        
+        # Get task statistics
+        await _calculate_task_stats(user_id, stats)
+        
+        # Get rating statistics
+        await _calculate_rating_stats(user_id, stats)
+        
+        # Get report statistics
+        await _calculate_report_stats(user_id, stats)
+        
+        # Calculate performance metrics
+        _calculate_performance_metrics(stats)
+        
+        logger.info(f"Statistics calculated for user {user_id}")
+        return stats
+        
+    except Exception as e:
+        logger.error(f"Error calculating statistics for user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to calculate user statistics. Please try again later."
+        )
+
+async def _calculate_task_stats(user_id: str, stats: Dict[str, Any]) -> None:
+    """Calculate task-related statistics"""
+    try:
+        # Tasks posted by user
+        posted_response = task_table.scan(
+            FilterExpression=(
+                Attr('posted_by').eq(user_id) & 
+                Attr('deleted').not_exists()
+            )
+        )
+        
+        posted_tasks = posted_response.get('Items', [])
+        stats["tasks"]["posted"]["total"] = len(posted_tasks)
+        
+        # Count by status
+        for task in posted_tasks:
+            status = task.get('status', 'unknown')
+            if status in stats["tasks"]["posted"]:
+                stats["tasks"]["posted"][status] += 1
+        
+        # Tasks accepted by user
+        accepted_response = task_table.scan(
+            FilterExpression=(
+                Attr('accepted_by').eq(user_id) & 
+                Attr('deleted').not_exists()
+            )
+        )
+        
+        accepted_tasks = accepted_response.get('Items', [])
+        stats["tasks"]["accepted"]["total"] = len(accepted_tasks)
+        
+        # Count accepted task statuses
+        for task in accepted_tasks:
+            status = task.get('status', 'unknown')
+            if status == 'accepted':
+                stats["tasks"]["accepted"]["in_progress"] += 1
+            elif status == 'completed':
+                stats["tasks"]["accepted"]["completed"] += 1
+        
+        # Calculate completion rate
+        total_accepted = stats["tasks"]["accepted"]["total"]
+        completed_accepted = stats["tasks"]["accepted"]["completed"]
+        
+        if total_accepted > 0:
+            stats["tasks"]["completion_rate"] = round((completed_accepted / total_accepted) * 100, 1)
+        
+    except Exception as e:
+        logger.error(f"Error calculating task stats: {str(e)}")
+        # Continue with partial stats
+
+async def _calculate_rating_stats(user_id: str, stats: Dict[str, Any]) -> None:
+    """Calculate rating-related statistics"""
+    try:
+        # Ratings received by user
+        received_response = rating_table.scan(
+            FilterExpression=(
+                Attr('to_user_id').eq(user_id) &
+                (Attr('is_flagged').not_exists() | Attr('is_flagged').eq(False))
+            )
+        )
+        
+        received_ratings = received_response.get('Items', [])
+        stats["ratings"]["received"]["total"] = len(received_ratings)
+        
+        if received_ratings:
+            # Calculate average and distribution
+            rating_values = [int(rating['rating']) for rating in received_ratings]
+            stats["ratings"]["received"]["average"] = round(sum(rating_values) / len(rating_values), 2)
+            
+            # Count distribution
+            for rating_value in rating_values:
+                if 1 <= rating_value <= 5:
+                    stats["ratings"]["received"]["distribution"][rating_value] += 1
+        
+        # Ratings given by user
+        given_response = rating_table.scan(
+            FilterExpression=Attr('from_user_id').eq(user_id)
+        )
+        
+        given_ratings = given_response.get('Items', [])
+        stats["ratings"]["given"]["total"] = len(given_ratings)
+        
+        if given_ratings:
+            given_values = [int(rating['rating']) for rating in given_ratings]
+            stats["ratings"]["given"]["average"] = round(sum(given_values) / len(given_values), 2)
+        
+    except Exception as e:
+        logger.error(f"Error calculating rating stats: {str(e)}")
+        # Continue with partial stats
+
+async def _calculate_report_stats(user_id: str, stats: Dict[str, Any]) -> None:
+    """Calculate report-related statistics"""
+    try:
+        # Reports sent by user
+        sent_response = report_table.scan(
+            FilterExpression=Attr('from_user_id').eq(user_id)
+        )
+        stats["reports"]["sent"] = len(sent_response.get('Items', []))
+        
+        # Reports received against user
+        received_response = report_table.scan(
+            FilterExpression=Attr('to_user_id').eq(user_id)
+        )
+        stats["reports"]["received"] = len(received_response.get('Items', []))
+        
+    except Exception as e:
+        logger.error(f"Error calculating report stats: {str(e)}")
+        # Continue with partial stats
+
+def _calculate_performance_metrics(stats: Dict[str, Any]) -> None:
+    """Calculate derived performance metrics"""
+    try:
+        # Reliability score based on completion rate, average rating, and reports
+        completion_rate = stats["tasks"]["completion_rate"]
+        avg_rating = stats["ratings"]["received"]["average"]
+        reports_received = stats["reports"]["received"]
+        total_tasks = stats["tasks"]["accepted"]["total"]
+        
+        # Base score from completion rate and ratings
+        reliability_score = 0.0
+        
+        if avg_rating > 0:
+            # Rating contributes 60% (scale 1-5 to 0-100)
+            rating_score = ((avg_rating - 1) / 4) * 60
+            reliability_score += rating_score
+        
+        if total_tasks > 0:
+            # Completion rate contributes 30%
+            completion_score = (completion_rate / 100) * 30
+            reliability_score += completion_score
+            
+            # Report penalty (max 10% deduction)
+            report_penalty = min(reports_received * 2, 10)
+            reliability_score -= report_penalty
+        
+        stats["performance"]["reliability_score"] = round(max(0, reliability_score), 1)
+        
+        # Activity level based on total tasks
+        total_activity = stats["tasks"]["posted"]["total"] + stats["tasks"]["accepted"]["total"]
+        
+        if total_activity == 0:
+            activity_level = "New User"
+        elif total_activity <= 5:
+            activity_level = "Beginner"
+        elif total_activity <= 15:
+            activity_level = "Active"
+        elif total_activity <= 30:
+            activity_level = "Experienced"
+        else:
+            activity_level = "Expert"
+        
+        stats["performance"]["activity_level"] = activity_level
+        
+    except Exception as e:
+        logger.error(f"Error calculating performance metrics: {str(e)}")
+
+# ================================
+# API ENDPOINTS
+# ================================
+
+@router.get("/", response_model=Dict[str, Any])
 def list_users(
-    query: Optional[str] = None,  # Single query input for name, full_name, or skill
-    limit: int = 10,
-    page_token: Optional[str] = None,
-    user=Depends(get_current_user)
+    query: Optional[str] = Query(None, description="Search by name or skill"),
+    limit: int = Query(10, ge=1, le=100, description="Number of users to return (1-100)"),
+    page_token: Optional[str] = Query(None, description="Token for pagination"),
+    user_id: str = Depends(get_current_user_id)
 ):
+    """
+    List all active users with optional search and enhanced pagination
+    """
     try:
         # Start with active users filter
         filter_expr = Attr("is_active").eq(True)
 
-        if query:
-            # Match query with name, full_name, or skill (handling lowercase)
-            filter_expr &= (
-                Attr("name_lc").contains(query.lower()) |
-                Attr("full_name_lc").contains(query.lower()) |
-                Attr("skill_lc").contains(query.lower())
+        if query and query.strip():
+            query_lower = query.strip().lower()
+            # Match query with full_name or skill (case-insensitive)
+            filter_expr = filter_expr & (
+                Attr("full_name_lc").contains(query_lower) |
+                Attr("skill_lc").contains(query_lower)
             )
 
         # Prepare scan arguments
@@ -51,43 +473,77 @@ def list_users(
         }
 
         # Handle pagination
-        page_start = decode_page_token(page_token)
-        if page_start:
-            scan_args["ExclusiveStartKey"] = page_start
+        if page_token:
+            scan_args["ExclusiveStartKey"] = decode_pagination_token(page_token)
 
         # Perform the scan query
         response = user_table.scan(**scan_args)
+        items = response.get("Items", [])
 
-        # Prepare pagination for the next page if it exists
-        next_page = response.get("LastEvaluatedKey")
-        encoded_page_token = (
-            base64.urlsafe_b64encode(json.dumps(next_page).encode()).decode()
-            if next_page else None
-        )
+        # Generate next page token
+        next_token = None
+        if "LastEvaluatedKey" in response:
+            next_token = encode_pagination_token(response["LastEvaluatedKey"])
+
+        # Transform to PublicUser format
+        public_users = []
+        for item in items:
+            public_users.append(PublicUser(
+                id=item["id"],
+                full_name=item["full_name"],
+                skill=item.get("skill"),
+                bio=item.get("bio")
+            ))
+
+        search_msg = f" matching '{query}'" if query else ""
+        logger.info(f"Listed {len(items)} users{search_msg} for user {user_id}")
 
         return {
-            "items": response.get("Items", []),
-            "next_page_token": encoded_page_token,
+            "users": public_users,
+            "count": len(items),
+            "next_page_token": next_token,
+            "has_more": next_token is not None,
+            "message": f"Found {len(items)} users{search_msg}" if items else f"No users found{search_msg}"
         }
 
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error listing users: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while retrieving users. Please try again."
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error listing users: {str(e)}")
-     
-# -------------------------------
-# Search users by name or skill
-# -------------------------------
-@router.get("/search", response_model=Union[List[PublicUser], dict])
+        logger.error(f"Error listing users: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while retrieving users. Please try again later."
+        )
+
+@router.get("/search", response_model=Dict[str, Any])
 def search_users(
-    query: str,
-    limit: int = 10,
-    page_token: Optional[str] = None,
-    user=Depends(get_current_user)
+    query: str = Query(..., min_length=2, description="Search query (minimum 2 characters)"),
+    limit: int = Query(10, ge=1, le=100, description="Number of users to return (1-100)"),
+    page_token: Optional[str] = Query(None, description="Token for pagination"),
+    user_id: str = Depends(get_current_user_id)
 ):
+    """
+    Search users by name or skill with enhanced validation
+    """
     try:
-        query = query.lower().strip()  # Lowercase query for case-insensitive search
+        query_lower = query.strip().lower()
+        
+        if len(query_lower) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Search query must be at least 2 characters long."
+            )
+
         filter_expr = (
-            (Attr("is_active").eq(True)) &
-            (Attr("full_name_lc").contains(query) | Attr("skill_lc").contains(query))  # Search using lowercase fields
+            Attr("is_active").eq(True) &
+            (Attr("full_name_lc").contains(query_lower) | Attr("skill_lc").contains(query_lower))
         )
 
         scan_args = {
@@ -95,129 +551,500 @@ def search_users(
             "Limit": limit,
         }
 
-        page_start = decode_page_token(page_token)
-        if page_start:
-            scan_args["ExclusiveStartKey"] = page_start
+        if page_token:
+            scan_args["ExclusiveStartKey"] = decode_pagination_token(page_token)
 
-        # Perform the scan query
         response = user_table.scan(**scan_args)
+        items = response.get("Items", [])
 
-        # Prepare pagination for the next page if it exists
-        next_page = response.get("LastEvaluatedKey")
-        encoded_page_token = (
-            base64.urlsafe_b64encode(json.dumps(next_page).encode()).decode()
-            if next_page else None
-        )
+        # Generate next page token
+        next_token = None
+        if "LastEvaluatedKey" in response:
+            next_token = encode_pagination_token(response["LastEvaluatedKey"])
+
+        # Transform to PublicUser format
+        public_users = []
+        for item in items:
+            public_users.append(PublicUser(
+                id=item["id"],
+                full_name=item["full_name"],
+                skill=item.get("skill"),
+                bio=item.get("bio")
+            ))
+
+        logger.info(f"Search for '{query}' returned {len(items)} users for user {user_id}")
 
         return {
-            "items": response.get("Items", []),
-            "next_page_token": encoded_page_token,
+            "users": public_users,
+            "count": len(items),
+            "query": query,
+            "next_page_token": next_token,
+            "has_more": next_token is not None,
+            "message": f"Found {len(items)} users matching '{query}'" if items else f"No users found matching '{query}'"
         }
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error searching users: {str(e)}")
 
-# -------------------------------
-# Get own profile (secured)
-# -------------------------------
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error searching users: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while searching users. Please try again."
+        )
+    except Exception as e:
+        logger.error(f"Error searching users: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while searching users. Please try again later."
+        )
+
 @router.get("/me", response_model=UserProfile)
-def get_own_profile(user=Depends(get_current_user)):
+async def get_own_profile(user_id: str = Depends(get_current_user_id)):
+    """
+    Get current user's profile with enhanced error handling
+    """
     try:
-        user_id = user["id"]
-        response = user_table.get_item(Key={"id": user_id})
-        item = response.get("Item")
-        if not item:
-            raise HTTPException(status_code=404, detail="User not found")
+        user_data = await validate_user_exists(user_id, "access your profile")
+        
+        logger.info(f"Profile retrieved for user {user_id}")
+        
+        return UserProfile(
+            id=user_data["id"],
+            full_name=user_data["full_name"],
+            email=user_data["email"],
+            skill=user_data.get("skill"),
+            bio=user_data.get("bio"),
+            is_active=user_data.get("is_active", True),
+            profile_image=user_data.get("profile_image")
+        )
 
-        return item
+    except HTTPException:
+        raise
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error getting profile: {str(e)}")
+        logger.error(f"Error getting profile for user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while retrieving your profile. Please try again later."
+        )
 
-# -------------------------------
-# Create new user
-# -------------------------------
-@router.post("/", response_model=UserProfile)
-def create_user(user_data: UserCreate):
+@router.get("/me/stats", response_model=Dict[str, Any])
+async def get_my_statistics(user_id: str = Depends(get_current_user_id)):
+    """
+    Get comprehensive statistics for the current user
+    
+    Returns detailed statistics including:
+    - Task statistics (posted, accepted, completed)
+    - Rating statistics (received, given, averages)
+    - Report statistics (sent, received)
+    - Performance metrics (reliability score, activity level)
+    """
     try:
-        # ✅ Generate user ID
-        user_id = str(uuid.uuid4())
+        # Validate user exists and is active
+        user_data = await validate_user_exists(user_id, "access your statistics")
+        
+        if not user_data.get("is_active", False):
+            raise HTTPException(
+                status_code=403,
+                detail="Account is deactivated. Please reactivate your account to view statistics."
+            )
+        
+        # Calculate comprehensive statistics
+        stats = await calculate_user_statistics(user_id)
+        
+        # Add user profile information
+        user_info = {
+            "user_id": user_id,
+            "full_name": user_data.get("full_name", ""),
+            "skill": user_data.get("skill", ""),
+            "email": user_data.get("email", ""),
+            "is_active": user_data.get("is_active", False)
+        }
+        
+        logger.info(f"Statistics retrieved successfully for user {user_id}")
+        
+        return {
+            "user_info": user_info,
+            "statistics": stats,
+            "generated_at": "just now",
+            "message": "User statistics calculated successfully"
+        }
+        
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error fetching user statistics: {error_code}")
+        raise HTTPException(
+            status_code=500,
+            detail="Database error occurred while retrieving statistics. Please try again."
+        )
+    except Exception as e:
+        logger.error(f"Unexpected error getting user statistics: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while calculating statistics. Please try again later."
+        )
 
-        # ✅ Prepare DynamoDB item
+@router.put("/me", response_model=UserProfile)
+async def update_profile(
+    update_data: UserUpdate,
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Update current user's profile with comprehensive validation
+    
+    Allows updating:
+    - full_name
+    - skill
+    - bio
+    - profile_image
+    
+    Note: Email cannot be updated through this endpoint for security reasons
+    """
+    try:
+        # Validate user exists
+        current_user = await validate_user_exists(user_id, "update your profile")
+        
+        # Validate input data
+        validate_user_input(update_data, is_update=True)
+        
+        # Check if there's actually something to update
+        has_updates = any([
+            update_data.full_name is not None,
+            update_data.skill is not None,
+            update_data.bio is not None,
+            update_data.profile_image is not None
+        ])
+        
+        if not has_updates:
+            raise HTTPException(
+                status_code=400,
+                detail="No updates provided. Please specify at least one field to update."
+            )
+        
+        # Prepare update expression and values
+        update_expression = "SET "
+        expression_values = {}
+        expression_names = {}
+        update_parts = []
+        
+        if update_data.full_name is not None:
+            full_name_clean = update_data.full_name.strip()
+            update_parts.append("#full_name = :full_name, full_name_lc = :full_name_lc")
+            expression_names["#full_name"] = "full_name"
+            expression_values[":full_name"] = full_name_clean
+            expression_values[":full_name_lc"] = full_name_clean.lower()
+        
+        if update_data.skill is not None:
+            skill_clean = update_data.skill.strip() if update_data.skill else ""
+            update_parts.append("skill = :skill, skill_lc = :skill_lc")
+            expression_values[":skill"] = skill_clean
+            expression_values[":skill_lc"] = skill_clean.lower()
+        
+        if update_data.bio is not None:
+            bio_clean = update_data.bio.strip() if update_data.bio else ""
+            update_parts.append("bio = :bio")
+            expression_values[":bio"] = bio_clean
+        
+        if update_data.profile_image is not None:
+            image_clean = update_data.profile_image.strip() if update_data.profile_image else None
+            update_parts.append("profile_image = :profile_image")
+            expression_values[":profile_image"] = image_clean
+        
+        update_expression += ", ".join(update_parts)
+        
+        # Perform the update
+        update_params = {
+            "Key": {"id": user_id},
+            "UpdateExpression": update_expression,
+            "ExpressionAttributeValues": expression_values,
+            "ReturnValues": "ALL_NEW"
+        }
+        
+        if expression_names:
+            update_params["ExpressionAttributeNames"] = expression_names
+        
+        response = user_table.update_item(**update_params)
+        updated_user = response["Attributes"]
+        
+        logger.info(f"Profile updated successfully for user {user_id}")
+        
+        return UserProfile(
+            id=updated_user["id"],
+            full_name=updated_user["full_name"],
+            email=updated_user["email"],
+            skill=updated_user.get("skill"),
+            bio=updated_user.get("bio"),
+            is_active=updated_user.get("is_active", True),
+            profile_image=updated_user.get("profile_image")
+        )
+
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error updating profile for user {user_id}: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while updating your profile. Please try again."
+        )
+    except Exception as e:
+        logger.error(f"Unexpected error updating profile for user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while updating your profile. Please try again later."
+        )
+
+@router.post("/", response_model=UserProfile)
+async def create_user(user_data: UserCreate):
+    """
+    Create new user with comprehensive validation
+    """
+    try:
+        # Validate input data
+        validate_user_input(user_data, is_update=False)
+        
+        # Check email uniqueness
+        await check_email_uniqueness(user_data.email)
+        
+        # Generate user ID
+        user_id = str(uuid.uuid4())
+        
+        # Prepare DynamoDB item
         item = {
             "id": user_id,
-            "full_name": user_data.full_name,
-            "email": user_data.email,
-            "skill": user_data.skill or "",
-            "bio": user_data.bio or "",
-            "full_name_lc": user_data.full_name.lower(),
-            "skill_lc": (user_data.skill or "").lower(),
-            "is_active": True
+            "full_name": user_data.full_name.strip(),
+            "email": user_data.email.lower().strip(),
+            "skill": user_data.skill.strip() if user_data.skill else "",
+            "bio": user_data.bio.strip() if user_data.bio else "",
+            "full_name_lc": user_data.full_name.strip().lower(),
+            "skill_lc": (user_data.skill.strip() if user_data.skill else "").lower(),
+            "is_active": True,
+            "profile_image": None
         }
-
-        # ✅ Save to DynamoDB
+        
+        # Save to DynamoDB
         user_table.put_item(Item=item)
-        print(f"✅ User inserted: {item}")
+        logger.info(f"User created successfully: {user_id} with email {user_data.email}")
+        
+        return UserProfile(
+            id=item["id"],
+            full_name=item["full_name"],
+            email=item["email"],
+            skill=item["skill"] if item["skill"] else None,
+            bio=item["bio"] if item["bio"] else None,
+            is_active=item["is_active"],
+            profile_image=item["profile_image"]
+        )
 
-        # ✅ Return full object (FastAPI filters it through UserProfile)
-        return item
-
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error creating user: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while creating user account. Please try again."
+        )
     except Exception as e:
-        print(f"❌ Error creating user: {e}")
-        raise HTTPException(status_code=500, detail="Error creating user")
+        logger.error(f"Unexpected error creating user: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while creating your account. Please try again later."
+        )
 
-
-# -------------------------------
-# Reactivate user
-# -------------------------------
-@router.post("/{user_id}/reactivate")
-def reactivate_user(user_id: str, user=Depends(get_current_user)):
+@router.get("/{user_id}", response_model=PublicUser)
+async def get_user_by_id(
+    user_id: str = Path(..., description="User ID to retrieve"),
+    current_user_id: str = Depends(get_current_user_id)
+):
+    """
+    Get public profile of a specific user
+    """
     try:
-        response = user_table.get_item(Key={"id": user_id})
-        if "Item" not in response:
-            raise HTTPException(status_code=404, detail="User not found")
+        user_data = await validate_user_exists(user_id, "view user profile")
+        
+        # Check if user is active
+        if not user_data.get("is_active", False):
+            raise HTTPException(
+                status_code=404,
+                detail="User profile is not available."
+            )
+        
+        logger.info(f"User {user_id} profile retrieved by user {current_user_id}")
+        
+        return PublicUser(
+            id=user_data["id"],
+            full_name=user_data["full_name"],
+            skill=user_data.get("skill"),
+            bio=user_data.get("bio")
+        )
 
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while retrieving user profile. Please try again later."
+        )
+
+@router.post("/{user_id}/reactivate", response_model=Dict[str, str])
+async def reactivate_user(
+    user_id: str = Path(..., description="User ID to reactivate"),
+    current_user_id: str = Depends(get_current_user_id)
+):
+    """
+    Reactivate a deactivated user account
+    Only the user themselves can reactivate their account
+    """
+    try:
+        # Validate user exists
+        user_data = await validate_user_exists(user_id, "reactivate account")
+        
+        # Check if current user is trying to reactivate their own account
+        if current_user_id != user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="You can only reactivate your own account."
+            )
+        
+        # Check if account is already active
+        if user_data.get("is_active", False):
+            raise HTTPException(
+                status_code=409,
+                detail="Your account is already active."
+            )
+        
+        # Reactivate the account
         user_table.update_item(
             Key={"id": user_id},
             UpdateExpression="SET is_active = :val",
             ExpressionAttributeValues={":val": True}
         )
-
-        return {"message": "User reactivated successfully"}
+        
+        logger.info(f"User {user_id} successfully reactivated their account")
+        
+        return {
+            "message": "Your account has been successfully reactivated.",
+            "user_id": user_id
+        }
     
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error reactivating user {user_id}: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while reactivating account. Please try again."
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error reactivating user: {str(e)}")
+        logger.error(f"Error reactivating user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while reactivating your account. Please try again later."
+        )
 
-# -------------------------------
-# Deactivate user
-# -------------------------------
-@router.delete("/", response_model=dict)
-def deactivate_user(user=Depends(get_current_user)):
+@router.delete("/me", response_model=Dict[str, str])
+async def deactivate_user(user_id: str = Depends(get_current_user_id)):
+    """
+    Deactivate current user's account (soft delete)
+    """
     try:
-        user_id = user["id"]
+        # Validate user exists and is active
+        user_data = await validate_user_exists(user_id, "deactivate your account")
+        
+        # Check if already deactivated
+        if not user_data.get("is_active", False):
+            raise HTTPException(
+                status_code=409,
+                detail="Your account is already deactivated."
+            )
+        
+        # Deactivate the account
         user_table.update_item(
             Key={"id": user_id},
             UpdateExpression="SET is_active = :false",
             ExpressionAttributeValues={":false": False},
         )
-        return {"message": "User deactivated"}
+        
+        logger.info(f"User {user_id} successfully deactivated their account")
+        
+        return {
+            "message": "Your account has been successfully deactivated. You can reactivate it anytime by logging in again.",
+            "user_id": user_id
+        }
     
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error deactivating user: {str(e)}") 
-    
-
-# -------------------------------
-# Fetch by email
-# -------------------------------
-
-
-@router.get("/by-email/{email}", response_model=PublicUser)
-def get_user_by_email(email: str):
-    try:
-        response = user_table.scan(
-            FilterExpression=Attr("email").eq(email)
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error deactivating user {user_id}: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while deactivating account. Please try again."
         )
-        items = response.get("Items", [])
-        if not items:
-            raise HTTPException(status_code=404, detail="User not found")
-        return items[0]
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error fetching user by email: {str(e)}")
+        logger.error(f"Error deactivating user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while deactivating your account. Please try again later."
+        )
+
+# Add this endpoint to users.py after the existing endpoints
+
+@router.get("/by-email/{email}", response_model=Dict[str, str])
+async def get_user_by_email(
+    email: str = Path(..., description="Email address to lookup"),
+    current_user_id: str = Depends(get_current_user_id)
+):
+    """
+    Get user ID by email address (for login flow)
+    """
+    try:
+        if not validate_email_format(email):
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid email format. Please provide a valid email address."
+            )
+        
+        # Search for user by email
+        response = user_table.scan(
+            FilterExpression=Attr("email").eq(email.lower().strip()) & Attr("is_active").eq(True),
+            Limit=1
+        )
+        
+        items = response.get("Items", [])
+        
+        if not items:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No active user found with email '{email}'"
+            )
+        
+        user = items[0]
+        logger.info(f"User lookup by email successful: {email} -> {user['id']}")
+        
+        return {
+            "id": user["id"],
+            "email": user["email"],
+            "full_name": user["full_name"]
+        }
+        
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error looking up user by email: {error_code}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Database error occurred while looking up user. Please try again."
+        )
+    except Exception as e:
+        logger.error(f"Error looking up user by email {email}: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="An unexpected error occurred while looking up user. Please try again later."
+        )
