@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field
-from typing import Optional, List
+from typing import Optional, List, Dict, Any
 from typing_extensions import Annotated
 from datetime import datetime
 
@@ -32,6 +32,36 @@ class PublicUser(BaseModel):
     skill: Optional[str]
     bio: Optional[str]
 
+# ---------- User Statistics ----------
+class TaskStats(BaseModel):
+    posted: Dict[str, int]
+    accepted: Dict[str, int] 
+    completion_rate: float
+
+class RatingStats(BaseModel):
+    received: Dict[str, Any]
+    given: Dict[str, Any]
+
+class ReportStats(BaseModel):
+    sent: int
+    received: int
+
+class PerformanceStats(BaseModel):
+    reliability_score: float
+    activity_level: str
+
+class UserStatistics(BaseModel):
+    tasks: TaskStats
+    ratings: RatingStats
+    reports: ReportStats
+    performance: PerformanceStats
+
+class UserStatsResponse(BaseModel):
+    user_info: Dict[str, Any]
+    statistics: UserStatistics
+    generated_at: str
+    message: str
+
 # ---------- Rating ----------
 class RatingBase(BaseModel):
     to_user_id: str
@@ -51,7 +81,6 @@ class RatingOut(RatingBase):
     flagged_by: Optional[str] = None
     flagged_at: Optional[str] = None
 
-
 # ---------- Report ----------
 class ReportCreate(BaseModel):
     task_id: str
@@ -65,7 +94,6 @@ class ReportOut(BaseModel):
     to_user_id: str
     reason: str
     created_at: str
-
 
 # ---------- Task ----------
 class Task(BaseModel):

@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ratings", tags=["Ratings"])
 
 # ================================
-# ENHANCED HELPER FUNCTIONS
+# ENHANCED HELPER FUNCTIONS (SYNCED WITH TASK.PY)
 # ================================
 
 def encode_pagination_token(last_key: Dict) -> str:
@@ -93,6 +93,85 @@ async def validate_user_exists(user_id: str, context: str = "perform this action
             detail="Unable to verify user account. Please try again later."
         )
 
+def get_full_task_history(task_id: str) -> List[Dict]:
+    """Get all non-deleted status entries for a task to build complete history"""
+    if not task_id or not task_id.strip():
+        return []
+        
+    try:
+        response = task_table.query(
+            KeyConditionExpression=Key('task_id').eq(task_id.strip()),
+            FilterExpression=Attr('deleted').not_exists(),
+            ScanIndexForward=True  # Get chronological order
+        )
+        
+        return response.get('Items', [])
+        
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error getting task history for {task_id}: {error_code}")
+        return []
+    except Exception as e:
+        logger.error(f"Unexpected error getting task history for {task_id}: {str(e)}")
+        return []
+
+def build_complete_task_data(task_history: List[Dict]) -> Dict:
+    """
+    Build complete task data by merging information from all status entries
+    This ensures no data is lost during status transitions
+    """
+    if not task_history:
+        return {}
+    
+    # Start with the first entry (original task data)
+    base_task = task_history[0].copy()
+    
+    # Merge data from subsequent status changes
+    for entry in task_history[1:]:
+        # Update status-related fields
+        base_task["status"] = entry["status"]
+        base_task["updated_at"] = entry.get("updated_at", entry.get("timestamp"))
+        base_task["version"] = entry.get("version", base_task.get("version", 1))
+        
+        # Preserve acceptance data
+        if entry.get("accepted_by"):
+            base_task["accepted_by"] = entry["accepted_by"]
+            base_task["accepted_at"] = entry["accepted_at"]
+        
+        # Preserve completion data
+        if entry.get("completed_by"):
+            base_task["completed_by"] = entry["completed_by"]
+            base_task["completed_at"] = entry["completed_at"]
+    
+    # Ensure all required fields have values (not None)
+    base_task.setdefault("accepted_by", None)
+    base_task.setdefault("accepted_at", None)
+    base_task.setdefault("completed_by", None)
+    base_task.setdefault("completed_at", None)
+    
+    return base_task
+
+def get_latest_task_status(task_id: str) -> Optional[Dict]:
+    """Get the most recent non-deleted status of a task with complete data"""
+    if not task_id or not task_id.strip():
+        return None
+        
+    try:
+        # Get complete task history and build the latest complete data
+        task_history = get_full_task_history(task_id.strip())
+        
+        if not task_history:
+            return None
+            
+        # Build complete task data from history
+        complete_task_data = build_complete_task_data(task_history)
+        
+        return complete_task_data
+        
+    except Exception as e:
+        logger.error(f"Error getting latest task status for {task_id}: {str(e)}")
+        return None
+
 async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: str) -> Dict:
     """
     Validate that a task exists, is completed, and the users are involved
@@ -115,71 +194,60 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
         )
     
     try:
-        # Get the completed task
-        query_response = task_table.query(
-            KeyConditionExpression=Key("task_id").eq(task_id.strip()),
-            FilterExpression=Attr("status").eq("completed") & Attr("deleted").not_exists(),
-            Limit=1
-        )
 
-        # FIXED: Check for Items (plural), not Item (singular)
-        if not query_response.get("Items"):
-            # Check if task exists in any status
-            query_response = task_table.query(
-                KeyConditionExpression=Key('task_id').eq(task_id.strip()),
-                FilterExpression=Attr('deleted').not_exists(),
-                Limit=1
-            )
-            
-            if not query_response.get('Items'):
-                raise HTTPException(
-                    status_code=404, 
-                    detail=f"Task with ID '{task_id}' does not exist."
-                )
-            else:
-                task_status = query_response['Items'][0].get('status')
-                raise HTTPException(
-                    status_code=400, 
-                    detail=f"You can only rate completed tasks. This task is currently '{task_status}'."
-                )
+
+        # Get the latest complete task data using the same logic as task.py
+        task = get_latest_task_status(task_id.strip())
         
-        # FIXED: Get task from Items array
-        task = query_response["Items"][0]
+        if not task:
+            raise HTTPException(
+                status_code=404, 
+                detail=f"Task with ID '{task_id}' does not exist or has been deleted."
+            )
+        
+        # Check if task is completed
+        if task.get("status") != "completed":
+            current_status = task.get("status", "unknown")
+            raise HTTPException(
+                status_code=400, 
+                detail=f"You can only rate completed tasks. This task is currently '{current_status}'. Please wait until the task is completed before rating."
+            )
         
         # Validate user involvement in the task
         posted_by = task.get("posted_by")
         completed_by = task.get("completed_by")
         accepted_by = task.get("accepted_by")
         
-        involved_users = {posted_by, completed_by, accepted_by}
+        logger.info(f"Task validation - Task ID: {task_id}, Posted by: {posted_by}, Accepted by: {accepted_by}, Completed by: {completed_by}")
+        logger.info(f"Rating validation - From: {from_user_id}, To: {to_user_id}")
+        
+        # Get all users involved in the task
+        involved_users = set(filter(None, [posted_by, completed_by, accepted_by]))
+        
+      
 
         # Check if the rating user was involved in the task
-        if from_user_id not in [posted_by, completed_by]:
+        if from_user_id not in involved_users:
             raise HTTPException(
                 status_code=403, 
-                detail="You can only rate users you have worked with on completed tasks."
+                detail=f"You can only rate users you have worked with on completed tasks. You were not involved in this task. Task participants: {', '.join(involved_users) if involved_users else 'None found'}"
             )
         
         # Validate the rated user was involved
-        if to_user_id not in [posted_by, completed_by]:
+        if to_user_id not in involved_users:
             raise HTTPException(
                 status_code=400, 
-                detail="You can only rate users who were involved in this task."
+                detail=f"You can only rate users who were involved in this task. User '{to_user_id}' was not involved in this task. Task participants: {', '.join(involved_users) if involved_users else 'None found'}"
             )
         
-        # Prevent rating the same role (poster rating poster, completer rating completer)
-        if from_user_id == posted_by and to_user_id == posted_by:
+        # Prevent self-rating (additional check)
+        if from_user_id == to_user_id:
             raise HTTPException(
                 status_code=400, 
-                detail="Invalid rating: Cannot rate yourself or someone with the same role in the task."
+                detail="You cannot rate yourself."
             )
         
-        if from_user_id == completed_by and to_user_id == completed_by:
-            raise HTTPException(
-                status_code=400, 
-                detail="Invalid rating: Cannot rate yourself or someone with the same role in the task."
-            )
-        
+        logger.info(f"Task validation successful for rating from {from_user_id} to {to_user_id} on task {task_id}")
         return task
         
     except HTTPException:
@@ -197,6 +265,38 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
             status_code=500, 
             detail="An unexpected error occurred while validating the task. Please try again later."
         )
+
+async def check_existing_rating(from_user_id: str, to_user_id: str, task_id: str) -> bool:
+    """
+    Check if a rating already exists for this combination
+    
+    Args:
+        from_user_id: The user giving the rating
+        to_user_id: The user receiving the rating  
+        task_id: The task identifier
+        
+    Returns:
+        bool: True if rating already exists
+    """
+    try:
+        response = rating_table.scan(
+            FilterExpression=(
+                Attr("from_user_id").eq(from_user_id) &
+                Attr("to_user_id").eq(to_user_id) &
+                Attr("task_id").eq(task_id)
+            ),
+            Limit=1
+        )
+        
+        existing_count = len(response.get("Items", []))
+        if existing_count > 0:
+            logger.info(f"Found existing rating from {from_user_id} to {to_user_id} for task {task_id}")
+        
+        return existing_count > 0
+        
+    except Exception as e:
+        logger.error(f"Error checking existing rating: {str(e)}")
+        return False
 
 def validate_rating_input(payload: RatingCreate) -> None:
     """
@@ -297,6 +397,8 @@ async def create_rating(
     - Comment is optional but must be meaningful if provided
     """
     
+    logger.info(f"Creating rating from user {user_id} to user {payload.to_user_id} for task {payload.task_id}")
+    
     # Comprehensive input validation
     validate_rating_input(payload)
     
@@ -311,15 +413,15 @@ async def create_rating(
     await validate_user_exists(user_id, "create ratings")
     await validate_user_exists(payload.to_user_id, "receive ratings")
     
-    # Validate task and user involvement
-    task = await validate_task_completed(payload.task_id, user_id, payload.to_user_id)
-    
-    # Check for duplicate rating
+    # Check for duplicate rating BEFORE task validation (more efficient)
     if await check_existing_rating(user_id, payload.to_user_id, payload.task_id):
         raise HTTPException(
             status_code=409, 
             detail="You have already rated this user for this task. Each user can only be rated once per completed task."
         )
+    
+    # Validate task and user involvement
+    task = await validate_task_completed(payload.task_id, user_id, payload.to_user_id)
     
     try:
         rating_id = str(uuid4())
@@ -689,25 +791,24 @@ async def get_ratings_for_task(
     await validate_user_exists(user_id, "view task ratings")
     
     try:
-        # Verify user was involved in the task
-        task_response = task_table.query(
-            KeyConditionExpression=Key('task_id').eq(task_id.strip()),
-            FilterExpression=Attr('deleted').not_exists(),
-            Limit=1
-        )
+        # Get complete task data using the same logic as task.py
+        task = get_latest_task_status(task_id.strip())
         
-        if not task_response.get('Items'):
+        if not task:
             raise HTTPException(
                 status_code=404, 
-                detail=f"Task with ID '{task_id}' does not exist."
+                detail=f"Task with ID '{task_id}' does not exist or has been deleted."
             )
         
-        task = task_response['Items'][0]
         posted_by = task.get("posted_by")
         completed_by = task.get("completed_by")
+        accepted_by = task.get("accepted_by")
+        
+        # Get all users involved in the task
+        involved_users = set(filter(None, [posted_by, completed_by, accepted_by]))
         
         # Only users involved in the task can see its ratings
-        if user_id not in [posted_by, completed_by]:
+        if user_id not in involved_users:
             raise HTTPException(
                 status_code=403, 
                 detail="You can only view ratings for tasks you were involved in."
@@ -756,7 +857,8 @@ async def get_ratings_for_task(
                 "title": task.get("title", ""),
                 "status": task.get("status", ""),
                 "posted_by": posted_by,
-                "completed_by": completed_by
+                "completed_by": completed_by,
+                "accepted_by": accepted_by
             },
             "next_page_token": next_token,
             "has_more": next_token is not None,

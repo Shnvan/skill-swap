@@ -1,0 +1,809 @@
+<!-- Ratings & Reviews Page Content -->
+<div class="ratings-container">
+  <!-- Page Header -->
+  <div class="ratings-header">
+    <h2>Ratings & Reviews</h2>
+    <p>View and manage your ratings and reviews from completed tasks.</p>
+  </div>
+
+  <!-- Navigation Tabs -->
+  <div class="ratings-tabs">
+    <button class="tab-btn active" data-tab="my-received">Reviews I've Received</button>
+    <button class="tab-btn" data-tab="my-given">Reviews I've Given</button>
+    <button class="tab-btn" data-tab="give-rating">Give a Rating</button>
+  </div>
+
+  <!-- My Received Reviews Tab -->
+  <div class="tab-content active" id="my-received">
+    <div class="ratings-stats-card">
+      <div class="stats-header">
+        <h3>My Rating Summary</h3>
+      </div>
+      <div class="stats-content">
+        <div class="overall-rating">
+          <span class="rating-number">0.0</span>
+          <div class="stars-display">
+            <span class="star">★</span>
+            <span class="star">★</span>
+            <span class="star">★</span>
+            <span class="star">★</span>
+            <span class="star">★</span>
+          </div>
+          <span class="total-reviews">0 reviews</span>
+        </div>
+        <div class="rating-breakdown">
+          <div class="breakdown-item">
+            <span>5 ★</span>
+            <div class="progress-bar">
+              <div class="progress" data-rating="5"></div>
+            </div>
+            <span class="count">0</span>
+          </div>
+          <div class="breakdown-item">
+            <span>4 ★</span>
+            <div class="progress-bar">
+              <div class="progress" data-rating="4"></div>
+            </div>
+            <span class="count">0</span>
+          </div>
+          <div class="breakdown-item">
+            <span>3 ★</span>
+            <div class="progress-bar">
+              <div class="progress" data-rating="3"></div>
+            </div>
+            <span class="count">0</span>
+          </div>
+          <div class="breakdown-item">
+            <span>2 ★</span>
+            <div class="progress-bar">
+              <div class="progress" data-rating="2"></div>
+            </div>
+            <span class="count">0</span>
+          </div>
+          <div class="breakdown-item">
+            <span>1 ★</span>
+            <div class="progress-bar">
+              <div class="progress" data-rating="1"></div>
+            </div>
+            <span class="count">0</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="reviews-list" id="received-reviews-list">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading your reviews...</p>
+      </div>
+    </div>
+
+    <div class="pagination-controls" id="received-pagination">
+      <button class="btn-outline" id="received-load-more" style="display: none;">Load More Reviews</button>
+    </div>
+  </div>
+
+  <!-- My Given Reviews Tab -->
+  <div class="tab-content" id="my-given">
+    <div class="given-reviews-header">
+      <h3>Reviews I've Given</h3>
+      <p>See all the ratings and reviews you've provided to other users.</p>
+    </div>
+
+    <div class="reviews-list" id="given-reviews-list">
+      <div class="loading-state">
+        <div class="spinner"></div>
+        <p>Loading your given reviews...</p>
+      </div>
+    </div>
+
+    <div class="pagination-controls" id="given-pagination">
+      <button class="btn-outline" id="given-load-more" style="display: none;">Load More Reviews</button>
+    </div>
+  </div>
+
+  <!-- Give Rating Tab -->
+  <div class="tab-content" id="give-rating">
+    <div class="rating-form-card">
+      <h3>Give a Rating</h3>
+      <p>Rate someone you've worked with on a completed task.</p>
+
+      <form id="rating-form">
+        <div class="form-group">
+          <label for="task-select">Select Completed Task *</label>
+          <select id="task-select" required>
+            <option value="">Choose a completed task...</option>
+          </select>
+          <small class="form-help">You can only rate users from tasks you've completed together.</small>
+        </div>
+
+        <div class="form-group">
+          <label for="user-select">Select User to Rate *</label>
+          <select id="user-select" required disabled>
+            <option value="">First select a task...</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label>Rating *</label>
+          <div class="star-rating">
+            <span class="star-input" data-rating="1">★</span>
+            <span class="star-input" data-rating="2">★</span>
+            <span class="star-input" data-rating="3">★</span>
+            <span class="star-input" data-rating="4">★</span>
+            <span class="star-input" data-rating="5">★</span>
+          </div>
+          <input type="hidden" id="rating-value" required>
+          <small class="form-help">Click on stars to set your rating (1-5 stars).</small>
+        </div>
+
+        <div class="form-group">
+          <label for="rating-comment">Comment (Optional)</label>
+          <textarea 
+            id="rating-comment" 
+            placeholder="Share your experience working with this person... (3-500 characters)"
+            maxlength="500"
+            rows="4"
+          ></textarea>
+          <div class="character-count">
+            <span id="comment-count">0</span>/500 characters
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button type="submit" class="btn-blue" id="submit-rating-btn">
+            Submit Rating
+          </button>
+          <button type="button" class="btn-outline" id="clear-rating-form">
+            Clear Form
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Rating Details Modal -->
+<div class="modal-overlay" id="rating-modal">
+  <div class="modal-content rating-modal">
+    <button class="close-modal" aria-label="Close modal">×</button>
+    <div class="modal-body" id="rating-modal-content">
+      <!-- Dynamic content will be inserted here -->
+    </div>
+  </div>
+</div>
+
+<!-- Flag Rating Modal -->
+<div class="modal-overlay" id="flag-modal">
+  <div class="modal-content">
+    <button class="close-modal" aria-label="Close modal">×</button>
+    <h3>Flag Rating</h3>
+    <p>Please explain why you're flagging this rating as inappropriate:</p>
+    <form id="flag-form">
+      <div class="form-group">
+        <textarea 
+          id="flag-reason" 
+          placeholder="Explain why this rating should be reviewed... (minimum 10 characters)"
+          required
+          minlength="10"
+          maxlength="500"
+          rows="4"
+        ></textarea>
+        <div class="character-count">
+          <span id="flag-count">0</span>/500 characters (min: 10)
+        </div>
+      </div>
+      <div class="form-actions">
+        <button type="submit" class="btn-red">Flag Rating</button>
+        <button type="button" class="btn-outline close-modal">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<style>
+/* Ratings Page Styles */
+.ratings-container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 2rem;
+}
+
+.ratings-header {
+  margin-bottom: 2rem;
+  text-align: center;
+}
+
+.ratings-header h2 {
+  color: #1f2937;
+  margin-bottom: 0.5rem;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.ratings-header p {
+  color: #6b7280;
+  font-size: 1.1rem;
+}
+
+/* Tab Navigation */
+.ratings-tabs {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 2rem;
+  border-bottom: 2px solid #e5e7eb;
+}
+
+.tab-btn {
+  background: none;
+  border: none;
+  padding: 1rem 1.5rem;
+  color: #6b7280;
+  font-weight: 500;
+  cursor: pointer;
+  border-bottom: 3px solid transparent;
+  transition: all 0.3s ease;
+}
+
+.tab-btn:hover {
+  color: #667eea;
+}
+
+.tab-btn.active {
+  color: #667eea;
+  border-bottom-color: #667eea;
+}
+
+/* Tab Content */
+.tab-content {
+  display: none;
+}
+
+.tab-content.active {
+  display: block;
+}
+
+/* Rating Stats Card */
+.ratings-stats-card {
+  background: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  margin-bottom: 2rem;
+  border: 1px solid #e5e7eb;
+}
+
+.stats-header h3 {
+  color: #1f2937;
+  margin-bottom: 1rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.stats-content {
+  display: flex;
+  gap: 3rem;
+  align-items: flex-start;
+}
+
+.overall-rating {
+  text-align: center;
+  min-width: 200px;
+}
+
+.rating-number {
+  font-size: 3rem;
+  font-weight: 700;
+  color: #1f2937;
+  display: block;
+}
+
+.stars-display {
+  margin: 0.5rem 0;
+}
+
+.stars-display .star {
+  color: #d1d5db;
+  font-size: 1.5rem;
+  margin: 0 2px;
+}
+
+.stars-display .star.filled {
+  color: #fbbf24;
+}
+
+.total-reviews {
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+/* Rating Breakdown */
+.rating-breakdown {
+  flex: 1;
+  max-width: 400px;
+}
+
+.breakdown-item {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.breakdown-item span:first-child {
+  min-width: 40px;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.progress-bar {
+  flex: 1;
+  height: 8px;
+  background: #e5e7eb;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progress {
+  height: 100%;
+  background: #fbbf24;
+  transition: width 0.3s ease;
+  width: 0%;
+}
+
+.breakdown-item .count {
+  min-width: 30px;
+  text-align: right;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+/* Reviews List */
+.reviews-list {
+  min-height: 200px;
+}
+
+.review-card {
+  background: white;
+  border-radius: 12px;
+  padding: 1.5rem;
+  margin-bottom: 1rem;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e5e7eb;
+  transition: box-shadow 0.3s ease;
+}
+
+.review-card:hover {
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+}
+
+.review-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.review-user-info {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.user-avatar {
+  width: 48px;
+  height: 48px;
+  background: #667eea;
+  color: white;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+
+.user-details h4 {
+  margin: 0 0 0.25rem 0;
+  color: #1f2937;
+  font-weight: 600;
+}
+
+.user-details .task-title {
+  color: #6b7280;
+  font-size: 0.9rem;
+  margin: 0;
+}
+
+.review-meta {
+  text-align: right;
+}
+
+.review-rating {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 0.25rem;
+  justify-content: flex-end;
+}
+
+.review-rating .star {
+  color: #fbbf24;
+  font-size: 1.1rem;
+}
+
+.review-rating .star.empty {
+  color: #d1d5db;
+}
+
+.review-date {
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+.review-comment {
+  color: #374151;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.review-actions {
+  margin-top: 1rem;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.btn-flag {
+  background: none;
+  border: 1px solid #dc2626;
+  color: #dc2626;
+  padding: 0.5rem 1rem;
+  border-radius: 6px;
+  font-size: 0.85rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-flag:hover {
+  background: #dc2626;
+  color: white;
+}
+
+/* Rating Form */
+.rating-form-card {
+  background: white;
+  border-radius: 12px;
+  padding: 2rem;
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05);
+  border: 1px solid #e5e7eb;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.rating-form-card h3 {
+  color: #1f2937;
+  margin-bottom: 0.5rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.rating-form-card p {
+  color: #6b7280;
+  margin-bottom: 2rem;
+}
+
+.form-group {
+  margin-bottom: 1.5rem;
+}
+
+.form-group label {
+  display: block;
+  margin-bottom: 0.5rem;
+  color: #374151;
+  font-weight: 500;
+}
+
+.form-group select,
+.form-group textarea {
+  width: 100%;
+  padding: 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  font-size: 1rem;
+  transition: border-color 0.3s ease;
+}
+
+.form-group select:focus,
+.form-group textarea:focus {
+  outline: none;
+  border-color: #667eea;
+  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+}
+
+.form-group select:disabled {
+  background: #f3f4f6;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.form-help {
+  display: block;
+  margin-top: 0.25rem;
+  color: #6b7280;
+  font-size: 0.85rem;
+}
+
+/* Star Rating Input */
+.star-rating {
+  display: flex;
+  gap: 0.25rem;
+  margin: 0.5rem 0;
+}
+
+.star-input {
+  font-size: 2rem;
+  color: #d1d5db;
+  cursor: pointer;
+  transition: color 0.2s ease;
+  user-select: none;
+}
+
+.star-input:hover,
+.star-input.active {
+  color: #fbbf24;
+}
+
+/* Character Count */
+.character-count {
+  text-align: right;
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  color: #6b7280;
+}
+
+.character-count.warning {
+  color: #f59e0b;
+}
+
+.character-count.error {
+  color: #dc2626;
+}
+
+/* Form Actions */
+.form-actions {
+  display: flex;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-top: 2rem;
+}
+
+/* Loading State */
+.loading-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3rem;
+  color: #6b7280;
+}
+
+.spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #e5e7eb;
+  border-top: 4px solid #667eea;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 1rem;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* Empty State */
+.empty-state {
+  text-align: center;
+  padding: 3rem;
+  color: #6b7280;
+}
+
+.empty-state h3 {
+  color: #374151;
+  margin-bottom: 0.5rem;
+}
+
+/* Pagination */
+.pagination-controls {
+  text-align: center;
+  margin-top: 2rem;
+}
+
+/* Modal Styles */
+.modal-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.5);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+}
+
+.modal-overlay.show {
+  display: flex;
+}
+
+.modal-content {
+  background: white;
+  border-radius: 12px;
+  padding: 2rem;
+  max-width: 500px;
+  width: 90%;
+  max-height: 80vh;
+  overflow-y: auto;
+  position: relative;
+}
+
+.rating-modal {
+  max-width: 600px;
+}
+
+.close-modal {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  background: none;
+  border: none;
+  font-size: 1.5rem;
+  color: #6b7280;
+  cursor: pointer;
+  width: 32px;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: background-color 0.3s ease;
+}
+
+.close-modal:hover {
+  background: #f3f4f6;
+}
+
+/* Button Styles */
+.btn-blue {
+  background: #667eea;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.btn-blue:hover {
+  background: #5a67d8;
+}
+
+.btn-blue:disabled {
+  background: #9ca3af;
+  cursor: not-allowed;
+}
+
+.btn-outline {
+  background: none;
+  border: 1px solid #d1d5db;
+  color: #374151;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.btn-outline:hover {
+  border-color: #667eea;
+  color: #667eea;
+}
+
+.btn-red {
+  background: #dc2626;
+  color: white;
+  border: none;
+  padding: 0.75rem 1.5rem;
+  border-radius: 8px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.btn-red:hover {
+  background: #b91c1c;
+}
+
+/* Flagged Rating Indicator */
+.review-card.flagged {
+  border-left: 4px solid #dc2626;
+  background: #fef2f2;
+}
+
+.flagged-indicator {
+  background: #dc2626;
+  color: white;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .ratings-container {
+    padding: 1rem;
+  }
+  
+  .ratings-tabs {
+    flex-direction: column;
+    gap: 0;
+  }
+  
+  .tab-btn {
+    border-bottom: 1px solid #e5e7eb;
+    border-radius: 0;
+  }
+  
+  .stats-content {
+    flex-direction: column;
+    gap: 2rem;
+    text-align: center;
+  }
+  
+  .review-header {
+    flex-direction: column;
+    gap: 1rem;
+  }
+  
+  .review-meta {
+    text-align: left;
+  }
+  
+  .form-actions {
+    flex-direction: column;
+  }
+  
+  .modal-content {
+    width: 95%;
+    padding: 1.5rem;
+  }
+}
+
+/* Given Reviews Specific Styles */
+.given-reviews-header {
+  margin-bottom: 2rem;
+}
+
+.given-reviews-header h3 {
+  color: #1f2937;
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.given-reviews-header p {
+  color: #6b7280;
+}
+
+.review-card.given {
+  border-left: 4px solid #10b981;
+}
+
+.review-card.given .user-avatar {
+  background: #10b981;
+}
+</style>

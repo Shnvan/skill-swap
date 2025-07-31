@@ -1,0 +1,563 @@
+<!-- Toast Container -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- Settings Content -->
+<div class="settings-content">
+    <div class="settings-header">
+        <h1>Settings</h1>
+        <p>Manage your profile and account preferences</p>
+    </div>
+
+    <!-- Profile Statistics -->
+    <div class="profile-stats">
+        <div class="stat-card">
+            <span class="stat-number" id="tasks-completed">0</span>
+            <span class="stat-label">Tasks Completed</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-number" id="tasks-posted">0</span>
+            <span class="stat-label">Tasks Posted</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-number" id="rating-score">5.0</span>
+            <span class="stat-label">Rating</span>
+        </div>
+    </div>
+
+    <!-- Profile Information Section -->
+    <div class="profile-section">
+        <h2 class="section-title">Profile Information</h2>
+        
+        <form id="profile-form">
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="profile-firstName">First Name *</label>
+                    <input 
+                        type="text" 
+                        id="profile-firstName" 
+                        name="firstName" 
+                        required
+                        placeholder="Enter your first name"
+                    >
+                </div>
+                <div class="form-group">
+                    <label for="profile-lastName">Last Name *</label>
+                    <input 
+                        type="text" 
+                        id="profile-lastName" 
+                        name="lastName" 
+                        required
+                        placeholder="Enter your last name"
+                    >
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="profile-email">Email Address</label>
+                <input 
+                    type="email" 
+                    id="profile-email" 
+                    name="email" 
+                    readonly
+                    value="user@example.com"
+                    style="background-color: #f5f5f5; cursor: not-allowed;"
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="profile-skill">Primary Skill/Expertise</label>
+                <select id="profile-skill" name="skill">
+                    <option value="">Select your primary skill</option>
+                    <option value="Academic Tutoring">Academic Tutoring</option>
+                    <option value="Writing & Editing">Writing & Editing</option>
+                    <option value="Graphic Design">Graphic Design</option>
+                    <option value="Web Development">Web Development</option>
+                    <option value="Data Analysis">Data Analysis</option>
+                    <option value="Translation">Translation</option>
+                    <option value="Research">Research</option>
+                    <option value="Photography">Photography</option>
+                    <option value="Video Editing">Video Editing</option>
+                    <option value="Social Media Management">Social Media Management</option>
+                    <option value="Event Planning">Event Planning</option>
+                    <option value="Administrative Tasks">Administrative Tasks</option>
+                    <option value="Customer Service">Customer Service</option>
+                    <option value="Marketing">Marketing</option>
+                    <option value="Other">Other</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="profile-bio">Bio/Description</label>
+                <textarea 
+                    id="profile-bio" 
+                    name="bio" 
+                    placeholder="Tell others about yourself, your skills, and what kind of tasks you're interested in..."
+                    maxlength="500"
+                ></textarea>
+                <small style="color: #666; font-size: 0.85rem;">Maximum 500 characters</small>
+            </div>
+
+            <button type="button" class="btn-primary" id="update-profile-btn">
+                Update Profile
+            </button>
+        </form>
+    </div>
+
+    <!-- Account Settings Section -->
+    <div class="account-section">
+        <h2 class="section-title">Account Settings</h2>
+        
+        <div class="form-group">
+            <label>Account Status</label>
+            <div style="display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem; background: #f0fff4; border-radius: 8px; border: 2px solid #9ae6b4;">
+                <span style="color: #22543d; font-weight: 600;">✅ Active</span>
+                <span style="color: #666; font-size: 0.9rem;">Your account is in good standing</span>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>Member Since</label>
+            <input type="text" value="January 2025" readonly style="background-color: #f5f5f5;">
+        </div>
+
+        <div class="danger-zone">
+            <div class="danger-title">Danger Zone</div>
+            <div class="danger-text">
+                These actions are permanent and cannot be undone. Please proceed with caution.
+            </div>
+            <button type="button" class="btn-danger" onclick="showToast('warning', 'Feature Coming Soon', 'Account deletion feature will be implemented soon.')">
+                Delete Account
+            </button>
+        </div>
+    </div>
+</div>
+
+<style>
+    .settings-content {
+        max-width: 800px;
+        margin: 0 auto;
+        background: rgba(255, 255, 255, 0.95);
+        border-radius: 20px;
+        padding: 3rem;
+        box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        backdrop-filter: blur(10px);
+    }
+
+    .settings-header {
+        text-align: center;
+        margin-bottom: 3rem;
+    }
+
+    .settings-header h1 {
+        font-size: 2.5rem;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 0.5rem;
+    }
+
+    .settings-header p {
+        color: #666;
+        font-size: 1.1rem;
+    }
+
+    .profile-section {
+        background: #f8f9ff;
+        border-radius: 15px;
+        padding: 2rem;
+        margin-bottom: 2rem;
+        border: 2px solid #e8ecff;
+    }
+
+    .section-title {
+        font-size: 1.5rem;
+        color: #333;
+        margin-bottom: 1.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .section-title::before {
+        content: "👤";
+        font-size: 1.2rem;
+    }
+
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+
+    .form-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+    }
+
+    label {
+        display: block;
+        font-weight: 600;
+        color: #333;
+        margin-bottom: 0.5rem;
+        font-size: 0.95rem;
+    }
+
+    input, textarea, select {
+        width: 100%;
+        padding: 0.875rem 1rem;
+        border: 2px solid #e1e5e9;
+        border-radius: 10px;
+        font-size: 1rem;
+        transition: all 0.3s ease;
+        background: white;
+    }
+
+    input:focus, textarea:focus, select:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        transform: translateY(-1px);
+    }
+
+    textarea {
+        min-height: 120px;
+        resize: vertical;
+    }
+
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        border: none;
+        padding: 1rem 2rem;
+        border-radius: 10px;
+        font-size: 1.1rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        width: 100%;
+        margin-top: 1rem;
+    }
+
+    .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+    }
+
+    .btn-primary:active {
+        transform: translateY(0);
+    }
+
+    .btn-primary:disabled {
+        opacity: 0.7;
+        cursor: not-allowed;
+        transform: none;
+    }
+
+    .profile-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1rem;
+        margin-bottom: 2rem;
+    }
+
+    .stat-card {
+        background: white;
+        padding: 1.5rem;
+        border-radius: 12px;
+        text-align: center;
+        border: 2px solid #f0f0f0;
+        transition: all 0.3s ease;
+    }
+
+    .stat-card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+    }
+
+    .stat-number {
+        font-size: 2rem;
+        font-weight: bold;
+        color: #667eea;
+        display: block;
+    }
+
+    .stat-label {
+        color: #666;
+        font-size: 0.9rem;
+        margin-top: 0.25rem;
+    }
+
+    .account-section {
+        background: #fff5f5;
+        border: 2px solid #fed7d7;
+        border-radius: 15px;
+        padding: 2rem;
+    }
+
+    .account-section .section-title::before {
+        content: "⚙️";
+    }
+
+    .danger-zone {
+        background: #fff;
+        border: 2px solid #fc8181;
+        border-radius: 10px;
+        padding: 1.5rem;
+        margin-top: 1.5rem;
+    }
+
+    .danger-title {
+        color: #e53e3e;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+    }
+
+    .danger-text {
+        color: #666;
+        font-size: 0.9rem;
+        margin-bottom: 1rem;
+    }
+
+    .btn-danger {
+        background: #e53e3e;
+        color: white;
+        border: none;
+        padding: 0.75rem 1.5rem;
+        border-radius: 8px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+    }
+
+    .btn-danger:hover {
+        background: #c53030;
+        transform: translateY(-1px);
+    }
+
+    /* Toast Notification Styles */
+    .toast-container {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .toast {
+        min-width: 350px;
+        padding: 1rem 1.25rem;
+        border-radius: 12px;
+        color: white;
+        font-weight: 500;
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+        backdrop-filter: blur(10px);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        transform: translateX(400px);
+        opacity: 0;
+        transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        position: relative;
+        overflow: hidden;
+    }
+
+    .toast.show {
+        transform: translateX(0);
+        opacity: 1;
+    }
+
+    .toast.success {
+        background: linear-gradient(135deg, #48bb78, #38a169);
+    }
+
+    .toast.error {
+        background: linear-gradient(135deg, #f56565, #e53e3e);
+    }
+
+    .toast.warning {
+        background: linear-gradient(135deg, #ed8936, #dd6b20);
+    }
+
+    .toast.info {
+        background: linear-gradient(135deg, #4299e1, #3182ce);
+    }
+
+    .toast-icon {
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+
+    .toast-content {
+        flex: 1;
+    }
+
+    .toast-title {
+        font-size: 1rem;
+        font-weight: 600;
+        margin-bottom: 0.25rem;
+    }
+
+    .toast-message {
+        font-size: 0.9rem;
+        opacity: 0.95;
+        line-height: 1.4;
+    }
+
+    .toast-close {
+        background: none;
+        border: none;
+        color: white;
+        font-size: 1.25rem;
+        cursor: pointer;
+        padding: 0.25rem;
+        border-radius: 4px;
+        opacity: 0.8;
+        transition: opacity 0.2s ease;
+        flex-shrink: 0;
+    }
+
+    .toast-close:hover {
+        opacity: 1;
+    }
+
+    .toast-progress {
+        position: absolute;
+        bottom: 0;
+        left: 0;
+        height: 3px;
+        background: rgba(255, 255, 255, 0.3);
+        transition: width linear;
+    }
+
+    .input-error {
+        border-color: #e53e3e !important;
+        box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.1) !important;
+    }
+
+    @media (max-width: 768px) {
+        .settings-content {
+            padding: 2rem 1.5rem;
+            margin: 1rem;
+        }
+
+        .form-row {
+            grid-template-columns: 1fr;
+        }
+
+        .profile-stats {
+            grid-template-columns: repeat(3, 1fr);
+        }
+
+        .settings-header h1 {
+            font-size: 2rem;
+        }
+
+        .toast-container {
+            top: 10px;
+            right: 10px;
+            left: 10px;
+        }
+
+        .toast {
+            min-width: auto;
+        }
+    }
+</style>
+
+<script>
+    // Toast notification system
+    function showToast(type, title, message, duration = 5000) {
+        const toastContainer = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        toast.className = `toast ${type}`;
+        
+        const icons = {
+            success: '✓',
+            error: '✖',
+            warning: '⚠',
+            info: 'ℹ'
+        };
+        
+        toast.innerHTML = `
+            <div class="toast-icon">${icons[type]}</div>
+            <div class="toast-content">
+                <div class="toast-title">${title}</div>
+                <div class="toast-message">${message}</div>
+            </div>
+            <button class="toast-close" onclick="removeToast(this.parentElement)">×</button>
+            <div class="toast-progress"></div>
+        `;
+        
+        toastContainer.appendChild(toast);
+        
+        // Trigger animation
+        setTimeout(() => {
+            toast.classList.add('show');
+        }, 10);
+        
+        // Progress bar animation
+        const progress = toast.querySelector('.toast-progress');
+        progress.style.width = '100%';
+        setTimeout(() => {
+            progress.style.width = '0%';
+            progress.style.transition = `width ${duration}ms linear`;
+        }, 100);
+        
+        // Auto remove
+        setTimeout(() => {
+            removeToast(toast);
+        }, duration);
+    }
+
+    function removeToast(toast) {
+        toast.classList.remove('show');
+        setTimeout(() => {
+            if (toast.parentElement) {
+                toast.parentElement.removeChild(toast);
+            }
+        }, 400);
+    }
+
+    // Character counter for bio
+    const bioTextarea = document.getElementById('profile-bio');
+    if (bioTextarea) {
+        bioTextarea.addEventListener('input', function() {
+            const remaining = 500 - this.value.length;
+            const counter = this.parentNode.querySelector('small');
+            if (counter) {
+                counter.textContent = `${remaining} characters remaining`;
+                counter.style.color = remaining < 50 ? '#e53e3e' : '#666';
+            }
+        });
+    }
+
+    // Form validation
+    const form = document.getElementById('profile-form');
+    if (form) {
+        const inputs = form.querySelectorAll('input[required]');
+        
+        inputs.forEach(input => {
+            input.addEventListener('blur', function() {
+                if (!this.value.trim()) {
+                    this.classList.add('input-error');
+                } else {
+                    this.classList.remove('input-error');
+                }
+            });
+
+            input.addEventListener('input', function() {
+                if (this.classList.contains('input-error') && this.value.trim()) {
+                    this.classList.remove('input-error');
+                }
+            });
+        });
+    }
+
+    // Welcome message when page loads
+    setTimeout(() => {
+        showToast('info', 'Settings Loaded', 'Your profile settings are ready for editing.');
+    }, 500);
+</script>
