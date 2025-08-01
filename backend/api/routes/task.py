@@ -110,26 +110,28 @@ def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
     except Exception as e:
         logger.error(f"Unexpected error getting task {task_id} with status {status}: {str(e)}")
         return None
-
+ #UPDATED UPDATED UPDATED
 def get_latest_task_status(task_id: str) -> Optional[Dict]:
     """Get the most recent non-deleted status of a task"""
     if not task_id or not task_id.strip():
         return None
-        
+
     try:
         response = task_table.query(
             KeyConditionExpression=Key('task_id').eq(task_id.strip()),
-            FilterExpression=Attr('deleted').not_exists(),
-            ScanIndexForward=False,  # Get latest first
-            Limit=1
+            FilterExpression=Attr('deleted').not_exists()
         )
-        
         items = response.get('Items', [])
-        return items[0] if items else None
-        
+
+        if not items:
+            return None
+
+        # Sort by updated_at descending to get the latest status
+        items.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
+        return items[0]
+
     except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error getting latest status for task {task_id}: {error_code}")
+        logger.error(f"DynamoDB error getting latest status for task {task_id}: {e.response['Error']['Code']}")
         return None
     except Exception as e:
         logger.error(f"Unexpected error getting latest status for task {task_id}: {str(e)}")
@@ -536,12 +538,13 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
                 status_code=409, 
                 detail=f"This task was just accepted by another user{' (' + accepter + ')' if accepter else ''}. Please try accepting a different task."
             )
-        
+        #UPDATE UPDATE UPDATE
         # Update task status to accepted
         current_time = datetime.utcnow().isoformat()
         acceptance_data = {
             "accepted_by": user_id,
-            "accepted_at": current_time
+            "accepted_at": current_time,
+            "updated_at": current_time  # Required for proper ordering
         }
         
         updated_task = update_task_status(task_id.strip(), "open", "accepted", acceptance_data)
@@ -937,15 +940,18 @@ async def complete_task(
         
         # Determine who actually did the work for proper attribution
         current_time = datetime.utcnow().isoformat()
-        completed_by_user = user_id  # Default to poster
-        
-        # If task was accepted, give credit to the accepter
-        if current_status == "accepted" and complete_task_data.get("accepted_by"):
-            completed_by_user = complete_task_data.get("accepted_by")
-        
+        #UPDATED UPDATED UPDATED
+        # Ensure only the poster can complete, do not allow doer to do it
+        if complete_task_data.get("posted_by") != user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the task creator can mark the task as completed."
+            )
+
         completion_data = {
-            "completed_by": completed_by_user,
-            "completed_at": current_time
+            "completed_by": user_id,
+            "completed_at": current_time,
+            "updated_at": current_time
         }
         
         updated_task = update_task_status(task_id.strip(), current_status, "completed", completion_data)
