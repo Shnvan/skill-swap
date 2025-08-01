@@ -93,11 +93,9 @@ function goToVerification() {
   window.location.href = "verification.html";
 }
 
-
 function goToDashboard() {
   window.location.href = "dashboard.html";
 }
-
 
 // ========== AUTHENTICATION HELPERS ==========
 function getSessionToken() {
@@ -177,7 +175,129 @@ async function apiRequest(endpoint, options = {}) {
   }
 }
 
+
+// ========== PAGE NAVIGATION HELPERS ==========
+function goToVerification() {
+  window.location.href = "verification.html";
+}
+
+function goToDashboard() {
+  window.location.href = "dashboard.html";
+}
+
+// ========== AUTHENTICATION HELPERS ==========
+function getSessionToken() {
+  return localStorage.getItem("session_token") || localStorage.getItem("user_id");
+}
+
+function getUserId() {
+  return localStorage.getItem("user_id");
+}
+
+function isLoggedIn() {
+  return !!(getSessionToken() && getUserId());
+}
+
+function getAuthHeaders() {
+  const sessionToken = getSessionToken();
+  const userId = getUserId();
+  
+  const headers = {
+    "Content-Type": "application/json"
+  };
+  
+  // Include session token if available
+  if (sessionToken) {
+    headers["Authorization"] = `Bearer ${sessionToken}`;
+    headers["x-session-token"] = sessionToken;
+  }
+  
+  // Fallback to user ID header for backward compatibility
+  if (userId) {
+    headers["x-user-id"] = userId;
+  }
+  
+  return headers;
+}
+
+function logout() {
+  // Clear all stored authentication data
+  localStorage.removeItem("session_token");
+  localStorage.removeItem("user_id");
+  localStorage.removeItem("user_email");
+  localStorage.removeItem("user_name");
+  localStorage.removeItem("login_email");
+  localStorage.removeItem("signup_email");
+  localStorage.removeItem("signup_full_name");
+  
+  // Redirect to login
+  window.location.href = "index.html";
+}
+
+// ========== API HELPERS ==========
+async function apiRequest(endpoint, options = {}) {
+  try {
+    const url = `${API_BASE_URL}${endpoint}`;
+    const response = await fetch(url, {
+      ...options,
+      headers: {
+        ...getAuthHeaders(),
+        ...options.headers
+      }
+    });
+
+    // Handle authentication errors
+    if (response.status === 401) {
+      console.warn("Authentication failed, redirecting to login");
+      showToast('error', 'Authentication Required', 'Please log in to continue.');
+      setTimeout(() => logout(), 1500);
+      return;
+    }
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `Request failed with status ${response.status}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error(`API Error for ${endpoint}:`, error);
+    throw error;
+  }
+}
+
 // ========== AUTHENTICATION FUNCTIONS ==========
+async function sendOTP(email) {
+  try {
+    console.log(`📧 Sending OTP to email: ${email}`);
+    
+    // Check if user exists first
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ email })
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `Failed to send OTP with status ${response.status}`);
+    }
+
+    const data = await response.json();
+    console.log("✅ OTP send request successful (user exists):", data);
+
+    // Store email temporarily for verification step
+    localStorage.setItem("login_email", email);
+    
+    return data;
+  } catch (error) {
+    console.error("❌ Failed to send OTP:", error);
+    throw error;
+  }
+}
+
 async function loginWithEmail(email) {
   try {
     console.log(`🔐 Attempting login with email: ${email}`);
@@ -225,33 +345,26 @@ async function validateSession() {
   }
 }
 
-
 // ========== VALIDATION ==========
 function validatePUPEmail(emailInput, errorElement) {
   const emailValue = emailInput.value.trim();
   const isValid = emailValue.endsWith("@iskolarngbayan.pup.edu.ph");
 
-
   emailInput.classList.toggle("input-error", !isValid);
   errorElement.classList.toggle("hidden", isValid);
 
-
   return isValid;
 }
-
 
 function validateName(inputElement, errorElement) {
   const value = inputElement.value.trim();
   const isValid = /^[a-zA-Z\s]+$/.test(value);
 
-
   inputElement.classList.toggle("input-error", !isValid);
   errorElement.classList.toggle("hidden", isValid);
 
-
   return isValid;
 }
-
 
 function validateCheckboxes(cb1, cb2, errorElement) {
   const isChecked = cb1.checked && cb2.checked;
@@ -259,12 +372,11 @@ function validateCheckboxes(cb1, cb2, errorElement) {
   return isChecked;
 }
 
-
 // ========== BACKEND HELPERS ==========
 async function emailExists(email) {
   try {
-    // Try to login with email - if successful, user exists
-    await loginWithEmail(email);
+    // Try to send OTP - if successful, user exists
+    await sendOTP(email);
     return true;
   } catch (error) {
     // If error contains "not found", user doesn't exist
@@ -277,7 +389,6 @@ async function emailExists(email) {
   }
 }
 
-
 async function fetchUserIdAndStore(email) {
   try {
     const loginData = await loginWithEmail(email);
@@ -287,6 +398,71 @@ async function fetchUserIdAndStore(email) {
     console.error("❌ Error during authentication:", err.message);
     throw err;
   }
+}
+
+// ========== TOAST NOTIFICATION SYSTEM ==========
+function showToast(type, title, message) {
+  // Remove existing toasts
+  const existingToasts = document.querySelectorAll('.toast-notification');
+  existingToasts.forEach(toast => toast.remove());
+
+  // Create toast element
+  const toast = document.createElement('div');
+  toast.className = `toast-notification toast-${type}`;
+  toast.innerHTML = `
+    <div class="toast-content">
+      <div class="toast-icon">
+        ${type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️'}
+      </div>
+      <div class="toast-text">
+        <div class="toast-title">${title}</div>
+        <div class="toast-message">${message}</div>
+      </div>
+      <button class="toast-close" onclick="this.parentElement.remove()">×</button>
+    </div>
+  `;
+
+  // Add styles if not already added
+  if (!document.getElementById('toast-styles')) {
+    const styles = document.createElement('style');
+    styles.id = 'toast-styles';
+    styles.textContent = `
+      .toast-notification {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        min-width: 300px;
+        max-width: 500px;
+        padding: 16px;
+        border-radius: 8px;
+        box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        z-index: 9999;
+        animation: slideIn 0.3s ease-out;
+      }
+      .toast-success { background: #d4edda; border: 1px solid #c3e6cb; color: #155724; }
+      .toast-error { background: #f8d7da; border: 1px solid #f5c6cb; color: #721c24; }
+      .toast-info { background: #d1ecf1; border: 1px solid #bee5eb; color: #0c5460; }
+      .toast-content { display: flex; align-items: flex-start; gap: 12px; }
+      .toast-icon { font-size: 20px; flex-shrink: 0; }
+      .toast-text { flex: 1; }
+      .toast-title { font-weight: 600; margin-bottom: 4px; }
+      .toast-message { font-size: 14px; opacity: 0.9; }
+      .toast-close { background: none; border: none; font-size: 18px; cursor: pointer; padding: 0; color: inherit; opacity: 0.7; }
+      .toast-close:hover { opacity: 1; }
+      @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    `;
+    document.head.appendChild(styles);
+  }
+
+  document.body.appendChild(toast);
+
+  // Auto remove after 5 seconds
+  setTimeout(() => {
+    if (toast.parentElement) {
+      toast.style.animation = 'slideIn 0.3s ease-out reverse';
+      setTimeout(() => toast.remove(), 300);
+    }
+  }, 5000);
 }
 
 // ========== ENHANCED USER PROFILE FUNCTIONS ==========
@@ -455,16 +631,42 @@ function showErrorMessage(message) {
 }
 
 // ========== TASK FUNCTIONS ==========
+// Enhanced acceptTask function with comprehensive debugging
 async function acceptTask(taskId) {
+  console.log("🚀 ACCEPT TASK DEBUG START");
+  console.log("📋 Task ID received:", taskId);
+  console.log("📋 Task ID type:", typeof taskId);
+  console.log("📋 Task ID length:", taskId ? taskId.length : 'N/A');
+  
+  // Validate taskId
+  if (!taskId || taskId === 'undefined' || taskId === 'null') {
+    console.error("❌ Invalid task ID:", taskId);
+    showToast('error', 'Invalid Task', 'Task ID is missing or invalid.');
+    return;
+  }
+
   try {
-    console.log(`📨 Accepting task ID: ${taskId}...`);
+    console.log("🔐 Auth check...");
+    const sessionToken = getSessionToken();
+    const userId = getUserId();
+    console.log("🔐 Session token exists:", !!sessionToken);
+    console.log("🔐 User ID:", userId);
     
-    const result = await apiRequest(`/tasks/apply/${taskId}`, {
+    if (!sessionToken || !userId) {
+      console.error("❌ Authentication missing");
+      showToast('error', 'Authentication Required', 'Please log in to accept tasks.');
+      return;
+    }
+
+    console.log("📨 Making API request to:", `/tasks/${taskId}/accept`);
+    console.log("📨 Request headers:", getAuthHeaders());
+    
+    const result = await apiRequest(`/tasks/${taskId}/accept`, {
       method: "POST"
     });
 
+    console.log("✅ API Response:", result);
     showToast('success', 'Task Accepted!', 'You have successfully accepted this task.');
-    console.log("✅ Task acceptance successful:", result);
     
     // Close popup and refresh task feed
     const popup = document.getElementById("popup-modal");
@@ -475,14 +677,36 @@ async function acceptTask(taskId) {
     
     // Reload task feed if we're on that page
     if (document.getElementById("task-feed-list")) {
+      console.log("🔄 Refreshing task feed...");
       loadTaskFeed();
     }
     
     return result;
   } catch (error) {
-    console.error("❌ Failed to accept task:", error);
-    showToast('error', 'Task Acceptance Failed', error.message || 'Unable to accept this task.');
+    console.error("❌ ACCEPT TASK ERROR:");
+    console.error("Error object:", error);
+    console.error("Error message:", error.message);
+    console.error("Error stack:", error.stack);
+    
+    // More specific error handling
+    let errorMessage = 'Unable to accept this task.';
+    
+    if (error.message.includes('404')) {
+      errorMessage = 'Task not found or no longer available.';
+    } else if (error.message.includes('403')) {
+      errorMessage = 'You do not have permission to accept this task.';
+    } else if (error.message.includes('409')) {
+      errorMessage = 'This task has already been accepted by someone else.';
+    } else if (error.message.includes('401')) {
+      errorMessage = 'Please log in again to accept tasks.';
+    } else if (error.message) {
+      errorMessage = error.message;
+    }
+    
+    showToast('error', 'Task Acceptance Failed', errorMessage);
     throw error;
+  } finally {
+    console.log("🏁 ACCEPT TASK DEBUG END");
   }
 }
 
@@ -553,7 +777,6 @@ function showReportModal(taskId, toUserId) {
   }
 }
 
-
 // ========== DOMContentLoaded ==========
 document.addEventListener("DOMContentLoaded", async () => {
   // Check authentication for protected pages
@@ -575,13 +798,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const emailError = document.getElementById("email-error");
   const emailExistsError = document.getElementById("email-exists");
 
-
   const loginBtn = document.getElementById("login-btn");
   const signupBtn = document.getElementById("signup-btn");
   const verifyBtn = document.getElementById("verify-btn");
+  const resendBtn = document.getElementById("resend-otp-btn");
 
-
-  // === LOGIN ===
+  // === LOGIN FLOW: index.html -> verification.html ===
   if (loginBtn) {
     loginBtn.addEventListener("click", async () => {
       const email = emailInput.value.trim();
@@ -591,51 +813,148 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
 
-const exists = await emailExists(email);
-if (exists) {
-  // Show loading state
-  const originalText = loginBtn.textContent;
-  loginBtn.textContent = "Checking...";
-  loginBtn.disabled = true;
+      // Show loading state
+      const originalText = loginBtn.textContent;
+      loginBtn.textContent = "Sending OTP...";
+      loginBtn.disabled = true;
 
-  try {
-    // Attempt to login directly
-    const loginData = await loginWithEmail(email);
-    
-    // If successful, go directly to dashboard (skip verification for now)
-    showToast('success', 'Login Successful!', 'Welcome back! Redirecting to dashboard...');
-    setTimeout(() => {
-      goToDashboard();
-    }, 1000);
+      try {
+        // Check if user exists by attempting to send OTP
+        await sendOTP(email);
+        
+        // Success - redirect to verification
+        showToast('success', 'OTP Sent!', 'Check your PUP email for the verification code.');
+        setTimeout(() => {
+          goToVerification();
+        }, 1500);
 
-  } catch (error) {
-    console.error("Login failed:", error);
-    
-    // Show appropriate error message
-    if (error.message.includes("not found") || error.message.includes("Account not found")) {
-      emailInput.classList.add("input-error");
-      emailExistsError.classList.remove("hidden");
-      emailExistsError.textContent = "Account not found! Please sign up first.";
-    } else if (error.message.includes("deactivated")) {
-      emailInput.classList.add("input-error");
-      emailExistsError.classList.remove("hidden");
-      emailExistsError.textContent = "Account is deactivated. Please contact support.";
-    } else {
-      showToast('error', 'Login Failed', error.message || 'An error occurred during login.');
-    }
-  } finally {
-    // Reset button state
-    loginBtn.textContent = originalText;
-    loginBtn.disabled = false;
+      } catch (error) {
+        console.error("Send OTP failed:", error);
+        
+        // Show appropriate error message
+        if (error.message.includes("not found") || error.message.includes("Account not found")) {
+          emailInput.classList.add("input-error");
+          emailExistsError.classList.remove("hidden");
+          emailExistsError.textContent = "Account not found! Please sign up first.";
+        } else if (error.message.includes("deactivated")) {
+          emailInput.classList.add("input-error");
+          emailExistsError.classList.remove("hidden");
+          emailExistsError.textContent = "Account is deactivated. Please contact support.";
+        } else {
+          showToast('error', 'Failed to Send OTP', error.message || 'Unable to send verification code.');
+        }
+      } finally {
+        // Reset button state
+        loginBtn.textContent = originalText;
+        loginBtn.disabled = false;
+      }
+    });
   }
-} else {
-  // If email doesn't exist, show error
-  emailInput.classList.add("input-error");
-  emailExistsError.classList.remove("hidden");
-  emailExistsError.textContent = "Account not found! Please sign up first.";
-}
 
+  // === VERIFICATION FLOW: verification.html -> dashboard.html ===
+  if (verifyBtn) {
+    const errorBox = document.getElementById("signup-error");
+    const otpError = document.getElementById("otp-error");
+    const otpInput = document.getElementById("otp-code");
+    const loadingIndicator = document.getElementById("loading-indicator");
 
+    verifyBtn.addEventListener("click", async () => {
+      const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
+      const otpCode = otpInput ? otpInput.value.trim() : "";
+      
+      // Check if email exists in storage
+      if (!email) {
+        if (errorBox) {
+          errorBox.textContent = "❌ Session expired. Please start again.";
+          errorBox.classList.remove("hidden");
+        }
+        setTimeout(() => {
+          window.location.href = "index.html";
+        }, 2000);
+        return;
+      }
+
+      // Validate OTP format (6 digits for demo)
+      if (!otpCode || otpCode.length !== 6 || !/^\d{6}$/.test(otpCode)) {
+        if (otpInput) otpInput.classList.add("input-error");
+        if (otpError) {
+          otpError.textContent = "Please enter a valid 6-digit code";
+          otpError.classList.remove("hidden");
+        }
+        return;
+      }
+
+      // Show loading state
+      const originalText = verifyBtn.textContent;
+      verifyBtn.textContent = "Verifying...";
+      verifyBtn.disabled = true;
+      
+      if (loadingIndicator) loadingIndicator.style.display = "block";
+
+      try {
+        // For demo purposes, accept any 6-digit code and proceed with login
+        console.log(`🔐 Demo verification: ${otpCode} for email: ${email}`);
+        
+        // Actually login the user
+        await loginWithEmail(email);
+        
+        // Clear temporary storage
+        localStorage.removeItem("login_email");
+        localStorage.removeItem("signup_email");
+        localStorage.removeItem("signup_full_name");
+        
+        showToast('success', 'Verification Successful!', 'Welcome! Redirecting to dashboard...');
+        setTimeout(() => {
+          goToDashboard();
+        }, 1500);
+        
+      } catch (error) {
+        console.error("Verification failed:", error);
+        if (errorBox) {
+          errorBox.textContent = `❌ Verification failed: ${error.message}`;
+          errorBox.classList.remove("hidden");
+        }
+      } finally {
+        // Reset button state
+        verifyBtn.textContent = originalText;
+        verifyBtn.disabled = false;
+        if (loadingIndicator) loadingIndicator.style.display = "none";
+      }
+    });
+  }
+
+  // === RESEND OTP FUNCTIONALITY ===
+  if (resendBtn) {
+    resendBtn.addEventListener("click", async () => {
+      const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
+      
+      if (!email) {
+        showToast('error', 'Session Expired', 'Please start the login process again.');
+        setTimeout(() => {
+          window.location.href = "index.html";
+        }, 1500);
+        return;
+      }
+
+      const originalText = resendBtn.textContent;
+      resendBtn.textContent = "Sending...";
+      resendBtn.disabled = true;
+
+      try {
+        await sendOTP(email);
+        showToast('success', 'OTP Resent!', 'A new verification code has been sent to your email.');
+      } catch (error) {
+        console.error("Resend OTP failed:", error);
+        showToast('error', 'Resend Failed', error.message || 'Failed to resend verification code.');
+      } finally {
+        // The verification page script will handle the cooldown timer
+        setTimeout(() => {
+          resendBtn.textContent = originalText;
+          resendBtn.disabled = false;
+        }, 1000);
+      }
+    });
+  }
 
   // === SIGNUP ===
   if (signupBtn) {
@@ -648,16 +967,13 @@ if (exists) {
       const cb2 = document.getElementById("checkbox2");
       const checkboxError = document.getElementById("checkbox-error");
 
-
       const valid =
         validatePUPEmail(emailInput, emailError) &&
         validateName(firstName, fnameError) &&
         validateName(lastName, lnameError) &&
         validateCheckboxes(cb1, cb2, checkboxError);
 
-
       if (!valid) return;
-
 
       const email = emailInput.value.trim();
       
@@ -679,18 +995,6 @@ if (exists) {
           return;
         }
 
-
-
-      const fullName = `${firstName.value.trim()} ${lastName.value.trim()}`;
-      localStorage.setItem("signup_full_name", fullName);
-      localStorage.setItem("signup_email", email);
-      goToVerification();
-    });
-  }
-
-
-  // === VERIFICATION ===
-
         // Create new user
         const fullName = `${firstName.value.trim()} ${lastName.value.trim()}`;
         
@@ -705,13 +1009,14 @@ if (exists) {
 
         console.log("✅ User created successfully:", newUser);
         
-        // Now login the user
-        const loginData = await loginWithEmail(email);
+        // Store signup info temporarily
+        localStorage.setItem("signup_email", email);
+        localStorage.setItem("signup_full_name", fullName);
         
-        showToast('success', 'Account Created!', 'Welcome! Your account has been created successfully.');
+        showToast('success', 'Account Created!', 'Please check your email for verification.');
         setTimeout(() => {
-          goToDashboard();
-        }, 1000);
+          goToVerification();
+        }, 1500);
         
       } catch (error) {
         console.error("Signup failed:", error);
@@ -724,94 +1029,6 @@ if (exists) {
     });
   }
 
-  // === VERIFICATION (LEGACY SUPPORT) ===
-
-  if (verifyBtn) {
-    const errorBox = document.getElementById("signup-error");
-
-
-    verifyBtn.addEventListener("click", async () => {
-
-      const fullName = localStorage.getItem("signup_full_name");
-      const signupEmail = localStorage.getItem("signup_email");
-      const loginEmail = localStorage.getItem("login_email");
-      const email = signupEmail || loginEmail;
-
-
-
-      // For now, just redirect to dashboard since we're skipping OTP
-      const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
-      
-
-      if (!email) {
-        if (errorBox) {
-          errorBox.textContent = "❌ Session expired. Please start again.";
-          errorBox.classList.remove("hidden");
-        }
-        setTimeout(() => {
-          window.location.href = "index.html";
-        }, 2000);
-        return;
-      }
-
-
-
-      if (signupEmail && fullName) {
-        try {
-          const res = await fetch("http://127.0.0.1:8000/users/", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ full_name: fullName, email, skill: "N/A" }),
-          });
-          if (!res.ok) throw new Error("Signup failed");
-
-
-          localStorage.removeItem("signup_full_name");
-          localStorage.removeItem("signup_email");
-        } catch (err) {
-          errorBox.textContent = `❌ ${err.message}`;
-
-      // Show loading state
-      const originalText = verifyBtn.textContent;
-      verifyBtn.textContent = "Verifying...";
-      verifyBtn.disabled = true;
-
-      try {
-        // Attempt login
-        await loginWithEmail(email);
-        
-        // Clear temporary storage
-        localStorage.removeItem("login_email");
-        localStorage.removeItem("signup_email");
-        localStorage.removeItem("signup_full_name");
-        
-        showToast('success', 'Verification Successful!', 'Access granted! Redirecting...');
-        setTimeout(() => {
-          goToDashboard();
-        }, 1000);
-        
-      } catch (error) {
-        console.error("Verification failed:", error);
-        if (errorBox) {
-          errorBox.textContent = `❌ Verification failed: ${error.message}`;
-
-          errorBox.classList.remove("hidden");
-        }
-      } finally {
-        // Reset button state
-        verifyBtn.textContent = originalText;
-        verifyBtn.disabled = false;
-      }
-
-
-
-      await fetchUserIdAndStore(email);
-      localStorage.removeItem("login_email");
-      goToDashboard();
-    });
-  }
-
-
   // === EMAIL LIVE VALIDATION ===
   if (emailInput) {
     emailInput.addEventListener("input", () => {
@@ -820,11 +1037,9 @@ if (exists) {
     });
   }
 
-
   // === DASHBOARD AUTOLOAD ===
   const mainContainer = document.getElementById("dashboard-main");
   const sidebarButtons = document.querySelectorAll(".sidebar-btn");
-
 
   if (mainContainer) {
     function loadPage(page) {
@@ -882,7 +1097,6 @@ if (exists) {
         });
     }
 
-
     sidebarButtons.forEach((btn) => {
       btn.addEventListener("click", (e) => {
         e.preventDefault();
@@ -893,9 +1107,7 @@ if (exists) {
       });
     });
 
-
     // Load default page
-
     loadPage("dashboard-content.html");
   }
 
@@ -934,12 +1146,26 @@ if (exists) {
   });
 });
 
+  // === GLOBAL POPUP CLOSE ===
+  document.addEventListener("click", (e) => {
+    if (e.target.classList.contains("close-popup")) {
+      const popup = document.getElementById("popup-modal");
+      if (popup) {
+        popup.classList.add("hidden");
+        popup.querySelector(".popup-content").innerHTML = "";
+      }
+      
+      const reportModal = document.getElementById("report-modal");
+      if (reportModal) {
+        reportModal.classList.add("hidden");
+      }
+    }
+  });
 
 // ========== POST TASK ==========
 function attachPostTaskEvents() {
   const postTaskBtn = document.getElementById("post-task-btn");
   if (!postTaskBtn) return;
-
 
   postTaskBtn.addEventListener("click", async () => {
     if (!isLoggedIn()) {
@@ -948,22 +1174,17 @@ function attachPostTaskEvents() {
       return;
     }
 
-
     const taskTitle = document.getElementById("task-title").value.trim();
     const taskDescription = document.getElementById("task-desc").value.trim();
     const taskTime = document.getElementById("task-time").value;
     const taskLocation = document.querySelector("input[name='location-type']")?.value.trim();
     const taskTagsinput = document.getElementById("task-tags").value.trim();
 
-
-
-    // Input validation (use existing validation functions)
-
+    // Input validation
     if (!taskTitle || !taskDescription || !taskTime || !taskLocation) {
       showToast('error', 'Validation Error', 'Please fill in all required fields.');
       return;
     }
-
 
     const taskTags = taskTagsinput.split(',').map(tag => tag.trim()).filter(Boolean);
     if (taskTags.length === 0) {
@@ -971,10 +1192,7 @@ function attachPostTaskEvents() {
       return;
     }
 
-
-
     // Construct the task object to send to the backend
-
     const task = {
       title: taskTitle,
       tags: taskTags,
@@ -983,28 +1201,18 @@ function attachPostTaskEvents() {
       location: taskLocation
     };
 
-
     console.log("Posting task:", task);
-
 
     // Show loading state
     const originalText = postTaskBtn.textContent;
     postTaskBtn.textContent = "Posting...";
     postTaskBtn.disabled = true;
 
-
     try {
       const result = await apiRequest("/tasks/", {
         method: "POST",
         body: JSON.stringify(task)
       });
-
-
-
-      if (!res.ok) throw new Error("Post failed");
-      const result = await res.json();
-      alert("🎉 Task posted!");
-      console.log(result);
 
       showToast('success', 'Task Posted!', 'Your task has been posted successfully.');
       console.log("✅ Task posted:", result);
@@ -1016,7 +1224,6 @@ function attachPostTaskEvents() {
       document.querySelector("input[name='location-type']").value = "";
       document.getElementById("task-tags").value = "";
       
-
     } catch (err) {
       console.error("❌ Task posting failed:", err);
       showToast('error', 'Task Post Failed', err.message || 'Failed to post task.');
@@ -1106,8 +1313,9 @@ function attachProfileEvents() {
   console.log("✅ Profile events attached successfully");
 }
 
-
 // ========== LOAD TASK FEED ==========
+// Enhanced loadTaskFeed function that properly fetches and displays user details
+// Complete loadTaskFeed function with proper user fetching and UI
 async function loadTaskFeed() {
   const list = document.getElementById("task-feed-list") || document.getElementById("task-feed-cards");
   const showing = document.querySelector(".showing-tasks");
@@ -1132,35 +1340,86 @@ async function loadTaskFeed() {
     showing.textContent = `Showing ${tasks.length} of ${tasks.length} tasks`;
     list.innerHTML = "";
 
+    // Enhanced: Fetch user details for each task
+    const tasksWithUsers = [];
+    
     for (const task of tasks) {
-      console.log(`👤 Fetching poster info for user: ${task.posted_by}`);
-      let fullName = "Anonymous";
+      console.log(`👤 Processing task: ${task.title}`);
+      console.log(`👤 Posted by user ID: ${task.posted_by}`);
+      
+      let userDetails = {
+        fullName: "Anonymous User",
+        email: "not.available@example.com"
+      };
 
-      try {
-        const user = await apiRequest(`/users/${task.posted_by}`);
-        fullName = user.full_name || fullName;
-        console.log(`✅ Poster full name: ${fullName}`);
-      } catch (userErr) {
-        console.error("⚠️ Failed to fetch poster info:", userErr);
+      if (task.posted_by) {
+        try {
+          console.log(`🔍 Attempting to fetch user: /users/public/${task.posted_by}`);
+          
+          // Use the public endpoint that includes email
+          const user = await apiRequest(`/users/public/${task.posted_by}`);
+          console.log(`✅ User API response:`, user);
+          
+          userDetails = {
+            fullName: user.full_name || "Anonymous User",
+            email: user.email || "not.available@example.com"
+          };
+          
+          console.log(`✅ Final user details:`, userDetails);
+          
+        } catch (userErr) {
+          console.error(`❌ Failed to fetch user ${task.posted_by}:`, userErr);
+          
+          // Fallback: try the regular endpoint
+          try {
+            console.log(`🔄 Trying fallback endpoint: /users/${task.posted_by}`);
+            const userFallback = await apiRequest(`/users/${task.posted_by}`);
+            console.log(`✅ Fallback endpoint worked:`, userFallback);
+            userDetails = {
+              fullName: userFallback.full_name || "Anonymous User",
+              email: "email.not.public@example.com"
+            };
+          } catch (fallbackErr) {
+            console.error(`❌ Fallback endpoint also failed:`, fallbackErr);
+            // Keep default anonymous values
+          }
+        }
       }
 
+      tasksWithUsers.push({
+        ...task,
+        posterDetails: userDetails
+      });
+    }
+
+    // Render task cards
+    for (const task of tasksWithUsers) {
       const card = `
         <div class="task-card">
           <div class="task-left">
             <h3>${task.title}</h3>
             <div class="task-tags">${task.description}</div>
             <div class="task-meta">
-              <span class="task-due">Due: ${task.deadline || task.time}</span>
+              <span class="task-due">Due: ${task.deadline || task.time || 'No deadline set'}</span>
             </div>
             <p class="task-desc">${task.tags.map((tag) => `<span>${tag}</span>`).join("")}</p>
             <div class="task-details">
-              <span>${task.location}</span>
+              <span>${task.location || 'Location not specified'}</span>
             </div>
           </div>
           <div class="task-right">
             <div class="task-buttons">
-              <button class="btn-blue view-details-btn" data-task='${JSON.stringify(task)}' data-poster='${fullName}'>View Details</button>
-              <button class="btn-outline report-btn" data-task-id='${task.id}' data-user-id='${task.posted_by}'>Report</button>
+              <button class="btn-blue view-details-btn" 
+                      data-task='${JSON.stringify(task)}' 
+                      data-poster-name='${task.posterDetails.fullName}'
+                      data-poster-email='${task.posterDetails.email}'>
+                View Details
+              </button>
+              <button class="btn-outline report-btn" 
+                      data-task-id='${task.task_id || task.id}' 
+                      data-user-id='${task.posted_by}'>
+                Report
+              </button>
             </div>
           </div>
         </div>
@@ -1171,178 +1430,78 @@ async function loadTaskFeed() {
 
     console.log("🎨 Task cards rendered. Setting up event listeners...");
 
-    // View Details listeners
+    // Enhanced View Details listeners
     document.querySelectorAll(".view-details-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         console.log("👀 View Details clicked.");
-        const task = JSON.parse(btn.dataset.task);
-        const poster = btn.dataset.poster;
+        const taskData = btn.dataset.task;
+        const posterName = btn.dataset.posterName;
+        const posterEmail = btn.dataset.posterEmail;
+        
+        console.log("📋 Raw task data:", taskData);
+        console.log("👤 Poster name:", posterName);
+        console.log("📧 Poster email:", posterEmail);
+        
+        let task;
+        try {
+          task = JSON.parse(taskData);
+          console.log("📋 Parsed task object:", task);
+        } catch (parseError) {
+          console.error("❌ Failed to parse task data:", parseError);
+          showToast('error', 'Task Error', 'Unable to load task details.');
+          return;
+        }
 
         const popup = document.getElementById("popup-modal");
         const contentBox = popup.querySelector(".popup-content");
+        
+        // Use task_id as primary, fallback to id
+        const taskId = task.task_id || task.id;
+        console.log("📋 Final task ID to use:", taskId);
+        
+        if (!taskId) {
+          console.error("❌ No valid task ID found in task object");
+          showToast('error', 'Task Error', 'Task ID is missing.');
+          return;
+        }
 
-        const tagsHTML = task.tags.map(tag => `<span class="tag">${tag}</span>`).join("");
-
+        // Enhanced modal content matching the exact image UI
+        // Correct modal content creation - replace in your loadTaskFeed() View Details event listener
+        // Enhanced modal content matching the exact image UI
         contentBox.innerHTML = `
           <button class="close-popup" aria-label="Close popup">×</button>
           <h2>${task.title}</h2>
-          <div class="tags">${tagsHTML}</div>
+          <div class="tags" style="margin: 12px 0;">
+            ${task.tags.map(tag => `<span class="tag" style="background: #6366f1; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; margin-right: 8px;">${tag}</span>`).join("")}
+          </div>
           <p><strong>Description:</strong> ${task.description}</p>
-          <p><strong>Location:</strong> ${task.location}</p>
-          <p><strong>Deadline:</strong> ${task.deadline || task.time}</p>
-          <p><strong>Posted By:</strong> ${poster}</p>
-          <div class="popup-actions">
-            <button class="btn-blue accept-task-btn" data-task-id="${task.id}">Accept Task</button>
-            <button class="btn-outline report-task-btn" data-task-id="${task.id}" data-user-id="${task.posted_by}">Report Issue</button>
+          <p><strong>Location:</strong> ${task.location || 'Not specified'}</p>
+          <p><strong>Deadline:</strong> ${task.deadline || task.time || '2024-01-15T14:30:00'}</p>
+          <p><strong>Posted By:</strong> ${posterName}</p>
+          <p><strong>Email:</strong> <a href="mailto:${posterEmail}" style="color: #6366f1; text-decoration: none;">${posterEmail}</a></p>
+          <div class="popup-actions" style="margin-top: 20px; text-align: right;">
+            <button class="btn-blue accept-task-btn" data-task-id="${taskId}" style="background: #6366f1; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer;">Accept Task</button>
           </div>
         `;
 
-        // Accept task button
+        // Accept task button with debugging
         const acceptBtn = contentBox.querySelector(".accept-task-btn");
-        acceptBtn?.addEventListener("click", async () => {
-          await acceptTask(task.id);
-        });
-
-        // Report button
-        const reportBtn = contentBox.querySelector(".report-task-btn");
-        reportBtn?.addEventListener("click", () => {
-          showReportModal(task.id, task.posted_by);
-        });
+        if (acceptBtn) {
+          acceptBtn.addEventListener("click", async (e) => {
+            console.log("🎯 Accept button clicked");
+            const buttonTaskId = e.target.getAttribute('data-task-id');
+            console.log("✅ Calling acceptTask with ID:", buttonTaskId);
+            
+            await acceptTask(buttonTaskId);
+          });
+        } else {
+          console.error("❌ Accept button not found after popup creation");
+        }
 
         popup.classList.remove("hidden");
         console.log("📦 Popup opened with task details.");
       });
     });
-
-
-
-if (!list || !showing || !user_id) {
-console.error("🚫 Missing one or more required elements or user ID.");
-return;
-}
-
-
-console.log("📡 Fetching tasks from backend...");
-
-
-try {
-const res = await fetch("http://localhost:8000/tasks/open?limit=100", {
-headers: { "x-user-id": user_id },
-});
-
-
-if (!res.ok) throw new Error(`❌ Task fetch failed with status ${res.status}`);
-
-
-const data = await res.json();
-console.log("📦 Raw response from backend:", data);
-
-
-if (!Array.isArray(data.tasks)) {
-throw new Error("🚫 `tasks` is not an array in the response.");
-}
-
-
-const tasks = data.tasks;
-console.log(`✅ Successfully fetched ${tasks.length} tasks.`);
-showing.textContent = `Showing ${tasks.length} of ${tasks.length} tasks`;
-list.innerHTML = "";
-
-
-for (const task of tasks) {
-console.log(`👤 Fetching poster info for user: ${task.posted_by}`);
-let fullName = "Anonymous";
-let email = "No email";
-
-
-try {
-const userRes = await fetch(`http://127.0.0.1:8000/users/public/${task.posted_by}`);
-if (!userRes.ok) throw new Error(`❌ User fetch failed with status ${userRes.status}`);
-const user = await userRes.json();
-fullName = user.full_name || fullName;
-email = user.email || email;
-console.log(`✅ ✅ Poster info: ${fullName} <${email}>`);
-} catch (userErr) {
-console.error("⚠️ Failed to fetch poster info:", userErr);
-}
-
-
-const card = `
-<div class="task-card">
-<div class="task-left">
-<h3>${task.title}</h3>
-<div class="task-tags">${task.description}</div>
-<div class="task-meta">
-<span class="task-points">${task.points} pts</span>
-<span class="task-due">Due in ${task.time}</span>
-</div>
-<p class="task-desc">${task.tags.map((tag) => `<span>${tag}</span>`).join("")}</p>
-<div class="task-details">
-<span>${task.location}</span>
-</div>
-</div>
-<div class="task-right">
-<div class="task-buttons">
-<button class="btn-blue view-details-btn" data-task='${JSON.stringify(task)}' data-poster='${fullName}' data-email='${email}'>View Details</button>
-</div>
-</div>
-</div>
-`;
-
-
-list.insertAdjacentHTML("beforeend", card);
-}
-
-
-console.log("🎨 Task cards rendered. Setting up 'View Details' listeners...");
-
-
-document.querySelectorAll(".view-details-btn").forEach((btn) => {
-btn.addEventListener("click", () => {
-console.log("👀 View Details clicked.");
-const task = JSON.parse(btn.dataset.task);
-console.log("Task object:", task);
-const poster = btn.dataset.poster;
-const email = btn.dataset.email;
-
-
-const popup = document.getElementById("popup-modal");
-const contentBox = popup.querySelector(".popup-content");
-
-
-const tagsHTML = task.tags.map(tag => `<span class="tag">${tag}</span>`).join("");
-//const applicants = task.applicants?.length || 0;
-//const attachments = task.attachments?.length || 0; tanggal tong mga to
-
-console.log("Task ID:", task.task_id);
-
-
-contentBox.innerHTML = `
-<h2>${task.title}</h2>
-<div class="tags">${tagsHTML}</div>
-<p><strong>Description:</strong> ${task.description}</p>
-<p><strong>Location:</strong> ${task.location}</p>
-<p><strong>Deadline:</strong> ${task.time}</p>
-<p><strong>Posted By:</strong> ${poster}</p>
-<p><strong>Email:</strong> <a href="mailto:${email}">${email}</a></p> 
-<div class="popup-actions">
-<button class="btn-blue">Accept Task</button>
-<button class="btn-outline close-popup">x</button>
-</div>
-`;
-
-const closeBtns = document.querySelectorAll(".close-popup");
-if (closeBtns.length > 0) {
-  closeBtns.forEach((closeBtn) => {
-    closeBtn.addEventListener("click", () => {
-      popup.classList.add("hidden");
-      contentBox.innerHTML = "";
-      console.log("❌ Popup closed.");
-    });
-  });
-}
-
-
 
     // Direct Report listeners
     document.querySelectorAll(".report-btn").forEach((btn) => {
@@ -1360,15 +1519,7 @@ if (closeBtns.length > 0) {
   }
 }
 
-// ========== PLACEHOLDER FUNCTIONS FOR MISSING PAGES ==========
-function loadRatingsPage() {
-  console.log("📊 Loading ratings page...");
-  // TODO: Implement ratings functionality
-}
-
-// ========== FIXED RATING SYSTEM FUNCTIONALITY ==========
-// Replace the existing rating functions in your script.js with these fixed versions
-
+// ========== RATING SYSTEM FUNCTIONALITY ==========
 // Global variables for pagination
 let receivedRatingsToken = null;
 let givenRatingsToken = null;
@@ -1376,9 +1527,7 @@ let receivedRatingsLoading = false;
 let givenRatingsLoading = false;
 let currentFlagRatingId = null;
 
-// ========== FIXED API FUNCTIONS ==========
-
-
+// ========== RATING API FUNCTIONS ==========
 async function createRating(ratingData) {
   try {
     console.log(`🌟 Creating rating:`, ratingData);
@@ -1398,27 +1547,6 @@ async function createRating(ratingData) {
     throw error;
   }
 }
-
-console.log("Accepting task with ID:", task.id);
-
-
-try {
-const res = await fetch(`http://127.0.0.1:8000/tasks/${task.task_id}/accept`, {
-method: "POST",
-headers: {
-"Content-Type": "application/json",
-"x-user-id": user_id,
-},
-});
-
-
-if (!res.ok) throw new Error(`❌ Application failed with status ${res.status}`);
-alert("🎉 Successfully applied for the task!");
-popup.classList.add("hidden");
-console.log("✅ Task application successful.");
-} catch (err) {
-console.error("❌ Failed to apply for task:", err);
-alert("❌ Failed to apply. Try again.");
 
 async function getMyReceivedRatings(pageToken = null, limit = 10) {
   try {
@@ -1453,12 +1581,10 @@ async function getMyGivenRatings(pageToken = null, limit = 10) {
     throw error;
   }
 }
-// COMPLETE REPLACEMENT for getCompletedTasks function in paste.txt
-// This version specifically handles task posters being able to rate task doers
 
 async function getCompletedTasks() {
   try {
-    console.log("🔍 Loading completed tasks for rating (including posted tasks)...");
+    console.log("🔍 Loading completed tasks for rating...");
     
     const userId = getUserId();
     if (!userId) {
@@ -1470,7 +1596,7 @@ async function getCompletedTasks() {
     let allCompletedTasks = [];
     let successfulMethod = null;
     
-    // Method 1: Get all tasks (most reliable approach)
+    // Method 1: Get all tasks
     try {
       console.log("📥 Method 1: Fetching all tasks from /tasks/");
       const allTasksResponse = await apiRequest("/tasks/");
@@ -1531,95 +1657,6 @@ async function getCompletedTasks() {
       console.warn("⚠️ Method 1 failed:", error.message);
     }
     
-    // Method 2: Try with pagination if Method 1 didn't work
-    if (allCompletedTasks.length === 0) {
-      try {
-        console.log("📥 Method 2: Trying pagination approach");
-        
-        let hasMore = true;
-        let pageToken = null;
-        let pageCount = 0;
-        const maxPages = 5; // Reasonable limit
-        
-        while (hasMore && pageCount < maxPages) {
-          let endpoint = "/tasks/?limit=50";
-          if (pageToken) {
-            endpoint += `&page_token=${pageToken}`;
-          }
-          
-          console.log(`📄 Fetching page ${pageCount + 1}: ${endpoint}`);
-          const pageResponse = await apiRequest(endpoint);
-          
-          if (pageResponse && (pageResponse.tasks || Array.isArray(pageResponse))) {
-            const tasks = pageResponse.tasks || pageResponse;
-            
-            const completedInvolved = tasks.filter(task => {
-              const isCompleted = task.status === "completed";
-              const isInvolved = task.posted_by === userId || 
-                               task.accepted_by === userId || 
-                               task.completed_by === userId;
-              return isCompleted && isInvolved;
-            });
-            
-            allCompletedTasks = allCompletedTasks.concat(completedInvolved);
-            console.log(`📄 Page ${pageCount + 1}: Found ${completedInvolved.length} relevant tasks`);
-          }
-          
-          hasMore = pageResponse?.has_more || pageResponse?.next_page_token;
-          pageToken = pageResponse?.next_page_token;
-          pageCount++;
-        }
-        
-        if (allCompletedTasks.length > 0) {
-          successfulMethod = "Method 2: Pagination";
-          console.log(`✅ Method 2 successful: Found ${allCompletedTasks.length} completed tasks`);
-        }
-      } catch (error) {
-        console.warn("⚠️ Method 2 failed:", error.message);
-      }
-    }
-    
-    // Method 3: Try user-specific endpoints if others failed
-    if (allCompletedTasks.length === 0) {
-      try {
-        console.log("📥 Method 3: Trying user-specific endpoints");
-        
-        const endpoints = [
-          "/tasks/my",
-          "/tasks/my?status=completed",
-          "/tasks/posted",
-          "/tasks/accepted",
-          "/tasks/completed"
-        ];
-        
-        for (const endpoint of endpoints) {
-          try {
-            console.log(`🔗 Trying endpoint: ${endpoint}`);
-            const response = await apiRequest(endpoint);
-            
-            if (response && (response.tasks || Array.isArray(response))) {
-              const tasks = response.tasks || response;
-              const completedTasks = tasks.filter(task => 
-                task.status === "completed" && 
-                (task.posted_by === userId || task.accepted_by === userId || task.completed_by === userId)
-              );
-              
-              allCompletedTasks = allCompletedTasks.concat(completedTasks);
-              console.log(`✅ ${endpoint}: Found ${completedTasks.length} completed tasks`);
-            }
-          } catch (endpointError) {
-            console.log(`❌ ${endpoint}: ${endpointError.message}`);
-          }
-        }
-        
-        if (allCompletedTasks.length > 0) {
-          successfulMethod = "Method 3: User-specific endpoints";
-        }
-      } catch (error) {
-        console.warn("⚠️ Method 3 failed:", error.message);
-      }
-    }
-    
     // Remove duplicates and normalize data
     const uniqueTasks = [];
     const seenIds = new Set();
@@ -1657,33 +1694,6 @@ async function getCompletedTasks() {
     console.log(`✅ FINAL RESULT: ${uniqueTasks.length} unique completed tasks found`);
     console.log(`🔧 Successful method: ${successfulMethod || "None"}`);
     
-    // Log detailed breakdown for debugging
-    const breakdown = {
-      asPosted: uniqueTasks.filter(t => t.posted_by === userId).length,
-      asAccepted: uniqueTasks.filter(t => t.accepted_by === userId).length,
-      asCompleted: uniqueTasks.filter(t => t.completed_by === userId).length
-    };
-    
-    console.log("📊 Task breakdown:", breakdown);
-    
-    // Show detailed task info
-    uniqueTasks.forEach((task, index) => {
-      const role = task.posted_by === userId ? "POSTER" : 
-                   task.accepted_by === userId ? "ACCEPTER" : 
-                   task.completed_by === userId ? "COMPLETER" : "UNKNOWN";
-      
-      console.log(`📋 Task ${index + 1}: "${task.title}" - You are the ${role}`);
-      console.log(`   └── Posted by: ${task.posted_by}, Accepted by: ${task.accepted_by}, Completed by: ${task.completed_by}`);
-    });
-    
-    if (uniqueTasks.length === 0) {
-      console.log("ℹ️ No completed tasks found. This could mean:");
-      console.log("   - You haven't posted any tasks that were completed");
-      console.log("   - You haven't accepted any tasks that were completed");
-      console.log("   - You haven't completed any accepted tasks");
-      console.log("   - The API endpoints are returning unexpected data");
-    }
-    
     return uniqueTasks;
     
   } catch (error) {
@@ -1693,8 +1703,7 @@ async function getCompletedTasks() {
   }
 }
 
-// ========== FIXED UI HELPER FUNCTIONS ==========
-
+// ========== UI HELPER FUNCTIONS ==========
 function formatDate(dateString) {
   if (!dateString) return "Unknown date";
   
@@ -1819,8 +1828,7 @@ function createReviewCard(rating, type = 'received') {
   `;
 }
 
-// ========== FIXED MAIN RATINGS PAGE FUNCTIONS ==========
-
+// ========== MAIN RATINGS PAGE FUNCTIONS ==========
 async function loadRatingsPage() {
   console.log("📊 Loading ratings page...");
   
@@ -1883,7 +1891,6 @@ function initializeRatingsTabs() {
       }
     });
   });
-
 }
 
 async function loadReceivedRatings() {
@@ -2023,7 +2030,6 @@ async function loadGivenRatings() {
   }
 }
 
-// FIXED: Replace the loadCompletedTasksForRating function in paste.txt with this version
 async function loadCompletedTasksForRating() {
   const taskSelect = document.getElementById('task-select');
   const userSelect = document.getElementById('user-select');
@@ -2110,129 +2116,126 @@ function initializeRatingForm() {
     return;
   }
   
-// COMPLETE REPLACEMENT for the task selection handler in initializeRatingForm function
-// This ensures task posters can rate task doers properly
-
-// Task selection handler - ENHANCED FOR POSTER-TO-DOER RATING
-taskSelect.addEventListener('change', function() {
-  const selectedValue = this.value;
-  userSelect.innerHTML = '<option value="">Select user to rate...</option>';
-  userSelect.disabled = true;
-  
-  if (!selectedValue) {
-    userSelect.innerHTML = '<option value="">First select a task...</option>';
-    return;
-  }
-  
-  try {
-    const taskData = JSON.parse(selectedValue);
-    const currentUserId = getUserId();
+  // Task selection handler
+  taskSelect.addEventListener('change', function() {
+    const selectedValue = this.value;
+    userSelect.innerHTML = '<option value="">Select user to rate...</option>';
+    userSelect.disabled = true;
     
-    console.log("🎯 Processing task for user selection:", {
-      taskId: taskData.id,
-      title: taskData.title,
-      posted_by: taskData.posted_by,
-      accepted_by: taskData.accepted_by,
-      completed_by: taskData.completed_by,
-      currentUserId: currentUserId
-    });
-    
-    // Determine current user's role in this task
-    const userRole = {
-      isPoster: taskData.posted_by === currentUserId,
-      isAccepter: taskData.accepted_by === currentUserId,
-      isCompleter: taskData.completed_by === currentUserId
-    };
-    
-    console.log("👤 Current user role:", userRole);
-    
-    // Get all users involved in the task (excluding current user)
-    const allInvolvedUsers = [
-      { id: taskData.posted_by, role: 'Task Poster', field: 'posted_by' },
-      { id: taskData.accepted_by, role: 'Task Accepter', field: 'accepted_by' },
-      { id: taskData.completed_by, role: 'Task Completer', field: 'completed_by' }
-    ].filter(user => user.id && user.id !== currentUserId);
-    
-    // Remove duplicates (same user might have multiple roles)
-    const uniqueUsers = [];
-    const seenUserIds = new Set();
-    
-    allInvolvedUsers.forEach(user => {
-      if (!seenUserIds.has(user.id)) {
-        seenUserIds.add(user.id);
-        
-        // Collect all roles for this user
-        const allRoles = allInvolvedUsers
-          .filter(u => u.id === user.id)
-          .map(u => u.role);
-        
-        uniqueUsers.push({
-          id: user.id,
-          roles: allRoles
-        });
-      }
-    });
-    
-    console.log("👥 Users available for rating:", uniqueUsers);
-    
-    if (uniqueUsers.length === 0) {
-      userSelect.innerHTML = '<option value="">No other users found for this task</option>';
-      console.warn("⚠️ No other users found for rating in this task");
-      
-      // Provide specific feedback based on user role
-      let message = 'This task does not have any other users that you can rate.';
-      if (userRole.isPoster) {
-        message = 'This task was not accepted or completed by another user yet.';
-      } else if (userRole.isAccepter || userRole.isCompleter) {
-        message = 'No other users are available to rate for this task.';
-      }
-      
-      showToast('info', 'No Users to Rate', message);
+    if (!selectedValue) {
+      userSelect.innerHTML = '<option value="">First select a task...</option>';
       return;
     }
     
-    // Add each user as an option with their role(s)
-    uniqueUsers.forEach(user => {
-      const option = document.createElement('option');
-      option.value = user.id;
+    try {
+      const taskData = JSON.parse(selectedValue);
+      const currentUserId = getUserId();
       
-      // Create display name with role(s)
-      const userDisplayId = user.id.substring(0, 8);
-      const roleText = user.roles.length > 1 ? 
-        `(${user.roles.join(' & ')})` : 
-        `(${user.roles[0]})`;
+      console.log("🎯 Processing task for user selection:", {
+        taskId: taskData.id,
+        title: taskData.title,
+        posted_by: taskData.posted_by,
+        accepted_by: taskData.accepted_by,
+        completed_by: taskData.completed_by,
+        currentUserId: currentUserId
+      });
       
-      const userDisplayName = `User ${userDisplayId}... ${roleText}`;
-      option.textContent = userDisplayName;
+      // Determine current user's role in this task
+      const userRole = {
+        isPoster: taskData.posted_by === currentUserId,
+        isAccepter: taskData.accepted_by === currentUserId,
+        isCompleter: taskData.completed_by === currentUserId
+      };
       
-      userSelect.appendChild(option);
+      console.log("👤 Current user role:", userRole);
       
-      console.log(`➕ Added rating option: ${userDisplayName}`);
-    });
-    
-    userSelect.disabled = false;
-    
-    // Show informative message about the rating context
-    const currentUserRoleText = 
-      userRole.isPoster ? 'the poster' :
-      userRole.isAccepter ? 'the accepter' :
-      userRole.isCompleter ? 'the completer' : 
-      'a participant';
-    
-    console.log(`ℹ️ You are ${currentUserRoleText} of task: "${taskData.title}"`);
-    console.log(`✅ ${uniqueUsers.length} user(s) available for rating`);
-    
-    // Special message for task posters
-    if (userRole.isPoster) {
-      console.log("🏆 As the task poster, you can rate the person(s) who worked on your task");
+      // Get all users involved in the task (excluding current user)
+      const allInvolvedUsers = [
+        { id: taskData.posted_by, role: 'Task Poster', field: 'posted_by' },
+        { id: taskData.accepted_by, role: 'Task Accepter', field: 'accepted_by' },
+        { id: taskData.completed_by, role: 'Task Completer', field: 'completed_by' }
+      ].filter(user => user.id && user.id !== currentUserId);
+      
+      // Remove duplicates (same user might have multiple roles)
+      const uniqueUsers = [];
+      const seenUserIds = new Set();
+      
+      allInvolvedUsers.forEach(user => {
+        if (!seenUserIds.has(user.id)) {
+          seenUserIds.add(user.id);
+          
+          // Collect all roles for this user
+          const allRoles = allInvolvedUsers
+            .filter(u => u.id === user.id)
+            .map(u => u.role);
+          
+          uniqueUsers.push({
+            id: user.id,
+            roles: allRoles
+          });
+        }
+      });
+      
+      console.log("👥 Users available for rating:", uniqueUsers);
+      
+      if (uniqueUsers.length === 0) {
+        userSelect.innerHTML = '<option value="">No other users found for this task</option>';
+        console.warn("⚠️ No other users found for rating in this task");
+        
+        // Provide specific feedback based on user role
+        let message = 'This task does not have any other users that you can rate.';
+        if (userRole.isPoster) {
+          message = 'This task was not accepted or completed by another user yet.';
+        } else if (userRole.isAccepter || userRole.isCompleter) {
+          message = 'No other users are available to rate for this task.';
+        }
+        
+        showToast('info', 'No Users to Rate', message);
+        return;
+      }
+      
+      // Add each user as an option with their role(s)
+      uniqueUsers.forEach(user => {
+        const option = document.createElement('option');
+        option.value = user.id;
+        
+        // Create display name with role(s)
+        const userDisplayId = user.id.substring(0, 8);
+        const roleText = user.roles.length > 1 ? 
+          `(${user.roles.join(' & ')})` : 
+          `(${user.roles[0]})`;
+        
+        const userDisplayName = `User ${userDisplayId}... ${roleText}`;
+        option.textContent = userDisplayName;
+        
+        userSelect.appendChild(option);
+        
+        console.log(`➕ Added rating option: ${userDisplayName}`);
+      });
+      
+      userSelect.disabled = false;
+      
+      // Show informative message about the rating context
+      const currentUserRoleText = 
+        userRole.isPoster ? 'the poster' :
+        userRole.isAccepter ? 'the accepter' :
+        userRole.isCompleter ? 'the completer' : 
+        'a participant';
+      
+      console.log(`ℹ️ You are ${currentUserRoleText} of task: "${taskData.title}"`);
+      console.log(`✅ ${uniqueUsers.length} user(s) available for rating`);
+      
+      // Special message for task posters
+      if (userRole.isPoster) {
+        console.log("🏆 As the task poster, you can rate the person(s) who worked on your task");
+      }
+      
+    } catch (error) {
+      console.error("❌ Error processing task data for user selection:", error);
+      userSelect.innerHTML = '<option value="">Error loading users - Please try selecting a different task</option>';
+      showToast('error', 'Selection Error', 'There was an error loading users for this task. Please try selecting a different task.');
     }
-    
-  } catch (error) {
-    console.error("❌ Error processing task data for user selection:", error);
-    userSelect.innerHTML = '<option value="">Error loading users - Please try selecting a different task</option>';
-    showToast('error', 'Selection Error', 'There was an error loading users for this task. Please try selecting a different task.');
-  }
-});
+  });
   
   // Star rating handler
   starInputs.forEach((star, index) => {
@@ -2388,7 +2391,6 @@ async function submitRating() {
 }
 
 // ========== MODAL FUNCTIONS ==========
-
 function showFlagModal(ratingId) {
   currentFlagRatingId = ratingId;
   const modal = document.getElementById('flag-modal');
@@ -2467,11 +2469,6 @@ async function submitFlag() {
   }
 }
 
-
-
-popup.classList.remove("hidden");
-console.log("📦 Popup opened with task details.");
-
 async function flagRating(ratingId, reason) {
   try {
     console.log(`🚩 Flagging rating ${ratingId} with reason:`, reason);
@@ -2491,20 +2488,281 @@ async function flagRating(ratingId, reason) {
   }
 }
 
-// ========== EVENT LISTENERS ==========
+// ========== ACCEPTED TASKS FUNCTIONALITY ==========
+function setupAcceptedTasksPopup() {
+  const acceptedCard = document.querySelector("#my-tasks-accepted");
 
-// Close modal handlers
-document.addEventListener('click', (e) => {
-  if (e.target.classList.contains('close-modal') || e.target.classList.contains('modal-overlay')) {
-    document.querySelectorAll('.modal-overlay').forEach(modal => {
-      modal.classList.remove('show');
-    });
+  if (!acceptedCard) {
+    console.warn("📌 No 'My Tasks Accepted' card found.");
+    return;
   }
 
-});
+  // Avoid multiple event listeners
+  if (acceptedCard.dataset.popupBound === "true") return;
+  acceptedCard.dataset.popupBound = "true";
 
-// Load more buttons
-document.addEventListener('DOMContentLoaded', () => {
+  acceptedCard.style.cursor = "pointer";
+  acceptedCard.addEventListener("click", () => {
+    showAcceptedTasksPopup();
+  });
+}
+
+function showAcceptedTasksPopup() {
+  const modal = document.getElementById("accepted-tasks-modal");
+  const closeBtn = document.getElementById("close-modal");
+
+  modal.classList.remove("hidden");
+  loadAcceptedTasksPopup(); // loads + updates popup contents
+
+  closeBtn.addEventListener("click", () => {
+    modal.classList.add("hidden");
+  });
+}
+
+async function fetchAcceptedTasks() {
+  const user_id = localStorage.getItem("user_id");
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/accepted`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+    const data = await response.json();
+    return data.tasks || [];
+  } catch (error) {
+    console.error("❌ Error fetching accepted tasks:", error);
+    return [];
+  }
+}
+
+async function loadAcceptedTasksPopup() {
+  const tasks = await fetchAcceptedTasks();
+  updateAcceptedTaskCount(tasks);
+
+  const popup = document.createElement("div");
+  popup.className = "popup-overlay";
+  popup.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">📋 My Tasks Accepted</h2>
+      <div id="accepted-tasks-container" class="task-list-container">
+        <p class="loading-text">Loading your tasks...</p>
+      </div>
+      <button class="close-popup-btn" onclick="closePopup()">X</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+  const container = document.getElementById("accepted-tasks-container");
+  container.innerHTML = "";
+
+  if (tasks.length > 0) {
+    tasks.forEach((task) => {
+      const card = document.createElement("div");
+      card.className = "accepted-task-card animate-slideUp";
+
+      card.innerHTML = `
+        <div class="task-card-left">
+          <h3>${task.title}</h3>
+          <p class="task-desc">${task.description || "No description"}</p>
+          <div class="task-tags">
+            ${task.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
+          </div>
+          <p class="task-points">🪙 ${task.points || 0} pts</p>
+        </div>
+        <div class="task-card-right">
+          <button class="complete-task-btn" onclick="markTaskCompleted('${task.task_id}')">TASK COMPLETED</button>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  } else {
+    container.innerHTML = `<p class="no-tasks-msg">You have not accepted any tasks yet.</p>`;
+  }
+}
+
+function updateAcceptedTaskCount(tasks) {
+  const countElement = document.getElementById("accepted-task-count");
+  if (countElement) {
+    countElement.textContent = tasks.length;
+  }
+}
+
+function closePopup() {
+  const popup = document.querySelector(".popup-overlay");
+  if (popup) popup.remove();
+}
+
+function markTaskCompleted(taskId) {
+  console.log("✅ Completed task:", taskId);
+  // TODO: Call backend to mark task as completed
+}
+
+// ========== COMPLETED TASKS FUNCTIONALITY ==========
+function setupCompletedTasksPopup() {
+  const observeDOM = (callback) => {
+    const observer = new MutationObserver(callback);
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+    });
+  };
+
+  const bindPopupClick = () => {
+    const completedCard = document.querySelector(".action-card.violet");
+
+    if (!completedCard) return;
+
+    // Avoid duplicate binding
+    if (completedCard.dataset.popupBound === "true") return;
+    completedCard.dataset.popupBound = "true";
+
+    completedCard.style.cursor = "pointer";
+    completedCard.addEventListener("click", () => {
+      showCompletedTasksPopup();
+    });
+  };
+
+  // Initial attempt
+  bindPopupClick();
+
+  // Watch DOM for dynamic load
+  observeDOM(() => {
+    bindPopupClick();
+  });
+}
+
+function showCompletedTasksPopup() {
+  const existing = document.querySelector("#completed-tasks-popup");
+  if (existing) existing.remove();
+
+  const popup = document.createElement("div");
+  popup.id = "completed-tasks-popup";
+  popup.className = "popup-overlay";
+  popup.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">✅ My Completed Tasks</h2>
+      <div id="completed-tasks-container" class="task-list-container">
+        <p class="loading-text">Loading your tasks...</p>
+      </div>
+      <button class="close-popup-btn" onclick="closePopup()">✖</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+  loadCompletedTasksPopup();
+}
+
+async function fetchCompletedByOthersTasks() {
+  const user_id = localStorage.getItem("user_id");
+  if (!user_id) {
+    console.warn("❌ No user ID found in localStorage.");
+    return [];
+  }
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/completed_by_others`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+    if (!response.ok) throw new Error("Failed to fetch tasks");
+    const data = await response.json();
+    return data.tasks || [];
+  } catch (error) {
+    console.error("❌ Error fetching completed tasks:", error);
+    return [];
+  }
+}
+
+async function loadCompletedTasksPopup() {
+  const container = document.getElementById("completed-tasks-container");
+  if (!container) return;
+
+  container.innerHTML = `<p class="loading-text">Loading your tasks...</p>`;
+
+  const user_id = localStorage.getItem("user_id");
+  const allTasks = await fetchCompletedByOthersTasks();
+
+  // Filter based on custom rules
+  const tasks = allTasks.filter((task) => {
+    return (
+      task.status === "completed" &&
+      (
+        task.completed_by === user_id ||
+        task.accepted_by === user_id ||
+        task.doer === user_id
+      ) &&
+      task.posted_by !== user_id
+    );
+  });
+
+  if (tasks.length === 0) {
+    container.innerHTML = `<p class="no-tasks-msg">No completed tasks found.</p>`;
+    return;
+  }
+
+  container.innerHTML = "";
+
+  tasks.forEach((task) => {
+    const card = document.createElement("div");
+    card.className = "accepted-task-card animate-slideUp";
+
+    // Determine user role
+    let role = "Involved";
+    if (task.completed_by === user_id) role = "Completer";
+    else if (task.accepted_by === user_id) role = "Accepter";
+    else if (task.doer === user_id) role = "Doer";
+
+    card.innerHTML = `
+      <div class="task-card-left">
+        <h3>${task.title}</h3>
+        <p class="task-desc">${task.description || "No description"}</p>
+        <div class="task-tags">
+          ${(task.tags || []).map((tag) => `<span class="tag">${tag}</span>`).join("")}
+        </div>
+        <p class="task-points">🪙 ${task.points || 0} pts</p>
+        <p class="task-status">✅ Completed · 🧍 Role: ${role}</p>
+      </div>
+    `;
+    container.appendChild(card);
+  });
+}
+
+// ========== INITIALIZATION ==========
+async function initDashboardAcceptedTasks() {
+  setupAcceptedTasksPopup();
+
+  const tasks = await fetchAcceptedTasks();
+  updateAcceptedTaskCount(tasks);
+}
+
+// Initialize everything on DOM ready
+document.addEventListener("DOMContentLoaded", () => {
+  setupAcceptedTasksPopup();
+  setupCompletedTasksPopup();
+  initDashboardAcceptedTasks();
+  
+  // Setup observers for dynamic content
+  const dashboardMain = document.querySelector("#dashboard-main");
+  if (dashboardMain) {
+    const observerAccepted = new MutationObserver(() => {
+      initDashboardAcceptedTasks();
+    });
+
+    observerAccepted.observe(dashboardMain, {
+      childList: true,
+      subtree: true,
+    });
+  }
+  
+  // Load more buttons for ratings
   const receivedLoadMore = document.getElementById('received-load-more');
   const givenLoadMore = document.getElementById('given-load-more');
   
@@ -2519,24 +2777,83 @@ document.addEventListener('DOMContentLoaded', () => {
       await loadGivenRatings();
     });
   }
+  
+  // Close modal handlers
+  document.addEventListener('click', (e) => {
+    if (e.target.classList.contains('close-modal') || e.target.classList.contains('modal-overlay')) {
+      document.querySelectorAll('.modal-overlay').forEach(modal => {
+        modal.classList.remove('show');
+      });
+    }
+  });
 });
 
-
-
-} catch (err) {
-console.error("🔥 Error loading tasks:", err);
-list.innerHTML = `<p style="color:red">⚠️ Failed to load tasks.</p>`;
-=======
-// Export functions for global use
+// ========== EXPORT FUNCTIONS FOR GLOBAL USE ==========
 window.loadRatingsPage = loadRatingsPage;
 window.showFlagModal = showFlagModal;
 window.loadReceivedRatings = loadReceivedRatings;
 window.loadGivenRatings = loadGivenRatings;
 window.createRating = createRating;
 window.getCompletedTasks = getCompletedTasks;
+window.closePopup = closePopup;
+window.markTaskCompleted = markTaskCompleted;
 
+// ========== DEBUG FUNCTIONS ==========
+function debugAuth() {
+  console.log("Debug Auth Info:");
+  console.log("- Session Token:", getSessionToken() ? "Present" : "Missing");
+  console.log("- User ID:", getUserId() || "Missing");
+  console.log("- API Base URL:", window.API_BASE_URL || "Not set");
+}
 
-// Function to manually reset ratings page state
+async function debugLoadCompletedTasks() {
+  console.log("🔧 Debug: Loading completed tasks...");
+  try {
+    const tasks = await getCompletedTasks();
+    console.log("Debug result:", tasks);
+    return tasks;
+  } catch (error) {
+    console.error("Debug error:", error);
+    return [];
+  }
+}
+
+// Export debug functions
+window.debugAuth = debugAuth;
+window.debugLoadCompletedTasks = debugLoadCompletedTasks;
+
+// ========== ADDITIONAL UTILITY FUNCTIONS ==========
+async function testRatingsAPI() {
+  console.log("🧪 Testing Ratings API connectivity...");
+  
+  try {
+    // Test received ratings endpoint
+    console.log("Testing received ratings...");
+    const received = await getMyReceivedRatings(null, 1);
+    console.log("✅ Received ratings API working:", received);
+  } catch (error) {
+    console.error("❌ Received ratings API failed:", error);
+  }
+  
+  try {
+    // Test given ratings endpoint  
+    console.log("Testing given ratings...");
+    const given = await getMyGivenRatings(null, 1);
+    console.log("✅ Given ratings API working:", given);
+  } catch (error) {
+    console.error("❌ Given ratings API failed:", error);
+  }
+  
+  try {
+    // Test completed tasks
+    console.log("Testing completed tasks...");
+    const tasks = await getCompletedTasks();
+    console.log("✅ Completed tasks API working:", tasks);
+  } catch (error) {
+    console.error("❌ Completed tasks API failed:", error);
+  }
+}
+
 function resetRatingsPage() {
   console.log("🔄 Resetting ratings page state...");
   
@@ -2563,7 +2880,6 @@ function resetRatingsPage() {
   }
   
   console.log("✅ Ratings page state reset");
-
 }
 
 // Enhanced error handling for common issues
@@ -2572,7 +2888,6 @@ function handleRatingError(error, context = "rating operation") {
   
   if (error.message?.includes("401") || error.message?.includes("unauthorized")) {
     showToast('error', 'Authentication Error', 'Please log in again to continue.');
-    // Optionally redirect to login
     return;
   }
   
@@ -2594,17 +2909,6 @@ function handleRatingError(error, context = "rating operation") {
   // Generic error
   showToast('error', 'Error', error.message || `An error occurred during ${context}.`);
 }
-
-
-
-// 👇 Close modal on DOM ready
-document.addEventListener("DOMContentLoaded", () => {
-const popup = document.getElementById("popup-modal");
-document.addEventListener("click", (e) => {
-if (e.target.classList.contains("close-popup")) {
-popup.classList.add("hidden");
-popup.querySelector(".popup-content").innerHTML = "";
-console.log("❌ Popup closed (global listener).");
 
 // Function to check if user can access ratings page
 function checkRatingsPageAccess() {
@@ -2677,14 +2981,139 @@ async function loadRatingsPageSafe() {
   }
 }
 
-// Export debug functions
+// ========== POSTER RATING DEBUG FUNCTION ==========
+async function debugPosterRatingIssue() {
+  console.log("🔍 DEBUGGING POSTER RATING ISSUE");
+  console.log("=".repeat(50));
+  
+  const userId = getUserId();
+  console.log("🔑 Current User ID:", userId);
+  
+  if (!userId) {
+    console.error("❌ No user ID found - user not authenticated");
+    return;
+  }
+  
+  // Test 1: Check if we can fetch tasks at all
+  console.log("\n📋 TEST 1: Fetching all tasks");
+  try {
+    const allTasks = await apiRequest("/tasks/");
+    console.log("✅ Tasks fetched successfully:", {
+      type: typeof allTasks,
+      isArray: Array.isArray(allTasks),
+      keys: allTasks ? Object.keys(allTasks) : [],
+      totalCount: allTasks?.tasks?.length || (Array.isArray(allTasks) ? allTasks.length : 0)
+    });
+    
+    // Analyze the tasks
+    const tasks = allTasks?.tasks || allTasks || [];
+    if (Array.isArray(tasks) && tasks.length > 0) {
+      console.log("\n📊 TASK ANALYSIS:");
+      
+      const tasksByStatus = {};
+      const tasksByUser = {};
+      
+      tasks.forEach(task => {
+        // Group by status
+        tasksByStatus[task.status] = (tasksByStatus[task.status] || 0) + 1;
+        
+        // Check user involvement
+        if (task.posted_by === userId) {
+          tasksByUser.posted = (tasksByUser.posted || 0) + 1;
+        }
+        if (task.accepted_by === userId) {
+          tasksByUser.accepted = (tasksByUser.accepted || 0) + 1;
+        }
+        if (task.completed_by === userId) {
+          tasksByUser.completed = (tasksByUser.completed || 0) + 1;
+        }
+      });
+      
+      console.log("📊 Tasks by status:", tasksByStatus);
+      console.log("👤 Current user's involvement:", tasksByUser);
+      
+      // Find completed tasks where user is poster
+      const completedTasksAsPoster = tasks.filter(task => 
+        task.status === "completed" && task.posted_by === userId
+      );
+      
+      console.log(`\n🏆 COMPLETED TASKS WHERE YOU ARE POSTER: ${completedTasksAsPoster.length}`);
+      
+      if (completedTasksAsPoster.length > 0) {
+        console.log("📋 Details of your posted completed tasks:");
+        completedTasksAsPoster.forEach((task, index) => {
+          console.log(`   ${index + 1}. "${task.title}"`);
+          console.log(`      └── ID: ${task.id || task.task_id}`);
+          console.log(`      └── Posted by: ${task.posted_by} (YOU)`);
+          console.log(`      └── Accepted by: ${task.accepted_by}`);
+          console.log(`      └── Completed by: ${task.completed_by}`);
+          console.log(`      └── Status: ${task.status}`);
+          console.log(`      └── Can rate: ${task.accepted_by || task.completed_by ? 'YES' : 'NO'}`);
+        });
+      } else {
+        console.log("ℹ️ No completed tasks found where you are the poster");
+      }
+    }
+    
+  } catch (error) {
+    console.error("❌ Failed to fetch tasks:", error);
+  }
+  
+  // Test 2: Test the getCompletedTasks function
+  console.log("\n🔧 TEST 2: Testing getCompletedTasks function");
+  try {
+    const completedTasks = await getCompletedTasks();
+    console.log(`✅ getCompletedTasks returned: ${completedTasks.length} tasks`);
+    
+    if (completedTasks.length > 0) {
+      console.log("📋 Completed tasks details:");
+      completedTasks.forEach((task, index) => {
+        const role = task.posted_by === userId ? "POSTER" : 
+                     task.accepted_by === userId ? "ACCEPTER" : 
+                     task.completed_by === userId ? "COMPLETER" : "UNKNOWN";
+        
+        console.log(`   ${index + 1}. "${task.title}" - Role: ${role}`);
+      });
+    }
+  } catch (error) {
+    console.error("❌ getCompletedTasks failed:", error);
+  }
+  
+  console.log("\n" + "=".repeat(50));
+  console.log("🏁 DEBUG COMPLETE");
+}
+
+// Function to manually create a test scenario
+function createTestScenario() {
+  console.log("🧪 CREATING TEST SCENARIO");
+  
+  const testTask = {
+    id: "test-task-123",
+    title: "Test Task for Rating",
+    status: "completed",
+    posted_by: getUserId(), // Current user as poster
+    accepted_by: "other-user-456",
+    completed_by: "other-user-456",
+    completed_at: new Date().toISOString()
+  };
+  
+  console.log("📋 Test task created:", testTask);
+  console.log("👤 Current user should be able to rate:", testTask.accepted_by);
+  
+  return testTask;
+}
+
+// ========== FINAL EXPORTS ==========
+// Export all functions for global use
 window.testRatingsAPI = testRatingsAPI;
 window.resetRatingsPage = resetRatingsPage;
-window.loadRatingsPageSafe = loadRatingsPageSafe;
 window.handleRatingError = handleRatingError;
+window.loadRatingsPageSafe = loadRatingsPageSafe;
+window.debugPosterRatingIssue = debugPosterRatingIssue;
+window.createTestScenario = createTestScenario;
+window.initializeRatingsPage = loadRatingsPageSafe;
 
-// ========== INITIALIZATION ==========
-
+// ========== AUTO-INITIALIZATION ==========
 // Auto-initialize if on ratings page
 document.addEventListener('DOMContentLoaded', () => {
   // Check if we're on the ratings page
@@ -2697,369 +3126,6 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 });
 
-});
+console.log("✅ Script.js loaded successfully - All functions initialized");
 
-
-// NEW NEW NEW
-// ============================
-// HANDLER: Accepted Tasks Popup
-// ============================
-
-
-function setupAcceptedTasksPopup() {
-  const acceptedCard = document.querySelector("#my-tasks-accepted");
-
-
-  if (!acceptedCard) {
-    console.warn("📌 No 'My Tasks Accepted' card found.");
-    return;
-  }
-
-
-  // Avoid multiple event listeners
-  if (acceptedCard.dataset.popupBound === "true") return;
-  acceptedCard.dataset.popupBound = "true";
-
-
-  acceptedCard.style.cursor = "pointer";
-  acceptedCard.addEventListener("click", () => {
-    showAcceptedTasksPopup();
-  });
-}
-
-
-function showAcceptedTasksPopup() {
-  const modal = document.getElementById("accepted-tasks-modal");
-  const closeBtn = document.getElementById("close-modal");
-
-
-  modal.classList.remove("hidden");
-  loadAcceptedTasksPopup(); // loads + updates popup contents
-
-
-  closeBtn.addEventListener("click", () => {
-    modal.classList.add("hidden");
-  });
-}
-
-
-// ============================
-// FETCH + RENDER: Accepted Tasks
-// ============================
-
-
-async function fetchAcceptedTasks() {
-  const user_id = localStorage.getItem("user_id");
-
-
-  try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/accepted`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "x-user-id": user_id,
-      },
-    });
-
-    const data = await response.json();
-    return data.tasks || [];
-  } catch (error) {
-    console.error("❌ Error fetching accepted tasks:", error);
-    return [];
-  }
-}
-
-async function loadAcceptedTasksPopup() {
-  const tasks = await fetchAcceptedTasks();
-  updateAcceptedTaskCount(tasks);
-
-  const popup = document.createElement("div");
-  popup.className = "popup-overlay";
-  popup.innerHTML = `
-    <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">📋 My Tasks Accepted</h2>
-      <div id="accepted-tasks-container" class="task-list-container">
-        <p class="loading-text">Loading your tasks...</p>
-      </div>
-      <button class="close-popup-btn" onclick="closePopup()">X</button>
-    </div>
-  `;
-  document.body.appendChild(popup);
-
-  const container = document.getElementById("accepted-tasks-container");
-  container.innerHTML = "";
-
-
-  if (tasks.length > 0) {
-    tasks.forEach((task) => {
-      const card = document.createElement("div");
-      card.className = "accepted-task-card animate-slideUp";
-
-
-      card.innerHTML = `
-        <div class="task-card-left">
-          <h3>${task.title}</h3>
-          <p class="task-desc">${task.description || "No description"}</p>
-          <div class="task-tags">
-            ${task.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
-          </div>
-          <p class="task-points">🪙 ${task.points || 0} pts</p>
-        </div>
-        <div class="task-card-right">
-          <button class="complete-task-btn" onclick="markTaskCompleted('${task.task_id}')">TASK COMPLETED</button>
-        </div>
-      `;
-      container.appendChild(card);
-    });
-  } else {
-    container.innerHTML = `<p class="no-tasks-msg">You have not accepted any tasks yet.</p>`;
-  }
-}
-
-function updateAcceptedTaskCount(tasks) {
-  const countElement = document.getElementById("accepted-task-count");
-  if (countElement) {
-    countElement.textContent = tasks.length;
-  }
-}
-
-function closePopup() {
-  const popup = document.querySelector(".popup-overlay");
-  if (popup) popup.remove();
-}
-
-function markTaskCompleted(taskId) {
-  console.log("✅ Completed task:", taskId);
-  // TODO: Call backend to mark task as completed
-}
-
-// ============================
-// INIT: On Dashboard Load
-// ============================
-
-async function initDashboardAcceptedTasks() {
-  setupAcceptedTasksPopup();
-  
-  const tasks = await fetchAcceptedTasks();
-  updateAcceptedTaskCount(tasks);
-}
-
-const observer = new MutationObserver(() => {
-  initDashboardAcceptedTasks();
-});
-
-const dashboardMain = document.querySelector("#dashboard-main");
-if (dashboardMain) {
-  const observerAccepted = new MutationObserver(() => {
-    initDashboardAcceptedTasks();
-  });
-
-  observerAccepted.observe(dashboardMain, {
-    childList: true,
-    subtree: true,
-  });
-
-
-  initDashboardAcceptedTasks();
-}
-
-initDashboardAcceptedTasks(); // initial run when page loads
-
-// ============================
-// HANDLER: Completed Tasks Popup
-// ============================
-
-function setupCompletedTasksPopup() {
-  const observeDOM = (callback) => {
-    const observer = new MutationObserver(callback);
-    observer.observe(document.body, {
-      childList: true,
-      subtree: true,
-    });
-  };
-
-
-  const bindPopupClick = () => {
-    const completedCard = document.querySelector(".action-card.violet");
-
-
-    if (!completedCard) return;
-
-
-    // Avoid duplicate binding
-    if (completedCard.dataset.popupBound === "true") return;
-    completedCard.dataset.popupBound = "true";
-
-
-    completedCard.style.cursor = "pointer";
-    completedCard.addEventListener("click", () => {
-      showCompletedTasksPopup();
-    });
-  };
-
-
-  // Initial attempt
-  bindPopupClick();
-
-
-  // Watch DOM for dynamic load
-  observeDOM(() => {
-    bindPopupClick();
-  });
-}
-
-
-function showCompletedTasksPopup() {
-  const existing = document.querySelector("#completed-tasks-popup");
-  if (existing) existing.remove();
-
-
-  const popup = document.createElement("div");
-  popup.id = "completed-tasks-popup";
-  popup.className = "popup-overlay";
-  popup.innerHTML = `
-    <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">✅ My Completed Tasks</h2>
-      <div id="completed-tasks-container" class="task-list-container">
-        <p class="loading-text">Loading your tasks...</p>
-      </div>
-      <button class="close-popup-btn" onclick="closePopup()">✖</button>
-    </div>
-  `;
-  document.body.appendChild(popup);
-
-
-  loadCompletedTasksPopup();
-}
-
-
-// ============================
-// FETCH + RENDER: Completed Tasks (User Involved)
-// ============================
-
-
-async function fetchCompletedByOthersTasks() {
-  const user_id = localStorage.getItem("user_id");
-  if (!user_id) {
-    console.warn("❌ No user ID found in localStorage.");
-    return [];
-  }
-
-
-  try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/completed_by_others`, {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-        "x-user-id": user_id,
-      },
-    });
-
-
-    if (!response.ok) throw new Error("Failed to fetch tasks");
-    const data = await response.json();
-    return data.tasks || [];
-  } catch (error) {
-    console.error("❌ Error fetching completed tasks:", error);
-    return [];
-  }
-}
-
-
-async function loadCompletedTasksPopup() {
-  const container = document.getElementById("completed-tasks-container");
-  if (!container) return;
-
-
-  container.innerHTML = `<p class="loading-text">Loading your tasks...</p>`;
-
-
-  const user_id = localStorage.getItem("user_id");
-  const allTasks = await fetchCompletedByOthersTasks();
-
-
-  // ✅ Filter based on custom rules
-  const tasks = allTasks.filter((task) => {
-    return (
-      task.status === "completed" &&
-      (
-        task.completed_by === user_id ||
-        task.accepted_by === user_id ||
-        task.doer === user_id
-      ) &&
-      task.posted_by !== user_id
-    );
-  });
-
-
-  if (tasks.length === 0) {
-    container.innerHTML = `<p class="no-tasks-msg">No completed tasks found.</p>`;
-    return;
-  }
-
-
-  container.innerHTML = "";
-
-
-  tasks.forEach((task) => {
-    const card = document.createElement("div");
-    card.className = "accepted-task-card animate-slideUp";
-
-
-    // Determine user role
-    let role = "Involved";
-    if (task.completed_by === user_id) role = "Completer";
-    else if (task.accepted_by === user_id) role = "Accepter";
-    else if (task.doer === user_id) role = "Doer";
-
-
-    card.innerHTML = `
-      <div class="task-card-left">
-        <h3>${task.title}</h3>
-        <p class="task-desc">${task.description || "No description"}</p>
-        <div class="task-tags">
-          ${(task.tags || []).map((tag) => `<span class="tag">${tag}</span>`).join("")}
-        </div>
-        <p class="task-points">🪙 ${task.points || 0} pts</p>
-        <p class="task-status">✅ Completed · 🧍 Role: ${role}</p>
-      </div>
-    `;
-    container.appendChild(card);
-  });
-}
-
-
-// ============================
-// REUSE: Close Any Popup
-// ============================
-
-
-function closePopup() {
-  const popup = document.querySelector(".popup-overlay");
-  if (popup) popup.remove();
-}
-
-
-// ============================
-// INIT
-// ============================
-
-
-document.addEventListener("DOMContentLoaded", () => {
-  setupCompletedTasksPopup();
-});
-
-
-
-document.addEventListener("DOMContentLoaded", () => {
-  setupAcceptedTasksPopup();
-  initDashboardAcceptedTasks();
-});
-
-document.addEventListener('DOMContentLoaded', function() {
-  setupAcceptedTasksPopup();
-});
-=======
-
-// Also provide a manual initialization function
-window.initializeRatingsPage = loadRatingsPageSafe;
+// ========== END OF SCRIPT ==========
