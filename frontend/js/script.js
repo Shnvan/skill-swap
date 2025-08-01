@@ -1107,7 +1107,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
     });
 
-    // Load default page
+    
+  // Load default page
     loadPage("dashboard-content.html");
   }
 
@@ -3127,5 +3128,740 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 console.log("✅ Script.js loaded successfully - All functions initialized");
+
+// NEW NEW NEW
+
+
+// ============================
+// HANDLER: Accepted By Others Popup (Styled + Functional)
+// ============================
+
+
+function setupAcceptedPostedTaskPopup() {
+  const acceptedByOthersCard = document.querySelector("#accepted-posted-task");
+
+
+  if (!acceptedByOthersCard) {
+    console.warn("📌 No 'Accepted by Others' card found.");
+    return;
+  }
+
+
+  if (acceptedByOthersCard.dataset.popupBound === "true") return;
+  acceptedByOthersCard.dataset.popupBound = "true";
+
+
+  acceptedByOthersCard.style.cursor = "pointer";
+  acceptedByOthersCard.addEventListener("click", () => {
+    showAcceptedByOthersPopup();
+  });
+}
+
+
+function showAcceptedByOthersPopup() {
+  const modal = document.createElement("div");
+  modal.className = "popup-overlay";
+  modal.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">🎯 My Tasks Accepted by Others</h2>
+      <div id="accepted-by-others-container" class="task-list-container">
+        <p class="loading-text">Loading accepted tasks...</p>
+      </div>
+      <button class="close-popup-btn" onclick="closeAcceptedByOthersPopup()">X</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+
+  loadAcceptedByOthersTasks();
+}
+
+
+function closeAcceptedByOthersPopup() {
+  const popup = document.querySelector(".popup-overlay");
+  if (popup) popup.remove();
+}
+
+
+// ===============================
+// Fetch accepted + completed tasks in 2 separate calls, then merge
+// ===============================
+async function fetchAcceptedByOthersTasks() {
+  const user_id = localStorage.getItem("user_id");
+
+
+  try {
+    const [acceptedRes, completedRes] = await Promise.all([
+      fetch(`http://127.0.0.1:8000/tasks/my/posted?status=accepted&limit=100`, {
+        headers: {
+          "Content-Type": "application/json",
+          "x-user-id": user_id,
+        },
+      }),
+      fetch(`http://127.0.0.1:8000/tasks/my/posted?status=completed&limit=100`, {
+        headers: {
+          "Content-Type": "application/json",
+          "x-user-id": user_id,
+        },
+      }),
+    ]);
+
+
+    if (!acceptedRes.ok || !completedRes.ok) {
+      throw new Error(`Failed: accepted(${acceptedRes.status}), completed(${completedRes.status})`);
+    }
+
+
+    const acceptedData = await acceptedRes.json();
+    const completedData = await completedRes.json();
+
+
+    return [
+      ...(acceptedData.tasks || []),
+      ...(completedData.tasks || []),
+    ];
+  } catch (error) {
+    console.error("❌ Error fetching tasks:", error);
+    return [];
+  }
+}
+
+
+// ===============================
+// Fetch ratings given by user (so we know what not to show again)
+// ===============================
+async function fetchMyGivenRatings() {
+  const user_id = localStorage.getItem("user_id");
+  try {
+    const response = await fetch("http://127.0.0.1:8000/ratings/my/given", {
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id
+      }
+    });
+    const data = await response.json();
+    return new Set(data.ratings.map(r => r.task_id));
+  } catch (err) {
+    console.error("❌ Error fetching given ratings:", err);
+    return new Set();
+  }
+}
+
+
+// ===============================
+// Load and render tasks inside popup
+// ===============================
+async function loadAcceptedByOthersTasks() {
+  const container = document.getElementById("accepted-by-others-container");
+  container.innerHTML = "";
+
+
+  const tasks = await fetchAcceptedByOthersTasks();
+  const ratedTaskIds = await fetchMyGivenRatings();
+
+
+  if (tasks.length === 0) {
+    container.innerHTML = `<p class="no-tasks-msg">No accepted or completed tasks found that you posted.</p>`;
+    return;
+  }
+
+
+  tasks.forEach((task) => {
+    const card = document.createElement("div");
+    card.className = "accepted-by-others-card animate-slideUp";
+    card.dataset.taskId = task.task_id;
+    card.dataset.acceptedBy = task.accepted_by || "";
+    card.dataset.taskStatus = task.status;
+
+
+    let buttonHTML = "";
+    const isCompleted = task.status === "completed";
+    const alreadyRated = ratedTaskIds.has(task.task_id);
+
+
+    if (isCompleted) {
+      buttonHTML = alreadyRated
+        ? `<button class="rated-task-btn done" disabled>✅ COMPLETED</button>`
+        : `<button class="rate-task-btn" onclick="rateThisTask('${task.task_id}', '${task.accepted_by}')">⭐ COMPLETE</button>`;
+    } else {
+      buttonHTML = `<button class="rate-task-btn" onclick="completeAndRate('${task.task_id}', '${task.accepted_by}')">⭐ COMPLETE</button>`;
+    }
+
+
+    card.innerHTML = `
+      <div class="task-card-content">
+        <h3 class="task-title">${task.title}</h3>
+        <p class="task-desc">${task.description || "No description available."}</p>
+        <div class="task-tags">${task.tags.map(tag => `<span class="tag">${tag}</span>`).join("")}</div>
+        <p class="task-points">🪙 ${task.points || 0} pts</p>
+        ${buttonHTML}
+      </div>
+    `;
+
+
+    container.appendChild(card);
+  });
+}
+
+
+// ============================
+// Complete + Trigger Rating
+// ============================
+async function completeAndRate(taskId, acceptedBy) {
+  const userId = localStorage.getItem("user_id");
+
+
+  if (!userId) {
+    console.error("⚠️ No user_id found in localStorage.");
+    return;
+  }
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/complete/${taskId}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-User-ID": userId,
+      },
+      body: JSON.stringify({ accepted_by: acceptedBy }),
+    });
+
+
+    if (!response.ok) {
+      throw new Error("Failed to complete task.");
+    }
+
+
+    console.log("✅ Task marked as completed.");
+    openRatingPopup(taskId, acceptedBy);
+  } catch (error) {
+    console.error("❌ Error completing task:", error);
+  }
+}
+
+
+// ============================
+// POPUP: Rating Stars
+// ============================
+function rateThisTask(taskId, acceptedBy) {
+  openRatingPopup(taskId, acceptedBy);
+}
+
+
+function openRatingPopup(taskId, acceptedBy) {
+  const modal = document.createElement("div");
+  modal.className = "popup-overlay";
+  modal.innerHTML = `
+    <div class="popup-content animate-fadeIn rating-popup">
+      <h2 class="popup-title">⭐ Rate This Task</h2>
+      <p class="rating-subtext">How was the performance of the person who accepted this task?</p>
+      <div class="star-rating">
+        ${[1, 2, 3, 4, 5].map(i => `<span class="star" data-value="${i}">&#9733;</span>`).join("")}
+      </div>
+      <textarea id="rating-comment" class="comment-box" placeholder="Leave a comment (optional)"></textarea>
+      <button class="submit-rating-btn">Submit Rating</button>
+    </div>
+  `;
+  document.body.appendChild(modal);
+
+
+  let selectedRating = 1;
+  highlightStars(selectedRating);
+
+
+  document.querySelectorAll(".star-rating .star").forEach(star => {
+    star.addEventListener("mouseover", () => {
+      highlightStars(parseInt(star.dataset.value));
+    });
+
+
+    star.addEventListener("click", () => {
+      selectedRating = parseInt(star.dataset.value);
+      highlightStars(selectedRating);
+    });
+  });
+
+
+  document.querySelector(".submit-rating-btn").addEventListener("click", async () => {
+    const from_user_id = localStorage.getItem("user_id");
+    const commentText = document.getElementById("rating-comment").value.trim();
+
+
+    const payload = {
+      to_user_id: acceptedBy,
+      task_id: taskId,
+      rating: selectedRating,
+      comment: commentText
+    };
+
+
+    try {
+      const response = await fetch("http://127.0.0.1:8000/ratings/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-user-id": from_user_id
+        },
+        body: JSON.stringify(payload)
+      });
+
+
+      const result = await response.json();
+
+
+      if (!response.ok) {
+        alert(`❌ Rating failed: ${result.detail || "Something went wrong."}`);
+        return;
+      }
+
+
+      alert("✅ Successfully rated!");
+      closeRatingPopup();
+      closeAcceptedByOthersPopup(); // Close + refresh
+      showAcceptedByOthersPopup();
+    } catch (err) {
+      console.error("❌ Rating submission error:", err);
+      alert("An error occurred while submitting your rating.");
+    }
+  });
+}
+
+
+function highlightStars(rating) {
+  document.querySelectorAll(".star-rating .star").forEach(star => {
+    const value = parseInt(star.dataset.value);
+    star.style.color = value <= rating ? "#ffc107" : "#ccc";
+    star.style.transform = value <= rating ? "scale(1.2)" : "scale(1)";
+  });
+}
+
+
+function closeRatingPopup() {
+  const popup = document.querySelector(".popup-overlay");
+  if (popup) popup.remove();
+}
+
+
+// ============================
+// INIT
+// ============================
+
+
+async function initDashboardAcceptedByOthers() {
+  setupAcceptedPostedTaskPopup();
+  await updateAcceptedByOthersCounter(); // 🔥 This updates the number!
+}
+
+
+const observerAcceptedByOthers = new MutationObserver(() => {
+  initDashboardAcceptedByOthers();
+});
+
+
+const dashboardMain2 = document.querySelector("#dashboard-main");
+if (dashboardMain2) {
+  observerAcceptedByOthers.observe(dashboardMain2, {
+    childList: true,
+    subtree: true,
+  });
+
+
+  initDashboardAcceptedByOthers();
+}
+
+
+// ============================
+// COUNTER: Update on Page Load
+// ============================
+
+
+async function updateAcceptedByOthersCounter() {
+  const countSpan = document.querySelector("#accepted-posted-task .stat-info span");
+  if (!countSpan) return;
+
+
+  const tasks = await fetchAcceptedByOthersTasks();
+  countSpan.textContent = tasks.length;
+}
+
+
+
+
+initDashboardAcceptedByOthers(); // Run on page load
+
+ // Run on page load
+
+// ============================
+// HANDLER: Accepted Tasks Popup
+// ============================
+
+
+function setupAcceptedTasksPopup() {
+  const acceptedCard = document.querySelector("#my-tasks-accepted");
+
+
+  if (!acceptedCard) {
+    console.warn("📌 No 'My Tasks Accepted' card found.");
+    return;
+  }
+
+
+  // Avoid multiple event listeners
+  if (acceptedCard.dataset.popupBound === "true") return;
+  acceptedCard.dataset.popupBound = "true";
+
+
+  acceptedCard.style.cursor = "pointer";
+  acceptedCard.addEventListener("click", () => {
+    showAcceptedTasksPopup();
+  });
+}
+
+
+function showAcceptedTasksPopup() {
+  closePopup(); // clean up any existing popup
+
+
+  const popup = document.createElement("div");
+  popup.className = "popup-overlay";
+  popup.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">📋 My Tasks Accepted</h2>
+      <div id="accepted-tasks-container" class="task-list-container">
+        <p class="loading-text">Loading your tasks...</p>
+      </div>
+      <button class="close-popup-btn">×</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+
+  // ✅ Use popup.querySelector to always target the fresh close button
+  const closeBtn = popup.querySelector(".close-popup-btn");
+  closeBtn.addEventListener("click", () => {
+    closePopup();
+  });
+
+
+  loadAcceptedTasksPopup(); // load task list inside
+}
+
+
+// ============================
+// FETCH + RENDER: Accepted Tasks
+// ============================
+
+
+async function fetchAcceptedTasks() {
+  const user_id = localStorage.getItem("user_id");
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/accepted`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    return data.tasks || [];
+  } catch (error) {
+    console.error("❌ Error fetching accepted tasks:", error);
+    return [];
+  }
+}
+
+
+async function loadAcceptedTasksPopup() {
+  const tasks = await fetchAcceptedTasks();
+  updateAcceptedTaskCount(tasks);
+
+
+  const container = document.getElementById("accepted-tasks-container");
+  if (!container) return;
+
+
+  container.innerHTML = "";
+
+
+  if (tasks.length > 0) {
+    tasks.forEach((task) => {
+      const card = document.createElement("div");
+      card.className = "accepted-task-card animate-slideUp";
+
+
+      card.innerHTML = `
+        <div class="task-card-left">
+          <h3>${task.title}</h3>
+          <p class="task-desc">${task.description || "No description"}</p>
+          <div class="task-tags">
+            ${task.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
+          </div>
+          <p class="task-points">🪙 ${task.points || 0} pts</p>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  } else {
+    container.innerHTML = `<p class="no-tasks-msg">You have not accepted any tasks yet.</p>`;
+  }
+}
+
+
+function updateAcceptedTaskCount(tasks) {
+  const countElement = document.getElementById("accepted-task-count");
+  if (countElement) {
+    countElement.textContent = tasks.length;
+  }
+}
+
+
+function closePopup() {
+  const popup = document.querySelector(".popup-overlay");
+  if (popup) popup.remove();
+}
+
+
+// ============================
+// INIT: On Dashboard Load
+// ============================
+
+
+async function initDashboardAcceptedTasks() {
+  setupAcceptedTasksPopup();
+
+
+  const tasks = await fetchAcceptedTasks();
+  updateAcceptedTaskCount(tasks);
+}
+
+
+const dashboardMain = document.querySelector("#dashboard-main");
+if (dashboardMain) {
+  const observerAccepted = new MutationObserver(() => {
+    initDashboardAcceptedTasks();
+  });
+
+
+  observerAccepted.observe(dashboardMain, {
+    childList: true,
+    subtree: true,
+  });
+
+
+  initDashboardAcceptedTasks();
+}
+
+
+initDashboardAcceptedTasks(); // Initial load
+
+
+
+
+// ============================
+// HANDLER: Delete Posted Task Popup
+// ============================
+
+
+function setupDeletePostedPopup() {
+  const deleteCard = document.querySelector("#delete-posted-task");
+
+
+  if (!deleteCard) {
+    console.warn("📌 No 'Delete Posted Task' card found.");
+    return;
+  }
+
+
+  if (deleteCard.dataset.popupBound === "true") return;
+  deleteCard.dataset.popupBound = "true";
+
+
+  deleteCard.style.cursor = "pointer";
+  deleteCard.addEventListener("click", () => {
+    showDeletePostedPopup();
+  });
+}
+
+
+function showDeletePostedPopup() {
+  const popup = document.createElement("div");
+  popup.className = "popup-overlay";
+  popup.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">🗑️ Delete Posted Tasks</h2>
+      <div id="delete-posted-container" class="task-list-container">
+        <p class="loading-text">Loading your posted tasks...</p>
+      </div>
+      <button class="close-popup-btn" onclick="closePopup()">X</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+
+  loadDeletePostedPopup(); // Load task content
+}
+
+
+// ============================
+// FETCH + RENDER: Posted Tasks (status=open only)
+// ============================
+
+
+async function fetchDeletePostedTasks() {
+  const user_id = localStorage.getItem("user_id");
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=open&limit=100`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    return data.tasks || [];
+  } catch (error) {
+    console.error("❌ Error fetching posted tasks:", error);
+    return [];
+  }
+}
+
+
+async function loadDeletePostedPopup() {
+  const tasks = await fetchDeletePostedTasks();
+
+
+  const container = document.getElementById("delete-posted-container");
+  container.innerHTML = "";
+
+
+  if (tasks.length > 0) {
+    tasks.forEach((task) => {
+      const card = document.createElement("div");
+      card.className = "posted-task-card animate-slideUp";
+
+
+      card.innerHTML = `
+        <div class="task-card">
+          <div class="task-info">
+            <h3>${task.title}</h3>
+            <p class="task-desc">${task.description || "No description"}</p>
+            <div class="task-tags">
+              ${task.tags && task.tags.length > 0
+                ? task.tags.map(tag => `<span class="tag">${tag}</span>`).join("")
+                : `<span class="tag">No tags</span>`}
+            </div>
+            <p class="task-points">🪙 ${task.points || 0} pts</p>
+            <p class="task-location">📍 ${task.location || "No location specified"}</p>
+          </div>
+          <div class="task-actions">
+            <button class="delete-task-btn glow-danger" onclick="confirmDeleteTask('${task.task_id}', this)">🗑️ Delete Task</button>
+          </div>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  } else {
+    container.innerHTML = `<p class="no-tasks-msg">No open posted tasks found.</p>`;
+  }
+}
+
+
+// ============================
+// DELETE TASK
+// ============================
+
+
+async function confirmDeleteTask(taskId, btn) {
+  const user_id = localStorage.getItem("user_id");
+  const confirmed = confirm("Are you sure you want to delete this task?");
+
+
+  if (!confirmed) return;
+
+
+  try {
+    btn.disabled = true;
+    btn.textContent = "Deleting...";
+
+
+    const response = await fetch(`http://127.0.0.1:8000/tasks/${taskId}`, {
+      method: "DELETE",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const result = await response.json();
+
+
+    if (response.ok) {
+      alert("✅ Task deleted successfully.");
+      loadDeletePostedPopup(); // refresh popup list
+    } else {
+      alert(`⚠️ Failed to delete: ${result.detail || "Unknown error"}`);
+      btn.disabled = false;
+      btn.textContent = "🗑️ DELETE";
+    }
+  } catch (error) {
+    console.error("❌ Error deleting task:", error);
+    alert("An unexpected error occurred while deleting the task.");
+    btn.disabled = false;
+    btn.textContent = "🗑️ DELETE";
+  }
+}
+
+
+// ============================
+// COMMON UTILS
+// ============================
+
+
+function closePopup() {
+  const popup = document.querySelector(".popup-overlay");
+  if (popup) popup.remove();
+}
+
+
+// ============================
+// INIT: On Dashboard Load
+// ============================
+
+
+async function initDashboardDeletePosted() {
+  setupDeletePostedPopup();
+}
+
+
+const observerDelete = new MutationObserver(() => {
+  initDashboardDeletePosted();
+});
+
+
+const dashboardMainDelete = document.querySelector("#dashboard-main");
+if (dashboardMainDelete) {
+  observerDelete.observe(dashboardMainDelete, {
+    childList: true,
+    subtree: true,
+  });
+
+
+  initDashboardDeletePosted();
+}
+
+
+initDashboardDeletePosted(); // initial run
+
+
 
 // ========== END OF SCRIPT ==========

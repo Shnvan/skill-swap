@@ -1891,5 +1891,518 @@ body {
   }
 }
 
+/* NEW NEW NEW */
+/* ===== Accepted Tasks Popup Styling ===== */
+
+
+.popup-overlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  animation: fadeIn 0.4s ease;
+}
+
+
+.popup-content {
+  background: #fff;
+  padding: 2rem;
+  width: 90%;
+  max-width: 800px;
+  border-radius: 20px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  position: relative;
+  animation: scaleIn 0.3s ease;
+  max-height: 90vh;
+  overflow-y: auto;
+}
+
+
+.popup-title {
+  text-align: center;
+  font-size: 1.8rem;
+  margin-bottom: 1.5rem;
+  color: #333;
+}
+
+
+.task-list-container {
+  display: flex;
+  flex-direction: column;
+  gap: 1.2rem;
+}
+
+
+.accepted-task-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #f8f8fc;
+  padding: 1.2rem 1.5rem;
+  border-left: 6px solid #6e7cf2;
+  border-radius: 15px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  animation: slideUp 0.4s ease;
+}
+
+
+.accepted-task-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.12);
+}
+
+
+.task-card-left {
+  flex: 1;
+  text-align: left;
+}
+
+
+.task-card-left h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1.3rem;
+  color: #2c3e50;
+}
+
+
+.task-desc {
+  margin-bottom: 0.6rem;
+  color: #666;
+  font-size: 0.95rem;
+}
+
+
+.task-tags {
+  margin-bottom: 0.5rem;
+}
+
+
+.tag {
+  background: #e1e6ff;
+  color: #333;
+  padding: 0.3rem 0.7rem;
+  border-radius: 20px;
+  font-size: 0.85rem;
+  margin-right: 0.4rem;
+  display: inline-block;
+}
+
+
+.task-points {
+  font-weight: bold;
+  color: #444;
+  font-size: 0.95rem;
+}
+
+
+.task-card-right {
+  display: flex;
+  align-items: center;
+  margin-left: 1rem;
+}
+
+
+.complete-task-btn {
+  background: #4caf50;
+  color: white;
+  border: none;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.2s ease;
+}
+
+
+.complete-task-btn:hover {
+  background: #45a049;
+  box-shadow: 0 0 12px #4caf50;
+  transform: scale(1.05);
+}
+
+
+/* Close popup X button (top right) */
+.close-popup-btn {
+  position: absolute;
+  top: 1.2rem;
+  right: 1.5rem;
+  font-size: 1.5rem;
+  font-weight: bold;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  color: #666;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+
+.close-popup-btn:hover {
+  color: #e74c3c;
+}
+
+
+/* Animations */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+@keyframes scaleIn {
+  from {
+    transform: scale(0.95);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+
+/* Utility */
+.hidden {
+  display: none !important;
+}
+
+
+.animate-fadeIn {
+  animation: fadeIn 0.4s ease forwards;
+}
+
+
+.animate-slideUp {
+  animation: slideUp 0.4s ease forwards;
+}
+
+
+/* ===== Completed Tasks Popup Styling ===== */
+
+
+#completed-tasks-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  background: rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(3px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+  display: none; /* hidden by default */
+}
+
+
+#completed-tasks-modal .popup-content {
+  background: #fff;
+  padding: 30px 40px;
+  border-radius: 16px;
+  max-width: 500px;
+  width: 90%;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  animation: fadeIn 0.25s ease-out;
+  text-align: center;
+}
+
+
+#completed-tasks-modal .popup-close-btn {
+  margin-top: 20px;
+  background-color: #7f5af0;
+  color: white;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 30px;
+  font-size: 1rem;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+
+#completed-tasks-modal .popup-close-btn:hover {
+  background-color: white;
+  color: #7f5af0;
+  border: 2px solid #7f5af0;
+}
+
+
+/* Fade-in animation */
+@keyframes fadeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+
+/* DELETE POPUP FX */
+.delete-task-btn {
+  background-color: #ff4d4f;
+  color: white;
+  border: none;
+  border-radius: 1rem;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.3s ease;
+  box-shadow: 0 2px 6px rgba(255, 77, 79, 0.4);
+  margin-top: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+
+.delete-task-btn:hover {
+  background-color: #ff1a1a;
+  box-shadow: 0 0 10px #ff4d4f;
+  transform: scale(1.05);
+}
+
+
+.delete-task-btn:active {
+  transform: scale(0.97);
+}
+
+
+.glow-danger {
+  animation: glow-red 1.5s infinite alternate;
+}
+
+
+@keyframes glow-red {
+  0% {
+    box-shadow: 0 0 5px #ff4d4f;
+  }
+  100% {
+    box-shadow: 0 0 15px #ff4d4f, 0 0 25px #ff4d4f;
+  }
+}
+
+
+/* accepted by others pop up design */
+
+
+.accepted-by-others-card {
+  background: linear-gradient(135deg, #eaf4ff, #f2faff);
+  border: 2px solid #cde4ff;
+  border-radius: 18px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  font-family: 'Poppins', sans-serif;
+}
+
+
+.accepted-by-others-card:hover {
+  transform: scale(1.02);
+  box-shadow: 0 8px 20px rgba(0, 128, 255, 0.15);
+}
+
+
+.task-card-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+
+.task-title {
+  font-size: 1.3rem;
+  font-weight: 600;
+  color: #22314f;
+}
+
+
+.task-desc {
+  font-size: 0.95rem;
+  color: #3f5468;
+}
+
+
+.task-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+
+.task-tags .tag {
+  background: #d7ebff;
+  color: #2b5d88;
+  padding: 4px 10px;
+  border-radius: 14px;
+  font-size: 0.8rem;
+}
+
+
+.task-points {
+  font-weight: 500;
+  font-size: 0.95rem;
+  color: #1e4c7e;
+}
+
+
+.rate-task-btn {
+  align-self: flex-start;
+  margin-top: 10px;
+  padding: 8px 18px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #3f8efc, #6cb8ff);
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: background 0.3s, transform 0.2s;
+  box-shadow: 0 3px 10px rgba(0, 136, 255, 0.2);
+}
+
+
+.rate-task-btn:hover {
+  background: linear-gradient(135deg, #3f8efc, #5aaeff);
+  transform: scale(1.05);
+}
+
+
+.rating-popup {
+  background: linear-gradient(135deg, #fff9f3, #f0f9ff);
+  padding: 30px;
+  border-radius: 20px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.15);
+  width: 360px;
+  text-align: center;
+  font-family: 'Poppins', sans-serif;
+}
+
+
+.rating-popup .popup-title {
+  font-size: 1.4rem;
+  color: #1e1e2f;
+  margin-bottom: 10px;
+}
+
+
+.rating-subtext {
+  font-size: 0.95rem;
+  color: #555;
+  margin-bottom: 20px;
+}
+
+
+.star-rating {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-bottom: 20px;
+}
+
+
+.star-rating .star {
+  font-size: 2rem;
+  cursor: pointer;
+  transition: color 0.3s, transform 0.2s;
+  color: #ccc;
+}
+
+
+.submit-rating-btn {
+  background: linear-gradient(135deg, #ffc107, #ff9800);
+  color: #fff;
+  font-weight: bold;
+  font-size: 1rem;
+  padding: 10px 24px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.3s, box-shadow 0.3s;
+  box-shadow: 0 5px 15px rgba(255, 165, 0, 0.3);
+}
+
+
+.submit-rating-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 7px 18px rgba(255, 165, 0, 0.4);
+}
+
+
+.rate-task-btn.disabled {
+  background-color: #aaa !important;
+  cursor: not-allowed;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+
+.comment-box {
+  width: 100%;
+  height: 100px;
+  padding: 12px;
+  margin-top: 16px;
+  font-size: 1rem;
+  font-family: 'Poppins', sans-serif;
+  border-radius: 10px;
+  border: 1px solid #ccc;
+  resize: vertical;
+  background-color: #fdfdfd;
+  transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+
+.comment-box:focus {
+  border-color: #a084f9;
+  box-shadow: 0 0 8px #a084f9aa;
+  outline: none;
+}
+
+
+.rated-task-btn.done {
+  align-self: flex-start;
+  margin-top: 10px;
+  padding: 8px 30px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #fff;
+  background-color: #767676;
+  border: none;
+  border-radius: 12px;
+  cursor: default;
+  box-shadow: 0 3px 10px rgba(76, 175, 80, 0.2);
+  animation: fadeIn 0.3s ease;
+}
+
 
 
