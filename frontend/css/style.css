@@ -2399,7 +2399,7 @@ body {
   background-color: #767676;
   border: none;
   border-radius: 12px;
-  cursor: default;
+  cursor: not-allowed; 
   box-shadow: 0 3px 10px rgba(76, 175, 80, 0.2);
   animation: fadeIn 0.3s ease;
 }

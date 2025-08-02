@@ -22,7 +22,7 @@ router = APIRouter(prefix="/ratings", tags=["Ratings"])
 
 
 # ================================
-# ENHANCED HELPER FUNCTIONS (SYNCED WITH TASK.PY)
+# ENHANCED HELPER FUNCTIONS 
 # ================================
 
 
@@ -147,8 +147,7 @@ def build_complete_task_data(task_history: List[Dict]) -> Dict:
 
 def get_latest_task_status(task_id: str) -> Optional[Dict]:
     """Get the most recent non-deleted status of a task - SYNCED WITH task.py"""
-    if not task_id or not task_id.strip():
-        return None
+    task_id = task_id.strip() #UPDATE UPDATE UPDATE2
 
 
     try:
@@ -380,7 +379,7 @@ async def check_existing_rating(from_user_id: str, to_user_id: str, task_id: str
 # ENHANCED API ENDPOINTS
 # ================================
 
-
+#CREATE RATING
 @router.post("/", response_model=RatingOut)
 async def create_rating(
     payload: RatingCreate,
@@ -388,92 +387,82 @@ async def create_rating(
 ):
     """
     Create a new rating with comprehensive validation
-   
+    
     Business Rules:
     - Only rate users you've worked with on completed tasks
     - Cannot rate yourself
     - Cannot rate the same user twice for the same task
-    - Rating must be 1-5 stars
-    - Comment is optional but must be meaningful if provided
     """
-   
-    logger.info(f"Creating rating from user {user_id} to user {payload.to_user_id} for task {payload.task_id}")
-   
-    # Comprehensive input validation
-    validate_rating_input(payload)
-   
-    # Prevent self-rating
+    await validate_user_exists(user_id, "rate someone")
+    await validate_user_exists(payload.to_user_id, "be rated")
+
     if user_id == payload.to_user_id:
+        raise HTTPException(status_code=400, detail="You cannot rate yourself.")
+
+    # ✅ Retrieve the task using query (not get_item)
+    response = task_table.query(
+        KeyConditionExpression=Key("task_id").eq(payload.task_id)
+    )
+    items = response.get("Items", [])
+    if not items:
+        raise HTTPException(status_code=404, detail="Task not found.")
+
+    task = items[0]
+
+    # ✅ Validation: Ensure the user rating is the poster
+    if task.get("posted_by") != user_id:
+        raise HTTPException(status_code=403, detail="You can only rate tasks you've posted.")
+
+    # ✅ Validation: Ensure task has been accepted (not pending)
+    if task.get("status") != "accepted":
         raise HTTPException(
             status_code=400,
-            detail="You cannot rate yourself. Please select a different user to rate."
+            detail=f"You can only rate completed tasks. This task is currently '{task.get('status')}'. Please wait until the task is completed before rating."
         )
-   
-    # Validate both users exist and are active
-    await validate_user_exists(user_id, "create ratings")
-    await validate_user_exists(payload.to_user_id, "receive ratings")
-   
-    # Check for duplicate rating BEFORE task validation (more efficient)
-    if await check_existing_rating(user_id, payload.to_user_id, payload.task_id):
-        raise HTTPException(
-            status_code=409,
-            detail="You have already rated this user for this task. Each user can only be rated once per completed task."
+
+    # ✅ Check if rating already exists for same task and to_user_id
+    existing = rating_table.scan(
+        FilterExpression=(
+            Attr("from_user_id").eq(user_id) &
+            Attr("to_user_id").eq(payload.to_user_id) &
+            Attr("task_id").eq(payload.task_id)
         )
-   
-    # Validate task and user involvement
-    task = await validate_task_completed(payload.task_id, user_id, payload.to_user_id)
-   
+    )
+    if existing.get("Items"):
+        raise HTTPException(status_code=400, detail="You have already rated this user for this task.")
+
+    # ✅ Create the rating
+    rating_item = {
+        "rating_id": str(uuid4()),
+        "from_user_id": user_id,
+        "to_user_id": payload.to_user_id,
+        "task_id": payload.task_id,
+        "rating": payload.rating,
+        "comment": payload.comment,
+        "timestamp": datetime.utcnow().isoformat()
+    }
+
     try:
-        rating_id = str(uuid4())
-        timestamp = datetime.utcnow().isoformat()
-       
-        rating_item = {
-            "rating_id": rating_id,
-            "from_user_id": user_id,
-            "to_user_id": payload.to_user_id.strip(),
-            "task_id": payload.task_id.strip(),
-            "rating": payload.rating,
-            "comment": payload.comment.strip() if payload.comment else None,
-            "timestamp": timestamp,
-            "is_flagged": False,
-            "flag_reason": None,
-            "flagged_by": None,
-            "flagged_at": None,
-            "task_title": task.get("title", ""),
-            "version": 1
-        }
-       
         rating_table.put_item(Item=rating_item)
-        logger.info(f"Rating created successfully: {rating_id} from {user_id} to {payload.to_user_id} for task {payload.task_id}")
-       
-        return RatingOut(
-            rating_id=rating_id,
-            from_user_id=user_id,
-            to_user_id=payload.to_user_id,
-            task_id=payload.task_id,
-            rating=payload.rating,
-            comment=payload.comment,
-            timestamp=timestamp,
-            is_flagged=False
-        )
-       
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error creating rating: {error_code}")
-        raise HTTPException(
-            status_code=500,
-            detail="Database error occurred while creating rating. Please try again."
-        )
     except Exception as e:
-        logger.error(f"Unexpected error creating rating: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="An unexpected error occurred while creating the rating. Please try again later."
+        print("Error saving rating:", e)
+        raise HTTPException(status_code=500, detail="Database error while creating rating.")
+
+    # ✅ Mark the task as completed
+    try:
+        task_table.update_item(
+            Key={"task_id": payload.task_id, "status": task["status"]}
         )
+        task["status"] = "completed"
+        task_table.put_item(Item=task)
+    except Exception as e:
+        print("Error updating task status:", e)
+        # Optional: rollback rating creation if needed
+        raise HTTPException(status_code=500, detail="Task status update failed after rating.")
 
+    return rating_item
 
+# GET RATING FOR USER
 @router.get("/user/{user_id}", response_model=Dict[str, Any])
 async def get_ratings_for_user(
     user_id: str,
@@ -583,7 +572,7 @@ async def get_ratings_for_user(
             detail="An unexpected error occurred while retrieving ratings. Please try again later."
         )
 
-
+# GET MY GIVEN RATINGS
 @router.get("/my/given", response_model=Dict[str, Any])
 async def get_my_given_ratings(
     user_id: str = Depends(get_current_user_id),
@@ -659,7 +648,7 @@ async def get_my_given_ratings(
             detail="An unexpected error occurred while retrieving your ratings. Please try again later."
         )
 
-
+#GET MY RECEIVED RATINGS
 @router.get("/my/received", response_model=Dict[str, Any])
 async def get_my_received_ratings(
     user_id: str = Depends(get_current_user_id),
@@ -682,7 +671,7 @@ async def get_my_received_ratings(
         include_flagged=False
     )
 
-
+#FLAG RATING
 @router.post("/{rating_id}/flag", response_model=Dict[str, str])
 async def flag_rating(
     rating_id: str,
@@ -773,7 +762,7 @@ async def flag_rating(
             detail="An unexpected error occurred while flagging the rating. Please try again later."
         )
 
-
+#RATINGS FOR TASK
 @router.get("/task/{task_id}", response_model=Dict[str, Any])
 async def get_ratings_for_task(
     task_id: str,

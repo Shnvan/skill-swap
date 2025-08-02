@@ -1072,7 +1072,43 @@ document.addEventListener("DOMContentLoaded", async () => {
             console.log("⭐ Loading ratings page");
             setTimeout(() => loadRatingsPage(), 100);
           }
-          
+          // UPDATE UPDATE UPDATE2
+          if (page === "dashboard-content.html") {
+              console.log("🏠 Attaching dashboard card events");
+              setTimeout(() => {
+                const browseCard = document.getElementById("browseTasksCard");
+                if (browseCard) {
+                  browseCard.addEventListener("click", () => {
+                    const taskFeedBtn = document.querySelector('.sidebar-btn[data-page="task-feed.html"]');
+                    if (taskFeedBtn) {
+                      taskFeedBtn.click();
+                    }
+                  });
+                } else {
+                  console.warn("browseTasksCard not found!");
+                }
+              }, 100); // small delay to make sure HTML is rendered
+            }
+            //UPDATE UPDATE UPDATE2
+          if (page === "task-feed.html") {
+            console.log("📋 Loading task feed");
+            setTimeout(() => {
+              loadTaskFeed();
+
+              const postTaskBtn = document.querySelector(".post-task-btn");
+              if (postTaskBtn) {
+                postTaskBtn.addEventListener("click", () => {
+                  const postTaskSidebar = document.querySelector('.sidebar-btn[data-page="post-task.html"]');
+                  if (postTaskSidebar) {
+                    postTaskSidebar.click();
+                  }
+                });
+              } else {
+                console.warn("post-task-btn not found in task-feed.html");
+              }
+            }, 100); // delay ensures the HTML is rendered first
+          }
+
           console.log(`✅ Page ${page} loaded successfully`);
         })
         .catch((err) => {
@@ -1110,6 +1146,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     
   // Load default page
     loadPage("dashboard-content.html");
+    // === CARD REDIRECT TO TASK FEED ===
+  const browseCard = document.getElementById("browseTasksCard");
+  if (browseCard) {
+    browseCard.addEventListener("click", () => {
+      const taskFeedBtn = document.querySelector('.sidebar-btn[data-page="task-feed.html"]');
+      if (taskFeedBtn) {
+        taskFeedBtn.click();
+      }
+    });
+  }
+
   }
 
   // === ADD LOGOUT FUNCTIONALITY ===
@@ -3216,14 +3263,53 @@ async function fetchAcceptedByOthersTasks() {
     const completedData = await completedRes.json();
 
 
-    return [
-      ...(acceptedData.tasks || []),
-      ...(completedData.tasks || []),
-    ];
+    // Index completed tasks by task_id
+    const completedMap = new Map(
+      (completedData.tasks || []).map(task => [task.task_id, task])
+    );
+
+
+    const finalTasks = [];
+
+
+    // Add all completed first
+    for (const [_, task] of completedMap) {
+      finalTasks.push(task);
+    }
+
+
+    // Add accepted only if not already completed
+    for (const task of acceptedData.tasks || []) {
+      if (!completedMap.has(task.task_id)) {
+        finalTasks.push(task);
+      }
+    }
+
+
+    return finalTasks;
   } catch (error) {
     console.error("❌ Error fetching tasks:", error);
     return [];
   }
+}
+
+
+
+
+// ============================
+// UPDATE COUNT IN DASHBOARD CARD (NO HTML TOUCHING)
+// ============================
+async function updateAcceptedStatCardCount() {
+  const statCard = document.querySelector("#accepted-posted-task");
+  if (!statCard) return;
+
+
+  const countSpan = statCard.querySelector("span");
+  if (!countSpan) return;
+
+
+  const tasks = await fetchAcceptedByOthersTasks();
+  countSpan.textContent = tasks.length || 0;
 }
 
 
@@ -3279,14 +3365,11 @@ async function loadAcceptedByOthersTasks() {
     const alreadyRated = ratedTaskIds.has(task.task_id);
 
 
-    if (isCompleted) {
-      buttonHTML = alreadyRated
-        ? `<button class="rated-task-btn done" disabled>✅ COMPLETED</button>`
-        : `<button class="rate-task-btn" onclick="rateThisTask('${task.task_id}', '${task.accepted_by}')">⭐ COMPLETE</button>`;
+    if (alreadyRated || alreadyRated) {
+      buttonHTML = `<button class="rated-task-btn done" disabled>✅ COMPLETED</button>`;
     } else {
-      buttonHTML = `<button class="rate-task-btn" onclick="completeAndRate('${task.task_id}', '${task.accepted_by}')">⭐ COMPLETE</button>`;
+      buttonHTML = `<button class="rate-task-btn" onclick="completeAndRate('${task.task_id}')">⭐ COMPLETE</button>`;
     }
-
 
     card.innerHTML = `
       <div class="task-card-content">
@@ -3307,7 +3390,7 @@ async function loadAcceptedByOthersTasks() {
 // ============================
 // Complete + Trigger Rating
 // ============================
-async function completeAndRate(taskId, acceptedBy) {
+async function completeAndRate(taskId) {
   const userId = localStorage.getItem("user_id");
 
 
@@ -3323,20 +3406,31 @@ async function completeAndRate(taskId, acceptedBy) {
       headers: {
         "Content-Type": "application/json",
         "X-User-ID": userId,
-      },
-      body: JSON.stringify({ accepted_by: acceptedBy }),
+      }
     });
 
 
     if (!response.ok) {
-      throw new Error("Failed to complete task.");
+      const result = await response.json();
+      if (response.status === 409) {
+        alert("⚠️ This task is already marked as completed.");
+        closeAcceptedByOthersPopup();
+        showAcceptedByOthersPopup();
+        return;
+      }
+      throw new Error(result.detail || "Failed to complete task.");
     }
+
+
+    const taskResult = await response.json();
+    const acceptedBy = taskResult.accepted_by || taskResult.completed_by;
 
 
     console.log("✅ Task marked as completed.");
     openRatingPopup(taskId, acceptedBy);
   } catch (error) {
     console.error("❌ Error completing task:", error);
+    alert("❌ Failed to complete the task.");
   }
 }
 
@@ -3450,9 +3544,8 @@ function closeRatingPopup() {
 
 async function initDashboardAcceptedByOthers() {
   setupAcceptedPostedTaskPopup();
-  await updateAcceptedByOthersCounter(); // 🔥 This updates the number!
+  await updateAcceptedStatCardCount(); // ✅ Call to auto-update the count
 }
-
 
 const observerAcceptedByOthers = new MutationObserver(() => {
   initDashboardAcceptedByOthers();
@@ -3471,26 +3564,9 @@ if (dashboardMain2) {
 }
 
 
-// ============================
-// COUNTER: Update on Page Load
-// ============================
-
-
-async function updateAcceptedByOthersCounter() {
-  const countSpan = document.querySelector("#accepted-posted-task .stat-info span");
-  if (!countSpan) return;
-
-
-  const tasks = await fetchAcceptedByOthersTasks();
-  countSpan.textContent = tasks.length;
-}
-
-
-
-
 initDashboardAcceptedByOthers(); // Run on page load
 
- // Run on page load
+
 
 // ============================
 // HANDLER: Accepted Tasks Popup

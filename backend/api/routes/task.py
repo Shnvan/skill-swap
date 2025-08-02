@@ -792,7 +792,7 @@ async def list_completed_tasks(
         )
 
 @router.get("/completed_by_others", response_model=Dict[str, Any])
-async def list_completed_tasks_by_others(
+async def list_completed_tasks_by_the_user( # task completed by others to dati UPDATE UPDATE UPDATE2
     user_id: str = Depends(get_current_user_id),
     limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
