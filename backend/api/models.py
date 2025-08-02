@@ -13,6 +13,7 @@ class UserCreate(BaseModel):
     email: EmailStr
     skill: Optional[UserSkill] = None
     bio: Optional[UserBio] = None
+    points: int = 15  # Default points on account creation UPDATE UPDATE UPDATE2
 
 class UserUpdate(BaseModel):
     full_name: Optional[UserName] = None
@@ -31,6 +32,7 @@ class PublicUser(BaseModel):
     email: Optional[str]
     skill: Optional[str]
     bio: Optional[str]
+    points: Optional[int] = None  # Optional for public use UPDATE UPDATE UPDATE2
 
 # ---------- User Statistics ----------
 class TaskStats(BaseModel):
@@ -80,6 +82,7 @@ class RatingOut(RatingBase):
     flag_reason: Optional[str] = None
     flagged_by: Optional[str] = None
     flagged_at: Optional[str] = None
+    new_points: Optional[int] = None  # 👈 Add this UPDATE UPDATE UPDATE2
 
 # ---------- Report ----------
 class ReportCreate(BaseModel):
@@ -134,3 +137,7 @@ class TaskOut(BaseModel):
     accepted_at: Optional[str] = None
     completed_at: Optional[str] = None
     completed_by: Optional[str] = None
+
+class TaskCreationResponse(BaseModel): #UPDATE UPDATE UPDATE2
+    task: TaskOut
+    new_points: int

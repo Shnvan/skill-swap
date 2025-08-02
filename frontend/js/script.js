@@ -3406,7 +3406,10 @@ async function completeAndRate(taskId) {
       headers: {
         "Content-Type": "application/json",
         "X-User-ID": userId,
-      }
+      },
+      body: JSON.stringify({
+        completed_by: userId  // ✅ Explicitly provide the user marking it as complete UPDATE UPDATE UPDATE2
+      })
     });
 
 

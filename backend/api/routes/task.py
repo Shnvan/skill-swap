@@ -7,7 +7,7 @@ from botocore.exceptions import ClientError
 from collections import defaultdict
 from api.db import task_table, user_table
 from api.routes.auth import get_current_user_id
-from api.models import TaskCreate, TaskOut
+from api.models import TaskCreate, TaskOut, TaskCreationResponse
 import base64
 import json
 import logging
@@ -175,6 +175,12 @@ def build_complete_task_data(task_history: List[Dict]) -> Dict:
     latest.setdefault("completed_by", None)
     latest.setdefault("completed_at", None)
 
+    # Ensure all required fields are preserved even if not in latest
+    for item in task_history:
+        for field in ["posted_by", "doer", "accepted_by", "accepted_at", "completed_by", "completed_at"]:
+            if field not in latest and field in item:
+                latest[field] = item[field]
+
     return latest
 
 
@@ -218,8 +224,13 @@ def update_task_status(task_id: str, old_status: str, new_status: str, additiona
         
         # Apply additional data if provided
         if additional_data:
-            new_item.update(additional_data)
+            new_item.update({k: v for k, v in additional_data.items() if v is not None})  # Only overwrite with meaningful values
         
+        # THEN fill any missing fields UPDATE UPDATE UPDATE2
+        for key in ["posted_by", "accepted_by", "accepted_at", "completed_by", "completed_at", "doer"]:
+            if key not in new_item or new_item[key] is None:
+                new_item[key] = complete_task_data.get(key)
+
         # Put new item
         task_table.put_item(Item=new_item)
         logger.info(f"Created new task status entry: {task_id} -> {new_status}")
@@ -292,17 +303,27 @@ def validate_task_title_uniqueness(title: str, exclude_task_id: Optional[str] = 
             status_code=500,
             detail="Unable to verify task title uniqueness. Please try again."
         )
+#UPDATE UPDATE UPDATE2
+async def validate_user_has_minimum_points(user_id: str, min_points: int):
+    user_data = user_table.get_item(Key={"id": user_id}).get("Item")
+    if not user_data:
+        raise HTTPException(status_code=404, detail="User not found.")
+    
+    current_points = user_data.get("points", 0)
+    if current_points < min_points:
+        raise HTTPException(
+            status_code=403,
+            detail=f"You need at least {min_points} points. You currently have {current_points}."
+        )
+    return current_points
 
 # ================================
 # OPTIMIZED API ENDPOINTS
 # ================================
 
-@router.post("/", response_model=TaskOut)
+@router.post("/", response_model=TaskCreationResponse)
 async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_id)):
     """Create a new task with comprehensive validation"""
-    
-    # Enhanced user validation with context
-    await validate_user_exists(user_id, "create tasks")
 
     # Enhanced input validation
     if not task.title or not task.title.strip():
@@ -363,8 +384,22 @@ async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_
         )
 
     try:
+        
         # Check title uniqueness
         validate_task_title_uniqueness(task.title)
+
+        # 🧠 Check user points UPDATE UPDATE UPDATE2
+        # ✅ Validate user has enough points before posting
+        current_points = await validate_user_has_minimum_points(user_id, 5)
+
+        # 💸 Deduct 5 points
+        new_points = current_points - 5
+        user_table.update_item(
+            Key={"id": user_id},
+            UpdateExpression="SET points = :new_points",
+            ExpressionAttributeValues={":new_points": new_points}
+        )
+        logger.info(f"Deducted 5 points from user {user_id}. New balance: {new_points}")
 
         # Create task
         task_id = str(uuid.uuid4())
@@ -391,7 +426,10 @@ async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_
         task_table.put_item(Item=task_item)
         logger.info(f"Task created successfully: {task_id} by user {user_id}")
         
-        return TaskOut(**task_item)
+        return {
+        "task": TaskOut(**task_item),
+        "new_points": new_points #UPDATE UPDATE UPDATE2
+        }
         
     except HTTPException:
         raise
@@ -492,6 +530,9 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
     # Validate user exists and can accept tasks
     await validate_user_exists(user_id, "accept tasks")
     
+    # ✅ New: Ensure user has at least 3 points to accept a task UPDATE UPDATE UPDATE2
+    await validate_user_has_minimum_points(user_id, 3)
+
     try:
         # Get current open task
         task = get_task_by_composite_key(task_id.strip(), "open")
@@ -544,7 +585,8 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
         acceptance_data = {
             "accepted_by": user_id,
             "accepted_at": current_time,
-            "updated_at": current_time  # Required for proper ordering
+            "updated_at": current_time,  # Required for proper ordering
+            "doer": user_id  # ✅ Add the doer field here #UPDATED UPDATED UPDATED2
         }
         
         updated_task = update_task_status(task_id.strip(), "open", "accepted", acceptance_data)
@@ -729,9 +771,12 @@ async def list_completed_tasks(
     
     try:
         filter_expr = (
-            Attr('status').eq("completed") & 
-            Attr('completed_by').eq(user_id) & 
-            Attr('deleted').not_exists()
+        Attr("status").eq("completed") & (
+        Attr("completed_by").eq(user_id) |
+        Attr("posted_by").eq(user_id) |
+        Attr("accepted_by").eq(user_id) |
+        Attr("doer").eq(user_id) #UPDATED UPDATED UPDATED2
+            )
         )
 
         scan_params = {
@@ -950,11 +995,12 @@ async def complete_task(
 
         completion_data = {
             "completed_by": user_id,
-            "completed_at": current_time,
-            "updated_at": current_time
+            "completed_at": datetime.utcnow().isoformat(),  #UPDATED UPDATED UPDATED2 
+            "doer": user_id  #UPDATED UPDATED UPDATED2
         }
         
-        updated_task = update_task_status(task_id.strip(), current_status, "completed", completion_data)
+        # Update the task UPDATE UPDATE UPDATE2
+        updated_task = update_task_status(task_id, "accepted", "completed", completion_data)
         
         # Log different completion scenarios
         if current_status == "open":
@@ -1264,80 +1310,3 @@ async def get_my_accepted_tasks(
             detail="An unexpected error occurred while retrieving your accepted tasks. Please try again later."
         )
 
-@router.get("/completed", response_model=Dict[str, Any])
-async def list_completed_tasks(
-    user_id: str = Depends(get_current_user_id),
-    limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
-    page_token: Optional[str] = Query(None, description="Token for pagination")
-):
-    """
-    OPTIMIZED: List tasks completed by the current user with complete data preservation
-    This now properly handles the data integrity issues
-    """
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "view completed tasks")
-    
-    try:
-        filter_expr = (
-            Attr('status').eq("completed") & 
-            Attr('completed_by').eq(user_id) & 
-            Attr('deleted').not_exists()
-        )
-
-        scan_params = {
-            "FilterExpression": filter_expr,
-            "Limit": limit
-        }
-
-        if page_token:
-            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
-
-        response = task_table.scan(**scan_params)
-        tasks = response.get("Items", [])
-
-        # CRITICAL FIX: Build complete task data for each completed task
-        # This ensures all fields (posted_by, accepted_by, etc.) are properly populated
-        complete_tasks = []
-        for task in tasks:
-            task_history = get_full_task_history(task["task_id"])
-            if task_history:
-                complete_task = build_complete_task_data(task_history)
-                # Double-check that this task was actually completed by the requesting user
-                if complete_task.get("completed_by") == user_id:
-                    complete_tasks.append(complete_task)
-            else:
-                # Fallback to the original task if history retrieval fails
-                if task.get("completed_by") == user_id:
-                    complete_tasks.append(task)
-
-        # Generate next page token
-        next_token = None
-        if "LastEvaluatedKey" in response:
-            next_token = encode_pagination_token(response["LastEvaluatedKey"])
-
-        logger.info(f"Retrieved {len(complete_tasks)} completed tasks for user {user_id}")
-
-        return {
-            "tasks": [TaskOut(**task) for task in complete_tasks],
-            "count": len(complete_tasks),
-            "next_page_token": next_token,
-            "has_more": next_token is not None,
-            "message": f"Found {len(complete_tasks)} tasks you completed" if complete_tasks else "No completed tasks found"
-        }
-
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error fetching completed tasks: {error_code}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Database error occurred while retrieving completed tasks. Please try again."
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error fetching completed tasks: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="An unexpected error occurred while retrieving completed tasks. Please try again later."
-        )

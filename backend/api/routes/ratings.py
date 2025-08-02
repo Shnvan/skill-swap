@@ -5,6 +5,7 @@ from datetime import datetime
 import logging
 import base64
 import json
+from decimal import Decimal
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
@@ -444,23 +445,51 @@ async def create_rating(
 
     try:
         rating_table.put_item(Item=rating_item)
+
+        # 🎯 Add points to rated user UPDATE UPDATE UPDATE2
+        rated_user = user_table.get_item(Key={"id": payload.to_user_id}).get("Item")
+        if rated_user: #UPDATE UPDATE UPDATE2
+            current_points = Decimal(rated_user.get("points", 0))
+            new_points = current_points + Decimal(payload.rating)
+
+            user_table.update_item(
+                Key={"id": payload.to_user_id},
+                UpdateExpression="SET points = :new_points",
+                ExpressionAttributeValues={":new_points": Decimal(new_points)}
+            )
+            logger.info(f"Awarded {payload.rating} points to user {payload.to_user_id}. New balance: {new_points}")
+        else:
+            logger.warning(f"Rated user not found for ID: {payload.to_user_id}")
+
     except Exception as e:
         print("Error saving rating:", e)
         raise HTTPException(status_code=500, detail="Database error while creating rating.")
 
     # ✅ Mark the task as completed
     try:
-        task_table.update_item(
-            Key={"task_id": payload.task_id, "status": task["status"]}
-        )
+         # Update task status locally
+   # Set final completed status + required fields UPDATE UPDATE UPDATE2
         task["status"] = "completed"
+        task["completed_by"] = user_id                 # Poster (rating the task)
+        task["completed_at"] = datetime.utcnow().isoformat()
+
+        # Optional safety: ensure doer field is set
+        task["doer"] = task.get("accepted_by")
+
+        # Save updated completed task
         task_table.put_item(Item=task)
+
+        # Delete old "accepted" version (same task_id but status='accepted')
+        task_table.delete_item(Key={"task_id": payload.task_id, "status": "accepted"})
     except Exception as e:
         print("Error updating task status:", e)
         # Optional: rollback rating creation if needed
         raise HTTPException(status_code=500, detail="Task status update failed after rating.")
 
-    return rating_item
+    return {
+    **rating_item,
+    "new_points": new_points  # 👈 Inject updated points UPDATE UPDATE UPDATE
+    }
 
 # GET RATING FOR USER
 @router.get("/user/{user_id}", response_model=Dict[str, Any])

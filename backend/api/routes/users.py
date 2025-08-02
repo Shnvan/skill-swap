@@ -5,6 +5,7 @@ import re
 from fastapi import APIRouter, HTTPException, Depends, Query, Path
 from typing import List, Optional, Union, Dict, Any
 from uuid import UUID
+import token
 import asyncio
 from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
@@ -833,7 +834,8 @@ async def create_user(user_data: UserCreate):
             "full_name_lc": user_data.full_name.strip().lower(),
             "skill_lc": (user_data.skill.strip() if user_data.skill else "").lower(),
             "is_active": True,
-            "profile_image": None
+            "profile_image": None,
+            "points": 15  # 🎯 Add initial points UPDATE UPDATE UPDATE2
         }
         
         # Save to DynamoDB
@@ -847,7 +849,8 @@ async def create_user(user_data: UserCreate):
             skill=item["skill"] if item["skill"] else None,
             bio=item["bio"] if item["bio"] else None,
             is_active=item["is_active"],
-            profile_image=item["profile_image"]
+            profile_image=item["profile_image"],
+            points=item["points"]  # 🎯 Include in response model
         )
 
     except HTTPException:
@@ -1060,3 +1063,19 @@ async def get_user_by_email(
             status_code=500, 
             detail="An unexpected error occurred while looking up user. Please try again later."
         )
+    
+#UPDATE UPDATE UPDATE2
+@router.get("/mypoints", response_model=dict)
+async def get_my_points(user_id: str = Depends(get_current_user_id)):
+    """
+    Retrieve the current user's total points
+    """
+    user_data = user_table.get_item(Key={"id": user_id}).get("Item")
+    if not user_data:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    return {
+        "user_id": user_id,
+        "full_name" : user_data.get("UserName"),
+        "points": user_data.get("points", 0)
+    }
