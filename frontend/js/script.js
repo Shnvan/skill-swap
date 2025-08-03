@@ -1091,9 +1091,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             }
             //UPDATE UPDATE UPDATE2
           if (page === "task-feed.html") {
-            console.log("📋 Loading task feed");
+            console.log("📋 Task feed already loaded above");
             setTimeout(() => {
-              loadTaskFeed();
+              // loadTaskFeed(); // REMOVED: Already called above to prevent duplicates
 
               const postTaskBtn = document.querySelector(".post-task-btn");
               if (postTaskBtn) {
@@ -1364,17 +1364,30 @@ function attachProfileEvents() {
 // ========== LOAD TASK FEED ==========
 // Enhanced loadTaskFeed function that properly fetches and displays user details
 // Complete loadTaskFeed function with proper user fetching and UI
+// Global flag to prevent duplicate loads
+let isLoadingTaskFeed = false;
+
 async function loadTaskFeed() {
+  // Prevent multiple simultaneous loads
+  if (isLoadingTaskFeed) {
+    console.log("⏳ Task feed is already loading, skipping...");
+    return;
+  }
+  
+  isLoadingTaskFeed = true;
+  
   const list = document.getElementById("task-feed-list") || document.getElementById("task-feed-cards");
   const showing = document.querySelector(".showing-tasks");
 
   if (!list || !showing) {
     console.error("🚫 Missing required elements for task feed.");
+    isLoadingTaskFeed = false;
     return;
   }
 
   if (!isLoggedIn()) {
     list.innerHTML = "<p style='color: red; text-align: center;'>Please log in to view tasks.</p>";
+    isLoadingTaskFeed = false;
     return;
   }
 
@@ -1464,7 +1477,7 @@ async function loadTaskFeed() {
                 View Details
               </button>
               <button class="btn-outline report-btn" 
-                      data-task-id='${task.task_id || task.id}' 
+                      data-task-id='${task.task_id}' 
                       data-user-id='${task.posted_by}'>
                 Report
               </button>
@@ -1494,22 +1507,26 @@ async function loadTaskFeed() {
         try {
           task = JSON.parse(taskData);
           console.log("📋 Parsed task object:", task);
+          console.log("📋 Task keys:", Object.keys(task));
+          console.log("📋 Task.task_id:", task.task_id);
         } catch (parseError) {
           console.error("❌ Failed to parse task data:", parseError);
-          showToast('error', 'Task Error', 'Unable to load task details.');
+          console.error("❌ Raw data that failed:", taskData);
+          showToast('error', 'Task Error', 'Unable to load task details - Invalid data format.');
           return;
         }
 
         const popup = document.getElementById("popup-modal");
         const contentBox = popup.querySelector(".popup-content");
         
-        // Use task_id as primary, fallback to id
-        const taskId = task.task_id || task.id;
+        // Use task_id as primary since backend always provides task_id
+        const taskId = task.task_id;
         console.log("📋 Final task ID to use:", taskId);
         
         if (!taskId) {
           console.error("❌ No valid task ID found in task object");
-          showToast('error', 'Task Error', 'Task ID is missing.');
+          console.error("❌ Task object:", task);
+          showToast('error', 'Task Error', 'Task ID is missing - Cannot open details.');
           return;
         }
 
@@ -1564,6 +1581,8 @@ async function loadTaskFeed() {
     console.error("🔥 Error loading tasks:", err);
     list.innerHTML = `<p style="color:red">⚠️ Failed to load tasks: ${err.message}</p>`;
     showToast('error', 'Task Feed Error', 'Failed to load tasks. Please refresh the page.');
+  } finally {
+    isLoadingTaskFeed = false;
   }
 }
 
@@ -1575,26 +1594,8 @@ let receivedRatingsLoading = false;
 let givenRatingsLoading = false;
 let currentFlagRatingId = null;
 
-// ========== RATING API FUNCTIONS ==========
-async function createRating(ratingData) {
-  try {
-    console.log(`🌟 Creating rating:`, ratingData);
-    
-    const result = await apiRequest("/ratings/", {
-      method: "POST",
-      body: JSON.stringify(ratingData)
-    });
-
-    showToast('success', 'Rating Submitted!', 'Your rating has been submitted successfully.');
-    console.log("✅ Rating created:", result);
-    
-    return result;
-  } catch (error) {
-    console.error("❌ Failed to create rating:", error);
-    showToast('error', 'Rating Failed', error.message || 'Unable to submit rating.');
-    throw error;
-  }
-}
+// ========== MODERN RATINGS API FUNCTIONS ==========
+// Rating submission functionality removed per requirements
 
 async function getMyReceivedRatings(pageToken = null, limit = 10) {
   try {
@@ -1797,44 +1798,80 @@ function getUserInitials(fullName) {
 }
 
 function updateRatingStats(statistics) {
+  // Update main rating display
   const ratingNumber = document.querySelector('.rating-number');
-  const starsDisplay = document.querySelector('.stars-display');
+  const starsVisual = document.querySelector('.stars-visual');
   const totalReviews = document.querySelector('.total-reviews');
+  
+  // Update hero stats
+  const avgRatingHero = document.getElementById('avg-rating');
+  const totalReviewsHero = document.getElementById('total-reviews');
   
   if (ratingNumber) {
     ratingNumber.textContent = (statistics.average_rating || 0).toFixed(1);
   }
   
-  if (starsDisplay) {
-    const stars = starsDisplay.querySelectorAll('.star');
+  if (avgRatingHero) {
+    avgRatingHero.textContent = (statistics.average_rating || 0).toFixed(1);
+  }
+  
+  if (totalReviewsHero) {
+    const count = statistics.total_ratings || 0;
+    totalReviewsHero.textContent = count;
+  }
+
+  // Update stars display with modern styling
+  if (starsVisual) {
+    const stars = starsVisual.querySelectorAll('.star');
     const avgRating = statistics.average_rating || 0;
     stars.forEach((star, index) => {
       star.classList.toggle('filled', index < Math.round(avgRating));
     });
   }
-  
+
+  // Update total reviews count
   if (totalReviews) {
     const count = statistics.total_ratings || 0;
     totalReviews.textContent = `${count} review${count !== 1 ? 's' : ''}`;
   }
-  
-  // Update rating breakdown
+
+  // Update modern distribution chart
   const distribution = statistics.rating_distribution || {};
   const totalRatings = statistics.total_ratings || 0;
-  
+
   for (let i = 1; i <= 5; i++) {
     const count = distribution[i] || 0;
     const percentage = totalRatings > 0 ? (count / totalRatings) * 100 : 0;
     
-    const progressBar = document.querySelector(`[data-rating="${i}"]`);
-    const countElement = progressBar?.parentElement?.querySelector('.count');
+    const progressFill = document.querySelector(`.progress-fill[data-rating="${i}"]`);
+    const countElement = progressFill?.closest('.chart-item')?.querySelector('.count');
     
-    if (progressBar) {
-      progressBar.style.width = `${percentage}%`;
+    if (progressFill) {
+      // Animate the progress bar
+      setTimeout(() => {
+        progressFill.style.width = `${percentage}%`;
+      }, i * 100); // Stagger animations
     }
+    
     if (countElement) {
       countElement.textContent = count;
     }
+  }
+
+  // Update performance metrics
+  updatePerformanceMetrics(statistics);
+}
+
+function updatePerformanceMetrics(statistics) {
+  const responseRate = document.getElementById('response-rate');
+  const avgCompletion = document.getElementById('avg-completion');
+  
+  if (responseRate) {
+    responseRate.textContent = statistics.response_rate || '--';
+  }
+  
+  if (avgCompletion) {
+    avgCompletion.textContent = statistics.avg_completion_time || '--';
   }
 }
 
@@ -1848,27 +1885,27 @@ function createReviewCard(rating, type = 'received') {
   const givenClass = isGiven ? 'given' : '';
   
   return `
-    <div class="review-card ${flaggedClass} ${givenClass}">
+    <div class="modern-review-card ${flaggedClass} ${givenClass}" data-rating="${rating.rating}" data-date="${rating.timestamp}">
       <div class="review-header">
         <div class="review-user-info">
-          <div class="user-avatar">${getUserInitials(userInfo.name)}</div>
+          <div class="modern-user-avatar">${getUserInitials(userInfo.name)}</div>
           <div class="user-details">
             <h4>${userInfo.name}</h4>
-            <p class="task-title">${rating.task_title || rating.task_id || 'Task'}</p>
+            <span class="task-title">${rating.task_title || rating.task_id || 'Task'}</span>
           </div>
         </div>
         <div class="review-meta">
-          <div class="review-rating">
+          <div class="modern-review-rating">
             ${generateStarsHTML(rating.rating)}
           </div>
           <div class="review-date">${formatDate(rating.timestamp)}</div>
           ${rating.is_flagged ? '<span class="flagged-indicator">Flagged</span>' : ''}
         </div>
       </div>
-      ${rating.comment ? `<p class="review-comment">${rating.comment}</p>` : ''}
+      ${rating.comment ? `<div class="modern-review-comment">${rating.comment}</div>` : ''}
       <div class="review-actions">
         ${!isGiven && !rating.is_flagged ? 
-          `<button class="btn-flag" onclick="showFlagModal('${rating.rating_id}')">Flag</button>` : 
+          `<button class="modern-flag-btn" onclick="showModernModal('flag-modal'); currentFlagRatingId='${rating.rating_id}'">Report</button>` : 
           ''
         }
       </div>
@@ -1878,7 +1915,7 @@ function createReviewCard(rating, type = 'received') {
 
 // ========== MAIN RATINGS PAGE FUNCTIONS ==========
 async function loadRatingsPage() {
-  console.log("📊 Loading ratings page...");
+  console.log("📊 Loading modern ratings page...");
   
   // Wait for DOM to be ready
   if (document.readyState === 'loading') {
@@ -1886,25 +1923,35 @@ async function loadRatingsPage() {
     return;
   }
   
-  // Initialize tab functionality
-  initializeRatingsTabs();
+  // Check if modern ratings page is loaded
+  const modernContainer = document.querySelector('.modern-ratings-container');
+  const classicContainer = document.querySelector('.ratings-container');
   
-  // Initialize rating form
-  initializeRatingForm();
-  
-  // Load default tab (received ratings)
-  await loadReceivedRatings();
-  
-  // Load completed tasks for rating form
-  await loadCompletedTasksForRating();
+  if (modernContainer) {
+    console.log("✨ Modern ratings page detected");
+    // Initialize modern tab functionality
+    initializeRatingsTabs();
+    
+    // Load default tab (received ratings)  
+    await loadReceivedRatings();
+    
+    console.log("✨ Modern ratings page loaded successfully");
+  } else if (classicContainer) {
+    console.log("📊 Classic ratings page detected - upgrading...");
+    // Classic page detected, load normally but with modern functions
+    initializeRatingsTabs();
+    await loadReceivedRatings();
+  } else {
+    console.warn("No ratings container found");
+  }
 }
 
 function initializeRatingsTabs() {
-  const tabButtons = document.querySelectorAll('.tab-btn');
-  const tabContents = document.querySelectorAll('.tab-content');
+  const tabButtons = document.querySelectorAll('.modern-tab-btn');
+  const tabContents = document.querySelectorAll('.modern-tab-content');
   
   if (tabButtons.length === 0) {
-    console.warn("Tab buttons not found - ratings page may not be loaded");
+    console.warn("Modern tab buttons not found - ratings page may not be loaded");
     return;
   }
   
@@ -1914,18 +1961,22 @@ function initializeRatingsTabs() {
       tabButtons.forEach(btn => btn.classList.remove('active'));
       button.classList.add('active');
       
-      // Update active tab content
+      // Update active tab content with animation
       const targetTab = button.getAttribute('data-tab');
       tabContents.forEach(content => {
         content.classList.remove('active');
+        content.style.opacity = '0';
       });
       
       const targetContent = document.getElementById(targetTab);
       if (targetContent) {
-        targetContent.classList.add('active');
+        setTimeout(() => {
+          targetContent.classList.add('active');
+          targetContent.style.opacity = '1';
+        }, 150);
       }
       
-      // Load appropriate content
+      // Load appropriate content (rating submission removed)
       switch(targetTab) {
         case 'my-received':
           await loadReceivedRatings();
@@ -1933,12 +1984,30 @@ function initializeRatingsTabs() {
         case 'my-given':
           await loadGivenRatings();
           break;
-        case 'give-rating':
-          await loadCompletedTasksForRating();
-          break;
       }
+
+      // Update badge counts
+      updateTabBadgeCounts();
     });
   });
+
+  // Initialize badge counts
+  updateTabBadgeCounts();
+}
+
+function updateTabBadgeCounts() {
+  const receivedBadge = document.getElementById('received-count');
+  const givenBadge = document.getElementById('given-count');
+  
+  if (receivedBadge) {
+    const receivedCards = document.querySelectorAll('#received-reviews-list .modern-review-card').length;
+    receivedBadge.textContent = receivedCards;
+  }
+  
+  if (givenBadge) {
+    const givenCards = document.querySelectorAll('#given-reviews-list .modern-review-card').length;
+    givenBadge.textContent = givenCards;
+  }
 }
 
 async function loadReceivedRatings() {
@@ -2078,6 +2147,8 @@ async function loadGivenRatings() {
   }
 }
 
+// RATING SUBMISSION FUNCTIONALITY REMOVED PER REQUIREMENTS
+/*
 async function loadCompletedTasksForRating() {
   const taskSelect = document.getElementById('task-select');
   const userSelect = document.getElementById('user-select');
@@ -2148,7 +2219,10 @@ async function loadCompletedTasksForRating() {
     showToast('error', 'Loading Error', 'Failed to load completed tasks. Please refresh the page and try again.');
   }
 }
+*/
 
+// Rating form initialization removed per requirements
+/*
 function initializeRatingForm() {
   const taskSelect = document.getElementById('task-select');
   const userSelect = document.getElementById('user-select');
@@ -2365,7 +2439,10 @@ function initializeRatingForm() {
     });
   }
 }
+*/
 
+// Rating submission function removed per requirements
+/*
 async function submitRating() {
   const taskSelect = document.getElementById('task-select');
   const userSelect = document.getElementById('user-select');
@@ -2437,6 +2514,7 @@ async function submitRating() {
     }
   }
 }
+*/
 
 // ========== MODAL FUNCTIONS ==========
 function showFlagModal(ratingId) {
@@ -2841,7 +2919,7 @@ window.loadRatingsPage = loadRatingsPage;
 window.showFlagModal = showFlagModal;
 window.loadReceivedRatings = loadReceivedRatings;
 window.loadGivenRatings = loadGivenRatings;
-window.createRating = createRating;
+// window.createRating = createRating; // Removed per requirements
 window.getCompletedTasks = getCompletedTasks;
 window.closePopup = closePopup;
 window.markTaskCompleted = markTaskCompleted;
@@ -3943,4 +4021,4 @@ initDashboardDeletePosted(); // initial run
 
 
 
-// ========== END OF SCRIPT ==========
+// ========== END OF SCRIPT ========== 
