@@ -791,6 +791,281 @@ async def flag_rating(
             detail="An unexpected error occurred while flagging the rating. Please try again later."
         )
 
+# GET ALL RATINGS WITH ADVANCED FILTERING
+@router.get("/", response_model=Dict[str, Any])
+async def get_all_ratings(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(10, ge=1, le=100, description="Number of ratings to return (1-100)"),
+    page_token: Optional[str] = Query(None, description="Token for pagination"),
+    search: Optional[str] = Query(None, min_length=1, max_length=100, description="Search by user name or task title"),
+    rating_filter: Optional[int] = Query(None, ge=1, le=5, description="Filter by rating value (1-5)"),
+    sort_by: Optional[str] = Query("newest", regex="^(newest|oldest|highest|lowest)$", description="Sort order"),
+    date_from: Optional[str] = Query(None, description="Filter ratings from date (ISO format)"),
+    date_to: Optional[str] = Query(None, description="Filter ratings to date (ISO format)")
+):
+    """
+    Get all ratings with advanced filtering, searching, and sorting capabilities
+    Required for the ratings dashboard functionality
+    """
+    
+    # Validate user exists
+    await validate_user_exists(user_id, "view ratings")
+    
+    try:
+        # Build base filter expression
+        filter_expr = Attr("to_user_id").exists()  # Get all ratings
+        
+        # Apply rating filter
+        if rating_filter is not None:
+            filter_expr = filter_expr & Attr("rating").eq(rating_filter)
+        
+        # Apply date filters
+        if date_from:
+            filter_expr = filter_expr & Attr("timestamp").gte(date_from)
+        if date_to:
+            filter_expr = filter_expr & Attr("timestamp").lte(date_to)
+        
+        # Exclude flagged ratings
+        filter_expr = filter_expr & (
+            Attr("is_flagged").not_exists() |
+            Attr("is_flagged").eq(False)
+        )
+        
+        scan_params = {
+            "FilterExpression": filter_expr,
+            "Limit": limit * 3  # Get more items for search filtering
+        }
+        
+        if page_token:
+            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
+        
+        response = rating_table.scan(**scan_params)
+        items = response.get("Items", [])
+        
+        # Apply search filter if provided
+        if search and items:
+            search_lower = search.lower()
+            filtered_items = []
+            
+            for item in items:
+                # Get user info for search
+                try:
+                    user_response = user_table.get_item(Key={"id": item["to_user_id"]})
+                    user_data = user_response.get("Item", {})
+                    user_name = user_data.get("full_name", "").lower()
+                    
+                    # Get task info for search
+                    task_response = task_table.query(
+                        KeyConditionExpression=Key("task_id").eq(item["task_id"]),
+                        Limit=1
+                    )
+                    task_items = task_response.get("Items", [])
+                    task_title = task_items[0].get("title", "").lower() if task_items else ""
+                    
+                    # Check if search term matches user name or task title
+                    if (search_lower in user_name or 
+                        search_lower in task_title or 
+                        search_lower in item.get("comment", "").lower()):
+                        filtered_items.append(item)
+                        
+                except Exception as e:
+                    logger.warning(f"Error during search filtering for rating {item.get('rating_id')}: {str(e)}")
+                    # Include item if we can't filter it
+                    filtered_items.append(item)
+            
+            items = filtered_items
+        
+        # Apply sorting
+        if items:
+            if sort_by == "newest":
+                items.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+            elif sort_by == "oldest":
+                items.sort(key=lambda x: x.get("timestamp", ""))
+            elif sort_by == "highest":
+                items.sort(key=lambda x: x.get("rating", 0), reverse=True)
+            elif sort_by == "lowest":
+                items.sort(key=lambda x: x.get("rating", 0))
+        
+        # Limit final results
+        items = items[:limit]
+        
+        # Generate next page token
+        next_token = None
+        if "LastEvaluatedKey" in response and len(items) == limit:
+            next_token = encode_pagination_token(response["LastEvaluatedKey"])
+        
+        # Transform items to match RatingOut model and enrich with user/task data
+        enriched_ratings = []
+        for item in items:
+            try:
+                # Get user info
+                user_response = user_table.get_item(Key={"id": item["to_user_id"]})
+                user_data = user_response.get("Item", {})
+                
+                # Get task info
+                task_response = task_table.query(
+                    KeyConditionExpression=Key("task_id").eq(item["task_id"]),
+                    Limit=1
+                )
+                task_items = task_response.get("Items", [])
+                task_data = task_items[0] if task_items else {}
+                
+                rating_out = {
+                    "rating_id": item["rating_id"],
+                    "from_user_id": item["from_user_id"],
+                    "to_user_id": item["to_user_id"],
+                    "task_id": item["task_id"],
+                    "rating": item["rating"],
+                    "comment": item.get("comment"),
+                    "timestamp": item["timestamp"],
+                    "is_flagged": item.get("is_flagged", False),
+                    # Enriched data
+                    "to_user_name": user_data.get("full_name", "Unknown User"),
+                    "task_title": task_data.get("title", "Unknown Task"),
+                    "task_description": task_data.get("description", "")
+                }
+                enriched_ratings.append(rating_out)
+                
+            except Exception as e:
+                logger.warning(f"Error enriching rating {item.get('rating_id')}: {str(e)}")
+                # Include basic rating data even if enrichment fails
+                enriched_ratings.append(RatingOut(
+                    rating_id=item["rating_id"],
+                    from_user_id=item["from_user_id"],
+                    to_user_id=item["to_user_id"],
+                    task_id=item["task_id"],
+                    rating=item["rating"],
+                    comment=item.get("comment"),
+                    timestamp=item["timestamp"],
+                    is_flagged=item.get("is_flagged", False)
+                ))
+        
+        logger.info(f"Retrieved {len(enriched_ratings)} filtered ratings")
+        
+        return {
+            "ratings": enriched_ratings,
+            "count": len(enriched_ratings),
+            "next_page_token": next_token,
+            "has_more": next_token is not None,
+            "filters_applied": {
+                "search": search,
+                "rating_filter": rating_filter,
+                "sort_by": sort_by,
+                "date_from": date_from,
+                "date_to": date_to
+            },
+            "message": f"Found {len(enriched_ratings)} ratings" if enriched_ratings else "No ratings found matching your criteria"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error getting all ratings: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while retrieving ratings. Please try again later."
+        )
+
+
+# EXPORT RATINGS
+@router.get("/export", response_model=Dict[str, Any])
+async def export_ratings(
+    user_id: str = Depends(get_current_user_id),
+    format: str = Query("csv", regex="^(csv|json)$", description="Export format (csv or json)"),
+    filter_type: str = Query("received", regex="^(received|given|all)$", description="Which ratings to export")
+):
+    """
+    Export ratings data in CSV or JSON format
+    """
+    
+    # Validate user exists
+    await validate_user_exists(user_id, "export rating data")
+    
+    try:
+        # Build filter expression based on filter_type
+        if filter_type == "received":
+            filter_expr = Attr("to_user_id").eq(user_id)
+        elif filter_type == "given":
+            filter_expr = Attr("from_user_id").eq(user_id)
+        else:  # all
+            filter_expr = Attr("rating_id").exists()
+        
+        # Exclude flagged ratings
+        filter_expr = filter_expr & (
+            Attr("is_flagged").not_exists() |
+            Attr("is_flagged").eq(False)
+        )
+        
+        response = rating_table.scan(FilterExpression=filter_expr)
+        items = response.get("Items", [])
+        
+        # Enrich with user and task data
+        export_data = []
+        for item in items:
+            try:
+                # Get user info
+                to_user_response = user_table.get_item(Key={"id": item["to_user_id"]})
+                to_user_data = to_user_response.get("Item", {})
+                
+                from_user_response = user_table.get_item(Key={"id": item["from_user_id"]})
+                from_user_data = from_user_response.get("Item", {})
+                
+                # Get task info
+                task_response = task_table.query(
+                    KeyConditionExpression=Key("task_id").eq(item["task_id"]),
+                    Limit=1
+                )
+                task_items = task_response.get("Items", [])
+                task_data = task_items[0] if task_items else {}
+                
+                export_item = {
+                    "rating_id": item["rating_id"],
+                    "from_user_name": from_user_data.get("full_name", "Unknown"),
+                    "to_user_name": to_user_data.get("full_name", "Unknown"),
+                    "task_title": task_data.get("title", "Unknown Task"),
+                    "rating": item["rating"],
+                    "comment": item.get("comment", ""),
+                    "timestamp": item["timestamp"],
+                    "task_id": item["task_id"]
+                }
+                export_data.append(export_item)
+                
+            except Exception as e:
+                logger.warning(f"Error enriching export data for rating {item.get('rating_id')}: {str(e)}")
+                # Include basic data even if enrichment fails
+                export_data.append({
+                    "rating_id": item["rating_id"],
+                    "from_user_id": item["from_user_id"],
+                    "to_user_id": item["to_user_id"],
+                    "task_id": item["task_id"],
+                    "rating": item["rating"],
+                    "comment": item.get("comment", ""),
+                    "timestamp": item["timestamp"]
+                })
+        
+        # Sort by timestamp (newest first)
+        export_data.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+        
+        logger.info(f"Exported {len(export_data)} ratings for user {user_id} in {format} format")
+        
+        return {
+            "data": export_data,
+            "count": len(export_data),
+            "format": format,
+            "filter_type": filter_type,
+            "exported_at": datetime.utcnow().isoformat(),
+            "message": f"Successfully exported {len(export_data)} ratings in {format} format"
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error exporting ratings: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while exporting ratings. Please try again later."
+        )
+
 #RATINGS FOR TASK
 @router.get("/task/{task_id}", response_model=Dict[str, Any])
 async def get_ratings_for_task(

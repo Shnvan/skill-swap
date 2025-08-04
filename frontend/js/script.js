@@ -175,97 +175,6 @@ async function apiRequest(endpoint, options = {}) {
   }
 }
 
-
-// ========== PAGE NAVIGATION HELPERS ==========
-function goToVerification() {
-  window.location.href = "verification.html";
-}
-
-function goToDashboard() {
-  window.location.href = "dashboard.html";
-}
-
-// ========== AUTHENTICATION HELPERS ==========
-function getSessionToken() {
-  return localStorage.getItem("session_token") || localStorage.getItem("user_id");
-}
-
-function getUserId() {
-  return localStorage.getItem("user_id");
-}
-
-function isLoggedIn() {
-  return !!(getSessionToken() && getUserId());
-}
-
-function getAuthHeaders() {
-  const sessionToken = getSessionToken();
-  const userId = getUserId();
-  
-  const headers = {
-    "Content-Type": "application/json"
-  };
-  
-  // Include session token if available
-  if (sessionToken) {
-    headers["Authorization"] = `Bearer ${sessionToken}`;
-    headers["x-session-token"] = sessionToken;
-  }
-  
-  // Fallback to user ID header for backward compatibility
-  if (userId) {
-    headers["x-user-id"] = userId;
-  }
-  
-  return headers;
-}
-
-function logout() {
-  // Clear all stored authentication data
-  localStorage.removeItem("session_token");
-  localStorage.removeItem("user_id");
-  localStorage.removeItem("user_email");
-  localStorage.removeItem("user_name");
-  localStorage.removeItem("login_email");
-  localStorage.removeItem("signup_email");
-  localStorage.removeItem("signup_full_name");
-  
-  // Redirect to login
-  window.location.href = "index.html";
-}
-
-// ========== API HELPERS ==========
-async function apiRequest(endpoint, options = {}) {
-  try {
-    const url = `${API_BASE_URL}${endpoint}`;
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        ...getAuthHeaders(),
-        ...options.headers
-      }
-    });
-
-    // Handle authentication errors
-    if (response.status === 401) {
-      console.warn("Authentication failed, redirecting to login");
-      showToast('error', 'Authentication Required', 'Please log in to continue.');
-      setTimeout(() => logout(), 1500);
-      return;
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.detail || `Request failed with status ${response.status}`);
-    }
-
-    return await response.json();
-  } catch (error) {
-    console.error(`API Error for ${endpoint}:`, error);
-    throw error;
-  }
-}
-
 // ========== AUTHENTICATION FUNCTIONS ==========
 async function sendOTP(email) {
   try {
@@ -1055,6 +964,25 @@ document.addEventListener("DOMContentLoaded", async () => {
         .then((html) => {
           mainContainer.innerHTML = html;
           
+          // Execute any scripts in the loaded HTML (needed for ratings.html)
+          const scripts = mainContainer.querySelectorAll('script');
+          scripts.forEach(script => {
+            if (script.src) {
+              // External script - create new script element
+              const newScript = document.createElement('script');
+              newScript.src = script.src;
+              document.head.appendChild(newScript);
+            } else {
+              // Inline script - execute content directly using eval for immediate execution
+              try {
+                eval(script.textContent);
+                console.log('✅ Script executed successfully');
+              } catch (error) {
+                console.error('❌ Error executing script:', error);
+              }
+            }
+          });
+          
           // Attach event handlers based on loaded page
           if (page === "post-task.html") {
             console.log("🔧 Attaching post-task events");
@@ -1070,7 +998,34 @@ document.addEventListener("DOMContentLoaded", async () => {
           }
           if (page === "ratings.html") {
             console.log("⭐ Loading ratings page");
-            setTimeout(() => loadRatingsPage(), 100);
+            setTimeout(() => {
+              // Use the new ratings app implementation exclusively
+              if (window.initializeRatingsApp) {
+                console.log("🎯 Using new initializeRatingsApp from ratings.html");
+                try {
+                  window.initializeRatingsApp();
+                } catch (error) {
+                  console.error("❌ Error initializing ratings app:", error);
+                  showToast('error', 'Loading Error', 'Failed to load ratings: ' + error.message);
+                }
+              } else {
+                console.warn("⚠️ initializeRatingsApp function not found - script may not have executed yet");
+                // Retry after a very short delay since we're using eval now
+                setTimeout(() => {
+                  if (window.initializeRatingsApp) {
+                    console.log("🎯 Retry: Using initializeRatingsApp from ratings.html");
+                    try {
+                      window.initializeRatingsApp();
+                    } catch (error) {
+                      console.error("❌ Error initializing ratings app on retry:", error);
+                      showToast('error', 'Loading Error', 'Failed to load ratings: ' + error.message);
+                    }
+                  } else {
+                    console.error("❌ initializeRatingsApp still not available after retry");
+                  }
+                }, 100);
+              }
+            }, 100); // Reduced timeout since eval executes scripts immediately
           }
           // UPDATE UPDATE UPDATE2
           if (page === "dashboard-content.html") {
@@ -1808,11 +1763,17 @@ function updateRatingStats(statistics) {
   const totalReviewsHero = document.getElementById('total-reviews');
   
   if (ratingNumber) {
-    ratingNumber.textContent = (statistics.average_rating || 0).toFixed(1);
+    const avgRating = typeof statistics.average_rating === 'string' 
+      ? parseFloat(statistics.average_rating) 
+      : (statistics.average_rating || 0);
+    ratingNumber.textContent = avgRating.toFixed(1);
   }
   
   if (avgRatingHero) {
-    avgRatingHero.textContent = (statistics.average_rating || 0).toFixed(1);
+    const avgRating = typeof statistics.average_rating === 'string' 
+      ? parseFloat(statistics.average_rating) 
+      : (statistics.average_rating || 0);
+    avgRatingHero.textContent = avgRating.toFixed(1);
   }
   
   if (totalReviewsHero) {
@@ -1915,6 +1876,12 @@ function createReviewCard(rating, type = 'received') {
 
 // ========== MAIN RATINGS PAGE FUNCTIONS ==========
 async function loadRatingsPage() {
+  // LEGACY FUNCTION - Skip if new ratings implementation is detected
+  if (window.initializeRatingsApp) {
+    console.log("🎯 Skipping legacy loadRatingsPage - new ratings implementation active");
+    return;
+  }
+  
   console.log("📊 Loading modern ratings page...");
   
   // Wait for DOM to be ready
@@ -1947,6 +1914,12 @@ async function loadRatingsPage() {
 }
 
 function initializeRatingsTabs() {
+  // LEGACY FUNCTION - Skip if new ratings implementation is detected
+  if (window.initializeRatingsApp) {
+    console.log("🎯 Skipping legacy initializeRatingsTabs - new ratings implementation active");
+    return;
+  }
+  
   const tabButtons = document.querySelectorAll('.modern-tab-btn');
   const tabContents = document.querySelectorAll('.modern-tab-content');
   
@@ -2011,6 +1984,12 @@ function updateTabBadgeCounts() {
 }
 
 async function loadReceivedRatings() {
+  // LEGACY FUNCTION - Skip if new ratings implementation is detected
+  if (window.initializeRatingsApp) {
+    console.log("🎯 Skipping legacy loadReceivedRatings - new ratings implementation active");
+    return;
+  }
+  
   if (receivedRatingsLoading) return;
   
   const list = document.getElementById('received-reviews-list');
@@ -2082,6 +2061,12 @@ async function loadReceivedRatings() {
 }
 
 async function loadGivenRatings() {
+  // LEGACY FUNCTION - Skip if new ratings implementation is detected
+  if (window.initializeRatingsApp) {
+    console.log("🎯 Skipping legacy loadGivenRatings - new ratings implementation active");
+    return;
+  }
+  
   if (givenRatingsLoading) return;
   
   const list = document.getElementById('given-reviews-list');
@@ -2619,7 +2604,7 @@ function setupAcceptedTasksPopup() {
   const acceptedCard = document.querySelector("#my-tasks-accepted");
 
   if (!acceptedCard) {
-    console.warn("📌 No 'My Tasks Accepted' card found.");
+    // Silently return if card not found - this is normal when not on dashboard page
     return;
   }
 
@@ -3240,15 +3225,23 @@ window.createTestScenario = createTestScenario;
 window.initializeRatingsPage = loadRatingsPageSafe;
 
 // ========== AUTO-INITIALIZATION ==========
-// Auto-initialize if on ratings page
+// Auto-initialize if on ratings page (BUT SKIP if enhanced ratings system is available)
 document.addEventListener('DOMContentLoaded', () => {
   // Check if we're on the ratings page
   if (window.location.pathname.includes('ratings') || 
       document.querySelector('.ratings-container') ||
       document.getElementById('received-reviews-list')) {
     
-    console.log("🎯 Detected ratings page, auto-initializing...");
-    loadRatingsPageSafe();
+    // Wait a moment for all scripts to load, then check for enhanced system
+    setTimeout(() => {
+      if (window.initializeRatingsSystem) {
+        console.log("🎯 Enhanced ratings system detected, skipping old initialization");
+        return;
+      }
+      
+      console.log("🎯 Detected ratings page, auto-initializing legacy version...");
+      loadRatingsPageSafe();
+    }, 200);
   }
 });
 
@@ -3267,7 +3260,7 @@ function setupAcceptedPostedTaskPopup() {
 
 
   if (!acceptedByOthersCard) {
-    console.warn("📌 No 'Accepted by Others' card found.");
+    // Silently return if card not found - this is normal when not on dashboard page
     return;
   }
 
@@ -3659,7 +3652,7 @@ function setupAcceptedTasksPopup() {
 
 
   if (!acceptedCard) {
-    console.warn("📌 No 'My Tasks Accepted' card found.");
+    // Silently return if card not found - this is normal when not on dashboard page
     return;
   }
 
@@ -3829,7 +3822,7 @@ function setupDeletePostedPopup() {
 
 
   if (!deleteCard) {
-    console.warn("📌 No 'Delete Posted Task' card found.");
+    // Silently return if card not found - this is normal when not on dashboard page
     return;
   }
 
@@ -4019,6 +4012,9 @@ if (dashboardMainDelete) {
 
 initDashboardDeletePosted(); // initial run
 
-
+// ========== GLOBAL FUNCTIONS FOR RATINGS INTEGRATION ==========
+// Make authentication functions available globally for ratings page
+window.getAuthHeaders = getAuthHeaders;
+window.API_BASE_URL = API_BASE_URL;
 
 // ========== END OF SCRIPT ========== 
