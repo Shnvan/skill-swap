@@ -1,21 +1,409 @@
 import uuid
 from fastapi import APIRouter, HTTPException, Depends, Query
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import List, Optional, Dict, Any
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
-from collections import defaultdict
-from api.db import task_table, user_table
-from api.routes.auth import get_current_user_id
-from api.models import TaskCreate, TaskOut, TaskCreationResponse
+from collections import defaultdict, Counter
+import time
 import base64
 import json
 import logging
+import re
+from difflib import SequenceMatcher
+
+from api.db import task_table, user_table
+from api.routes.auth import get_current_user_id
+from api.models import (
+    TaskCreate, TaskOut, TaskCreationResponse,
+    SearchRequest, SearchResponse, SearchMetadata, 
+    SearchSuggestion, SearchFacet, SearchFilters
+)
 
 # Configure logging
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
+
+# ================================
+# SEARCH UTILITY CLASSES AND FUNCTIONS
+# ================================
+
+# Common stop words to filter out from search
+STOP_WORDS = {
+    'a', 'an', 'and', 'are', 'as', 'at', 'be', 'by', 'for', 'from', 'has', 'he', 'in', 
+    'is', 'it', 'its', 'of', 'on', 'that', 'the', 'to', 'was', 'will', 'with', 'would',
+    'i', 'me', 'my', 'we', 'our', 'you', 'your', 'they', 'them', 'their', 'this', 'that'
+}
+
+# Common search term synonyms for better matching
+SEARCH_SYNONYMS = {
+    'help': ['assist', 'support', 'aid'],
+    'fix': ['repair', 'solve', 'resolve'],
+    'clean': ['tidy', 'organize', 'neat'],
+    'move': ['transport', 'relocate', 'shift'],
+    'teach': ['tutor', 'instruct', 'educate'],
+    'design': ['create', 'build', 'make'],
+    'write': ['compose', 'draft', 'author'],
+    'cook': ['prepare', 'make', 'chef'],
+}
+
+class SearchTextProcessor:
+    """Handles text processing for search functionality"""
+    
+    @staticmethod
+    def normalize_text(text: str) -> str:
+        """Normalize text for consistent searching"""
+        if not text:
+            return ""
+        
+        # Convert to lowercase and remove extra whitespace
+        normalized = re.sub(r'\s+', ' ', text.lower().strip())
+        
+        # Remove special characters but keep alphanumeric and spaces
+        normalized = re.sub(r'[^\w\s]', ' ', normalized)
+        
+        # Remove extra spaces again
+        normalized = re.sub(r'\s+', ' ', normalized).strip()
+        
+        return normalized
+    
+    @staticmethod
+    def extract_keywords(text: str, min_length: int = 2) -> List[str]:
+        """Extract meaningful keywords from text"""
+        normalized = SearchTextProcessor.normalize_text(text)
+        words = normalized.split()
+        
+        # Filter out stop words and short words
+        keywords = [
+            word for word in words 
+            if len(word) >= min_length and word not in STOP_WORDS
+        ]
+        
+        return list(set(keywords))  # Remove duplicates
+    
+    @staticmethod
+    def expand_query_with_synonyms(query: str) -> List[str]:
+        """Expand search query with synonyms"""
+        keywords = SearchTextProcessor.extract_keywords(query)
+        expanded_terms = set(keywords)
+        
+        for keyword in keywords:
+            if keyword in SEARCH_SYNONYMS:
+                expanded_terms.update(SEARCH_SYNONYMS[keyword])
+        
+        return list(expanded_terms)
+    
+    @staticmethod
+    def calculate_text_similarity(text1: str, text2: str) -> float:
+        """Calculate similarity between two texts (0.0 to 1.0)"""
+        if not text1 or not text2:
+            return 0.0
+        
+        norm1 = SearchTextProcessor.normalize_text(text1)
+        norm2 = SearchTextProcessor.normalize_text(text2)
+        
+        return SequenceMatcher(None, norm1, norm2).ratio()
+
+class TaskSearchEngine:
+    """Core search engine for tasks"""
+    
+    def __init__(self):
+        self.search_analytics = []
+    
+    def calculate_relevance_score(
+        self, 
+        task: Dict[str, Any], 
+        query_terms: List[str], 
+        original_query: str
+    ) -> float:
+        """Calculate relevance score for a task against search terms"""
+        if not query_terms:
+            return 1.0  # No query means all tasks are equally relevant
+        
+        score = 0.0
+        
+        # Title matching (highest weight)
+        title_text = SearchTextProcessor.normalize_text(task.get('title', ''))
+        title_keywords = SearchTextProcessor.extract_keywords(title_text)
+        
+        for term in query_terms:
+            # Exact match in title
+            if term in title_text:
+                score += 10.0
+            # Keyword match in title
+            elif any(term in keyword for keyword in title_keywords):
+                score += 7.0
+            # Fuzzy match in title
+            elif any(SearchTextProcessor.calculate_text_similarity(term, keyword) > 0.8 for keyword in title_keywords):
+                score += 5.0
+        
+        # Description matching (medium weight)
+        description_text = SearchTextProcessor.normalize_text(task.get('description', ''))
+        description_keywords = SearchTextProcessor.extract_keywords(description_text)
+        
+        for term in query_terms:
+            # Exact match in description
+            if term in description_text:
+                score += 3.0
+            # Keyword match in description
+            elif any(term in keyword for keyword in description_keywords):
+                score += 2.0
+        
+        # Tags matching (high weight for exact matches)
+        tags = [SearchTextProcessor.normalize_text(tag) for tag in task.get('tags', [])]
+        
+        for term in query_terms:
+            for tag in tags:
+                if term == tag:
+                    score += 8.0  # Exact tag match
+                elif term in tag:
+                    score += 5.0  # Partial tag match
+                elif SearchTextProcessor.calculate_text_similarity(term, tag) > 0.8:
+                    score += 3.0  # Fuzzy tag match
+        
+        # Location matching (if query contains location terms)
+        if task.get('location'):
+            location_text = SearchTextProcessor.normalize_text(task['location'])
+            for term in query_terms:
+                if term in location_text:
+                    score += 2.0
+        
+        # Boost score for newer tasks (recency factor)
+        try:
+            task_date = datetime.fromisoformat(task.get('timestamp', ''))
+            days_old = (datetime.utcnow() - task_date).days
+            recency_boost = max(0, 1.0 - (days_old / 30))  # Boost decreases over 30 days
+            score += recency_boost
+        except:
+            pass  # If timestamp parsing fails, skip recency boost
+        
+        return score
+    
+    def apply_filters(self, tasks: List[Dict], filters: Dict[str, Any]) -> List[Dict]:
+        """Apply search filters to task list"""
+        filtered_tasks = tasks
+        
+        # Filter by tags
+        if filters.get('tags'):
+            filter_tags = [SearchTextProcessor.normalize_text(tag) for tag in filters['tags']]
+            filtered_tasks = [
+                task for task in filtered_tasks
+                if any(
+                    any(filter_tag in SearchTextProcessor.normalize_text(task_tag) for task_tag in task.get('tags', []))
+                    for filter_tag in filter_tags
+                )
+            ]
+        
+        # Filter by location
+        if filters.get('location'):
+            location_filter = SearchTextProcessor.normalize_text(filters['location'])
+            filtered_tasks = [
+                task for task in filtered_tasks
+                if task.get('location') and location_filter in SearchTextProcessor.normalize_text(task['location'])
+            ]
+        
+        # Filter by date range
+        if filters.get('date_from') or filters.get('date_to'):
+            date_filtered = []
+            for task in filtered_tasks:
+                try:
+                    task_date = datetime.fromisoformat(task.get('timestamp', ''))
+                    
+                    if filters.get('date_from'):
+                        from_date = datetime.fromisoformat(filters['date_from'])
+                        if task_date < from_date:
+                            continue
+                    
+                    if filters.get('date_to'):
+                        to_date = datetime.fromisoformat(filters['date_to'])
+                        if task_date > to_date:
+                            continue
+                    
+                    date_filtered.append(task)
+                except:
+                    # If date parsing fails, include the task
+                    date_filtered.append(task)
+            
+            filtered_tasks = date_filtered
+        
+        # Filter by has_time
+        if filters.get('has_time') is not None:
+            if filters['has_time']:
+                filtered_tasks = [task for task in filtered_tasks if task.get('time')]
+            else:
+                filtered_tasks = [task for task in filtered_tasks if not task.get('time')]
+        
+        return filtered_tasks
+    
+    def sort_results(self, tasks: List[Dict], sort_by: str) -> List[Dict]:
+        """Sort search results based on specified criteria"""
+        if sort_by == "relevance":
+            # Results should already be sorted by relevance score
+            return tasks
+        elif sort_by == "date_desc":
+            return sorted(tasks, key=lambda x: x.get('timestamp', ''), reverse=True)
+        elif sort_by == "date_asc":
+            return sorted(tasks, key=lambda x: x.get('timestamp', ''))
+        elif sort_by == "title_asc":
+            return sorted(tasks, key=lambda x: x.get('title', '').lower())
+        elif sort_by == "title_desc":
+            return sorted(tasks, key=lambda x: x.get('title', '').lower(), reverse=True)
+        else:
+            return tasks
+    
+    def generate_search_suggestions(
+        self, 
+        query: str, 
+        result_count: int, 
+        all_tasks: List[Dict]
+    ) -> List[Dict[str, str]]:
+        """Generate search suggestions for zero or low results"""
+        suggestions = []
+        
+        if result_count == 0:
+            # Extract popular tags from all tasks
+            tag_counter = Counter()
+            for task in all_tasks:
+                for tag in task.get('tags', []):
+                    tag_counter[SearchTextProcessor.normalize_text(tag)] += 1
+            
+            # Suggest popular tags
+            popular_tags = [tag for tag, count in tag_counter.most_common(5)]
+            for tag in popular_tags[:3]:
+                suggestions.append({
+                    "type": "popular",
+                    "suggestion": tag,
+                    "reason": f"Popular tag in {tag_counter[tag]} tasks"
+                })
+            
+            # Suggest broader terms if query is very specific
+            if len(query.split()) > 2:
+                broader_query = ' '.join(query.split()[:2])
+                suggestions.append({
+                    "type": "alternative",
+                    "suggestion": broader_query,
+                    "reason": "Try a broader search"
+                })
+            
+            # Suggest synonyms
+            query_keywords = SearchTextProcessor.extract_keywords(query)
+            for keyword in query_keywords[:2]:
+                if keyword in SEARCH_SYNONYMS:
+                    for synonym in SEARCH_SYNONYMS[keyword][:1]:
+                        suggestions.append({
+                            "type": "alternative",
+                            "suggestion": query.replace(keyword, synonym),
+                            "reason": f"Alternative term for '{keyword}'"
+                        })
+        
+        return suggestions
+    
+    def extract_facets(self, tasks: List[Dict]) -> List[Dict[str, Any]]:
+        """Extract facets for filtering UI"""
+        facets = []
+        
+        # Tags facet
+        tag_counter = Counter()
+        for task in tasks:
+            for tag in task.get('tags', []):
+                tag_counter[tag] += 1
+        
+        if tag_counter:
+            facets.append({
+                "name": "tags",
+                "values": [
+                    {"value": tag, "count": count, "label": tag.title()}
+                    for tag, count in tag_counter.most_common(10)
+                ]
+            })
+        
+        # Location facet
+        location_counter = Counter()
+        for task in tasks:
+            if task.get('location'):
+                location_counter[task['location']] += 1
+        
+        if location_counter:
+            facets.append({
+                "name": "location",
+                "values": [
+                    {"value": loc, "count": count, "label": loc}
+                    for loc, count in location_counter.most_common(10)
+                ]
+            })
+        
+        # Has time facet
+        has_time_count = sum(1 for task in tasks if task.get('time'))
+        no_time_count = len(tasks) - has_time_count
+        
+        if has_time_count > 0 or no_time_count > 0:
+            facets.append({
+                "name": "has_time",
+                "values": [
+                    {"value": True, "count": has_time_count, "label": "Has specific time"},
+                    {"value": False, "count": no_time_count, "label": "No specific time"}
+                ]
+            })
+        
+        return facets
+    
+    def log_search_analytics(
+        self, 
+        user_id: Optional[str], 
+        query: Optional[str], 
+        filters: Dict[str, Any], 
+        result_count: int, 
+        search_time_ms: int
+    ) -> str:
+        """Log search analytics for monitoring and optimization"""
+        search_id = str(uuid.uuid4())
+        
+        analytics_entry = {
+            "search_id": search_id,
+            "user_id": user_id,
+            "query": query,
+            "filters_applied": filters,
+            "results_count": result_count,
+            "search_time_ms": search_time_ms,
+            "timestamp": datetime.utcnow().isoformat(),
+            "zero_results": result_count == 0
+        }
+        
+        self.search_analytics.append(analytics_entry)
+        
+        # Log zero results for monitoring
+        if result_count == 0:
+            logger.warning(f"Zero results search: query='{query}', filters={filters}, user={user_id}")
+        
+        return search_id
+
+# Global search engine instance
+search_engine = TaskSearchEngine()
+
+def extract_date_from_query(query: str) -> Optional[Dict[str, str]]:
+    """Extract date information from natural language query"""
+    if not query:
+        return None
+    
+    normalized_query = query.lower()
+    today = datetime.utcnow()
+    
+    # Check for relative dates
+    if 'today' in normalized_query:
+        return {"date_from": today.isoformat()}
+    elif 'yesterday' in normalized_query:
+        yesterday = today - timedelta(days=1)
+        return {"date_from": yesterday.isoformat(), "date_to": yesterday.isoformat()}
+    elif 'this week' in normalized_query:
+        week_start = today - timedelta(days=today.weekday())
+        return {"date_from": week_start.isoformat()}
+    elif 'last week' in normalized_query:
+        week_start = today - timedelta(days=today.weekday() + 7)
+        week_end = week_start + timedelta(days=6)
+        return {"date_from": week_start.isoformat(), "date_to": week_end.isoformat()}
+    
+    return None
 
 # ================================
 # OPTIMIZED HELPER FUNCTIONS
@@ -110,7 +498,7 @@ def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
     except Exception as e:
         logger.error(f"Unexpected error getting task {task_id} with status {status}: {str(e)}")
         return None
- #UPDATED UPDATED UPDATED
+
 def get_latest_task_status(task_id: str) -> Optional[Dict]:
     """Get the most recent non-deleted status of a task"""
     if not task_id or not task_id.strip():
@@ -182,7 +570,6 @@ def build_complete_task_data(task_history: List[Dict]) -> Dict:
                 latest[field] = item[field]
 
     return latest
-
 
 def update_task_status(task_id: str, old_status: str, new_status: str, additional_data: Dict = None) -> Dict:
     """
@@ -303,7 +690,7 @@ def validate_task_title_uniqueness(title: str, exclude_task_id: Optional[str] = 
             status_code=500,
             detail="Unable to verify task title uniqueness. Please try again."
         )
-#UPDATE UPDATE UPDATE2
+
 async def validate_user_has_minimum_points(user_id: str, min_points: int):
     user_data = user_table.get_item(Key={"id": user_id}).get("Item")
     if not user_data:
@@ -318,7 +705,338 @@ async def validate_user_has_minimum_points(user_id: str, min_points: int):
     return current_points
 
 # ================================
-# OPTIMIZED API ENDPOINTS
+# NEW: SEARCH FUNCTIONALITY
+# ================================
+
+def get_all_open_tasks_for_search(user_id: str) -> List[Dict]:
+    """Get all open tasks (excluding user's own) for search processing"""
+    try:
+        filter_expr = (
+            Attr('status').eq('open') &
+            Attr('posted_by').ne(user_id) &
+            Attr('deleted').not_exists()
+        )
+        
+        response = task_table.scan(FilterExpression=filter_expr)
+        tasks = response.get("Items", [])
+        
+        # Handle pagination if there are many tasks
+        while "LastEvaluatedKey" in response:
+            response = task_table.scan(
+                FilterExpression=filter_expr,
+                ExclusiveStartKey=response["LastEvaluatedKey"]
+            )
+            tasks.extend(response.get("Items", []))
+        
+        # Group by task_id and get latest version of each task
+        task_groups = defaultdict(list)
+        for task in tasks:
+            task_groups[task["task_id"]].append(task)
+        
+        # Get the most recent version of each task
+        latest_tasks = []
+        for task_id, versions in task_groups.items():
+            latest = sorted(versions, key=lambda x: x.get("timestamp", ""), reverse=True)[0]
+            # Ensure it's still open status
+            if latest.get("status") == "open":
+                latest_tasks.append(latest)
+        
+        return latest_tasks
+        
+    except Exception as e:
+        logger.error(f"Error getting tasks for search: {str(e)}")
+        return []
+
+@router.post("/search", response_model=SearchResponse)
+async def search_tasks(
+    search_request: SearchRequest,
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Advanced search functionality for open tasks with comprehensive features:
+    - Full-text search across title, description, and tags
+    - Advanced filtering by tags, location, date, and time
+    - Relevance-based sorting with multiple sort options
+    - Search suggestions for zero results
+    - Faceted search for better UI/UX
+    - Search analytics and performance monitoring
+    """
+    
+    # Validate user exists
+    await validate_user_exists(user_id, "search tasks")
+    
+    search_start_time = time.time()
+    
+    try:
+        # Get all searchable tasks
+        all_tasks = get_all_open_tasks_for_search(user_id)
+        
+        # Process search query
+        query = search_request.query
+        expanded_query_terms = []
+        
+        if query:
+            # Normalize and expand query with synonyms
+            expanded_query_terms = SearchTextProcessor.expand_query_with_synonyms(query.strip())
+            
+            # Extract potential date filters from natural language
+            date_filters = extract_date_from_query(query)
+            if date_filters and search_request.filters:
+                # Merge with existing filters
+                search_request.filters.date_from = search_request.filters.date_from or date_filters.get("date_from")
+                search_request.filters.date_to = search_request.filters.date_to or date_filters.get("date_to")
+            elif date_filters and not search_request.filters:
+                # Create filters from date extraction
+                search_request.filters = SearchFilters(**date_filters)
+        
+        # Apply filters first
+        filtered_tasks = all_tasks
+        applied_filters = {}
+        
+        if search_request.filters:
+            filters_dict = search_request.filters.model_dump(exclude_none=True)
+            if filters_dict:
+                filtered_tasks = search_engine.apply_filters(filtered_tasks, filters_dict)
+                applied_filters = filters_dict
+        
+        # Apply text search and calculate relevance scores
+        if query and expanded_query_terms:
+            scored_tasks = []
+            for task in filtered_tasks:
+                score = search_engine.calculate_relevance_score(task, expanded_query_terms, query)
+                if score > 0:  # Only include tasks with some relevance
+                    task_copy = task.copy()
+                    task_copy['_relevance_score'] = score
+                    scored_tasks.append(task_copy)
+            
+            # Sort by relevance score (highest first)
+            filtered_tasks = sorted(scored_tasks, key=lambda x: x['_relevance_score'], reverse=True)
+        
+        # Apply sorting
+        if search_request.sort_by != "relevance" or not query:
+            filtered_tasks = search_engine.sort_results(filtered_tasks, search_request.sort_by)
+        
+        # Generate search metadata
+        search_end_time = time.time()
+        search_time_ms = int((search_end_time - search_start_time) * 1000)
+        
+        total_results = len(filtered_tasks)
+        
+        # Apply pagination
+        limit = search_request.limit
+        start_index = 0
+        
+        if search_request.page_token:
+            try:
+                pagination_data = decode_pagination_token(search_request.page_token)
+                start_index = pagination_data.get("offset", 0)
+            except:
+                pass  # Invalid token, start from beginning
+        
+        end_index = start_index + limit
+        paginated_tasks = filtered_tasks[start_index:end_index]
+        
+        # Generate next page token
+        next_page_token = None
+        has_more = end_index < total_results
+        if has_more:
+            next_page_token = encode_pagination_token({"offset": end_index})
+        
+        # Clean up tasks (remove internal fields)
+        clean_tasks = []
+        for task in paginated_tasks:
+            clean_task = {k: v for k, v in task.items() if not k.startswith('_')}
+            clean_tasks.append(clean_task)
+        
+        # Generate search suggestions for zero or low results
+        suggestions = []
+        if search_request.include_suggestions and (total_results == 0 or (query and total_results < 3)):
+            suggestions = search_engine.generate_search_suggestions(
+                query or "", total_results, all_tasks
+            )
+        
+        # Generate facets for filtering UI
+        facets = []
+        if len(filtered_tasks) > 0:
+            facets = search_engine.extract_facets(filtered_tasks)
+        
+        # Log search analytics
+        search_engine.log_search_analytics(
+            user_id=user_id,
+            query=query,
+            filters=applied_filters,
+            result_count=total_results,
+            search_time_ms=search_time_ms
+        )
+        
+        # Create response metadata
+        metadata = SearchMetadata(
+            total_results=total_results,
+            search_time_ms=search_time_ms,
+            query_processed=f"Expanded '{query}' to: {', '.join(expanded_query_terms)}" if query and expanded_query_terms else None,
+            applied_filters=applied_filters
+        )
+        
+        # Generate human-readable message
+        if total_results == 0:
+            message = f"No tasks found matching your search" + (f" for '{query}'" if query else "")
+            if applied_filters:
+                message += " with the applied filters"
+        elif query:
+            message = f"Found {total_results} tasks matching '{query}'"
+        else:
+            message = f"Found {total_results} available tasks"
+        
+        if len(paginated_tasks) < total_results:
+            message += f" (showing {len(paginated_tasks)})"
+        
+        logger.info(f"Search completed: user={user_id}, query='{query}', results={total_results}, time={search_time_ms}ms")
+        
+        return SearchResponse(
+            tasks=[TaskOut(**task) for task in clean_tasks],
+            metadata=metadata,
+            suggestions=[SearchSuggestion(**s) for s in suggestions] if suggestions else None,
+            facets=[SearchFacet(**f) for f in facets] if facets else None,
+            next_page_token=next_page_token,
+            has_more=has_more,
+            message=message
+        )
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error in task search: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An error occurred while searching tasks. Please try again."
+        )
+
+@router.get("/search/suggestions", response_model=Dict[str, List[str]])
+async def get_search_suggestions(
+    query: str = Query("", description="Partial query for autocomplete"),
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Get search suggestions for autocomplete functionality
+    Returns popular tags and search terms based on current tasks
+    """
+    await validate_user_exists(user_id, "get search suggestions")
+    
+    try:
+        # Get all available tasks for suggestion generation
+        all_tasks = get_all_open_tasks_for_search(user_id)
+        
+        suggestions = {
+            "tags": [],
+            "locations": [],
+            "terms": []
+        }
+        
+        # Extract popular tags
+        tag_counter = defaultdict(int)
+        location_counter = defaultdict(int)
+        term_counter = defaultdict(int)
+        
+        for task in all_tasks:
+            # Count tags
+            for tag in task.get('tags', []):
+                normalized_tag = SearchTextProcessor.normalize_text(tag)
+                if not query or query.lower() in normalized_tag:
+                    tag_counter[tag] += 1
+            
+            # Count locations
+            if task.get('location'):
+                location = task['location']
+                normalized_location = SearchTextProcessor.normalize_text(location)
+                if not query or query.lower() in normalized_location:
+                    location_counter[location] += 1
+            
+            # Extract terms from titles
+            title_keywords = SearchTextProcessor.extract_keywords(task.get('title', ''))
+            for keyword in title_keywords:
+                if not query or query.lower() in keyword:
+                    term_counter[keyword] += 1
+        
+        # Sort and limit suggestions
+        suggestions["tags"] = [tag for tag, count in sorted(tag_counter.items(), key=lambda x: x[1], reverse=True)[:10]]
+        suggestions["locations"] = [loc for loc, count in sorted(location_counter.items(), key=lambda x: x[1], reverse=True)[:10]]
+        suggestions["terms"] = [term for term, count in sorted(term_counter.items(), key=lambda x: x[1], reverse=True)[:10]]
+        
+        return suggestions
+        
+    except Exception as e:
+        logger.error(f"Error getting search suggestions: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to get search suggestions. Please try again."
+        )
+
+@router.get("/search/analytics", response_model=Dict[str, Any])
+async def get_search_analytics(
+    user_id: str = Depends(get_current_user_id),
+    days: int = Query(7, ge=1, le=30, description="Number of days to include in analytics")
+):
+    """
+    Get search analytics for monitoring and optimization
+    (Admin/monitoring endpoint - in production, add proper authorization)
+    """
+    await validate_user_exists(user_id, "view search analytics")
+    
+    try:
+        # Filter analytics by date range
+        cutoff_date = datetime.utcnow() - timedelta(days=days)
+        recent_analytics = []
+        
+        for entry in search_engine.search_analytics:
+            try:
+                entry_date = datetime.fromisoformat(entry["timestamp"])
+                if entry_date >= cutoff_date:
+                    recent_analytics.append(entry)
+            except:
+                continue
+        
+        # Calculate analytics
+        total_searches = len(recent_analytics)
+        zero_result_searches = sum(1 for entry in recent_analytics if entry["zero_results"])
+        avg_search_time = sum(entry["search_time_ms"] for entry in recent_analytics) / max(total_searches, 1)
+        
+        # Popular queries
+        query_counter = defaultdict(int)
+        for entry in recent_analytics:
+            if entry["query"]:
+                query_counter[entry["query"]] += 1
+        
+        popular_queries = [
+            {"query": query, "count": count}
+            for query, count in sorted(query_counter.items(), key=lambda x: x[1], reverse=True)[:10]
+        ]
+        
+        # Zero result queries for improvement
+        zero_result_queries = [
+            entry["query"] for entry in recent_analytics 
+            if entry["zero_results"] and entry["query"]
+        ]
+        
+        return {
+            "period_days": days,
+            "total_searches": total_searches,
+            "zero_result_count": zero_result_searches,
+            "zero_result_rate": zero_result_searches / max(total_searches, 1),
+            "average_search_time_ms": int(avg_search_time),
+            "popular_queries": popular_queries,
+            "zero_result_queries": list(set(zero_result_queries))[:10],
+            "generated_at": datetime.utcnow().isoformat()
+        }
+        
+    except Exception as e:
+        logger.error(f"Error getting search analytics: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to retrieve search analytics. Please try again."
+        )
+
+# ================================
+# EXISTING API ENDPOINTS (UNCHANGED)
 # ================================
 
 @router.post("/", response_model=TaskCreationResponse)
@@ -476,7 +1194,6 @@ async def list_open_tasks(
         tasks = response.get("Items", [])
 
         # ✅ Group by task_id, pick latest, then filter open
-        from collections import defaultdict
         task_versions = defaultdict(list)
         for task in tasks:
             task_versions[task["task_id"]].append(task)
@@ -579,14 +1296,14 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
                 status_code=409, 
                 detail=f"This task was just accepted by another user{' (' + accepter + ')' if accepter else ''}. Please try accepting a different task."
             )
-        #UPDATE UPDATE UPDATE
+        
         # Update task status to accepted
         current_time = datetime.utcnow().isoformat()
         acceptance_data = {
             "accepted_by": user_id,
             "accepted_at": current_time,
             "updated_at": current_time,  # Required for proper ordering
-            "doer": user_id  # ✅ Add the doer field here #UPDATED UPDATED UPDATED2
+            "doer": user_id  # ✅ Add the doer field here
         }
         
         updated_task = update_task_status(task_id.strip(), "open", "accepted", acceptance_data)
@@ -775,7 +1492,7 @@ async def list_completed_tasks(
         Attr("completed_by").eq(user_id) |
         Attr("posted_by").eq(user_id) |
         Attr("accepted_by").eq(user_id) |
-        Attr("doer").eq(user_id) #UPDATED UPDATED UPDATED2
+        Attr("doer").eq(user_id)
             )
         )
 
@@ -837,7 +1554,7 @@ async def list_completed_tasks(
         )
 
 @router.get("/completed_by_others", response_model=Dict[str, Any])
-async def list_completed_tasks_by_the_user( # task completed by others to dati UPDATE UPDATE UPDATE2
+async def list_completed_tasks_by_the_user(
     user_id: str = Depends(get_current_user_id),
     limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
@@ -985,7 +1702,7 @@ async def complete_task(
         
         # Determine who actually did the work for proper attribution
         current_time = datetime.utcnow().isoformat()
-        #UPDATED UPDATED UPDATED
+        
         # Ensure only the poster can complete, do not allow doer to do it
         if complete_task_data.get("posted_by") != user_id:
             raise HTTPException(
@@ -995,11 +1712,11 @@ async def complete_task(
 
         completion_data = {
             "completed_by": user_id,
-            "completed_at": datetime.utcnow().isoformat(),  #UPDATED UPDATED UPDATED2 
-            "doer": user_id  #UPDATED UPDATED UPDATED2
+            "completed_at": datetime.utcnow().isoformat(),
+            "doer": user_id
         }
         
-        # Update the task UPDATE UPDATE UPDATE2
+        # Update the task
         updated_task = update_task_status(task_id, "accepted", "completed", completion_data)
         
         # Log different completion scenarios
@@ -1164,149 +1881,3 @@ async def get_task(task_id: str, user_id: str = Depends(get_current_user_id)):
             status_code=500, 
             detail="An unexpected error occurred while retrieving the task. Please try again later."
         )
-
-@router.get("/my/posted", response_model=Dict[str, Any])
-async def get_my_posted_tasks(
-    user_id: str = Depends(get_current_user_id),
-    status: Optional[str] = Query(None, regex="^(open|accepted|completed)$", description="Filter by task status"),
-    limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
-    page_token: Optional[str] = Query(None, description="Token for pagination")
-):
-    """Get tasks posted by the current user with enhanced validation"""
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "view your posted tasks")
-    
-    try:
-        # Build filter for user's posted tasks
-        filter_conditions = [
-            Attr('posted_by').eq(user_id),
-            Attr('deleted').not_exists()
-        ]
-        
-        if status:
-            filter_conditions.append(Attr('status').eq(status))
-        
-        filter_expr = filter_conditions[0]
-        for condition in filter_conditions[1:]:
-            filter_expr = filter_expr & condition
-        
-        scan_params = {
-            "FilterExpression": filter_expr,
-            "Limit": limit
-        }
-        
-        if page_token:
-            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
-        
-        response = task_table.scan(**scan_params)
-        tasks = response.get("Items", [])
-        
-        # Build complete task data for each task
-        complete_tasks = []
-        for task in tasks:
-            task_history = get_full_task_history(task["task_id"])
-            complete_task = build_complete_task_data(task_history) if task_history else task
-            complete_tasks.append(complete_task)
-        
-        next_token = None
-        if "LastEvaluatedKey" in response:
-            next_token = encode_pagination_token(response["LastEvaluatedKey"])
-        
-        status_filter_msg = f" with status '{status}'" if status else ""
-        logger.info(f"Retrieved {len(complete_tasks)} posted tasks for user {user_id}{status_filter_msg}")
-        
-        return {
-            "tasks": [TaskOut(**task) for task in complete_tasks],
-            "count": len(complete_tasks),
-            "next_page_token": next_token,
-            "has_more": next_token is not None,
-            "message": f"Found {len(complete_tasks)} tasks you posted{status_filter_msg}" if complete_tasks else f"No tasks found that you posted{status_filter_msg}"
-        }
-        
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error getting user's posted tasks: {error_code}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Database error occurred while retrieving your posted tasks. Please try again."
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error getting user's posted tasks: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="An unexpected error occurred while retrieving your tasks. Please try again later."
-        )
-
-@router.get("/my/accepted", response_model=Dict[str, Any])
-async def get_my_accepted_tasks(
-    user_id: str = Depends(get_current_user_id),
-    status: Optional[str] = Query("accepted", regex="^(accepted|completed)$", description="Filter by task status"),
-    limit: int = Query(10, ge=1, le=100, description="Number of tasks to return (1-100)"),
-    page_token: Optional[str] = Query(None, description="Token for pagination")
-):
-    """Get tasks accepted by the current user with enhanced validation"""
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "view your accepted tasks")
-    
-    try:
-        filter_expr = (
-            Attr('accepted_by').eq(user_id) & 
-            Attr('deleted').not_exists()
-        )
-        
-        if status:
-            filter_expr = filter_expr & Attr('status').eq(status)
-        
-        scan_params = {
-            "FilterExpression": filter_expr,
-            "Limit": limit
-        }
-        
-        if page_token:
-            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
-        
-        response = task_table.scan(**scan_params)
-        tasks = response.get("Items", [])
-        
-        # Build complete task data for each task
-        complete_tasks = []
-        for task in tasks:
-            task_history = get_full_task_history(task["task_id"])
-            complete_task = build_complete_task_data(task_history) if task_history else task
-            complete_tasks.append(complete_task)
-        
-        next_token = None
-        if "LastEvaluatedKey" in response:
-            next_token = encode_pagination_token(response["LastEvaluatedKey"])
-        
-        status_filter_msg = f" with status '{status}'" if status else ""
-        logger.info(f"Retrieved {len(complete_tasks)} accepted tasks for user {user_id}{status_filter_msg}")
-        
-        return {
-            "tasks": [TaskOut(**task) for task in complete_tasks],
-            "count": len(complete_tasks),
-            "next_page_token": next_token,
-            "has_more": next_token is not None,
-            "message": f"Found {len(complete_tasks)} tasks you accepted{status_filter_msg}" if complete_tasks else f"No tasks found that you accepted{status_filter_msg}"
-        }
-        
-    except HTTPException:
-        raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error getting user's accepted tasks: {error_code}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Database error occurred while retrieving your accepted tasks. Please try again."
-        )
-    except Exception as e:
-        logger.error(f"Unexpected error getting user's accepted tasks: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="An unexpected error occurred while retrieving your accepted tasks. Please try again later."
-        )
-

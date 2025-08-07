@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
   <title>SkillSwap Task Feed</title>
   <link rel="stylesheet" href="./css/style.css" />
-  <script defer src="task-feed.js"></script>
+  <!-- task-feed.js functionality is now in script.js -->
 </head>
 <body>
   <div class="task-feed-container">
@@ -17,21 +17,158 @@
       <button class="post-task-btn">+ POST NEW TASK</button>
     </div>
 
-    
+    <!-- NEW: Advanced Search Interface -->
+    <div class="search-section">
+      <!-- Main Search Bar -->
+      <div class="main-search-container">
+        <div class="search-input-wrapper">
+          <input 
+            type="text" 
+            id="main-search-input" 
+            class="main-search-input" 
+            placeholder="Search tasks... (e.g., 'python help', 'design work')"
+            autocomplete="off"
+          />
+          <button id="search-btn" class="search-btn">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.35-4.35"></path>
+            </svg>
+          </button>
+          <button id="clear-search-btn" class="clear-search-btn hidden">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        
+        <!-- Search Suggestions Dropdown -->
+        <div id="search-suggestions" class="search-suggestions hidden">
+          <div class="suggestions-section">
+            <h4>Popular Tags</h4>
+            <div id="tag-suggestions" class="suggestion-chips"></div>
+          </div>
+          <div class="suggestions-section">
+            <h4>Popular Terms</h4>
+            <div id="term-suggestions" class="suggestion-chips"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Advanced Filters Toggle -->
+      <div class="filters-toggle-container">
+        <button id="filters-toggle" class="filters-toggle-btn">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
+          </svg>
+          Advanced Filters
+          <span id="active-filters-count" class="filter-count hidden">0</span>
+        </button>
+        
+        <div class="sort-container">
+          <label for="sort-select">Sort by:</label>
+          <select id="sort-select" class="sort-select">
+            <option value="relevance">Relevance</option>
+            <option value="date_desc">Newest First</option>
+            <option value="date_asc">Oldest First</option>
+            <option value="title_asc">Title A-Z</option>
+            <option value="title_desc">Title Z-A</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Advanced Filters Panel -->
+      <div id="advanced-filters" class="advanced-filters hidden">
+        <div class="filters-grid">
+          <!-- Tags Filter -->
+          <div class="filter-group">
+            <label for="tags-filter">Filter by Tags:</label>
+            <div class="tags-input-container">
+              <input 
+                type="text" 
+                id="tags-filter" 
+                class="tags-input" 
+                placeholder="Type to add tags..."
+              />
+              <div id="selected-tags" class="selected-tags"></div>
+            </div>
+          </div>
+
+          <!-- Location Filter -->
+          <div class="filter-group">
+            <label for="location-filter">Location:</label>
+            <input 
+              type="text" 
+              id="location-filter" 
+              class="filter-input" 
+              placeholder="e.g., Manila, Quezon City"
+            />
+          </div>
+
+          <!-- Date Range Filter -->
+          <div class="filter-group">
+            <label>Date Range:</label>
+            <div class="date-range-container">
+              <input type="date" id="date-from-filter" class="date-filter" />
+              <span>to</span>
+              <input type="date" id="date-to-filter" class="date-filter" />
+            </div>
+          </div>
+
+          <!-- Time Filter -->
+          <div class="filter-group">
+            <label>Tasks with specific time:</label>
+            <div class="radio-group">
+              <label><input type="radio" name="time-filter" value="all" checked> All Tasks</label>
+              <label><input type="radio" name="time-filter" value="with-time"> With Time Only</label>
+              <label><input type="radio" name="time-filter" value="no-time"> No Time Specified</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="filters-actions">
+          <button id="apply-filters-btn" class="apply-filters-btn">Apply Filters</button>
+          <button id="clear-filters-btn" class="clear-filters-btn">Clear All</button>
+        </div>
+      </div>
+
+      <!-- Search Results Summary -->
+      <div id="search-summary" class="search-summary hidden">
+        <div class="summary-text">
+          <span id="results-count">0</span> tasks found
+          <span id="search-query-display" class="search-query"></span>
+          <span id="search-time" class="search-time"></span>
+        </div>
+        <div id="active-filters-display" class="active-filters"></div>
+      </div>
+
+      <!-- Search Suggestions for Zero Results -->
+      <div id="zero-results-suggestions" class="zero-results-suggestions hidden">
+        <h3>No tasks found matching your search</h3>
+        <p>Try these suggestions:</p>
+        <div id="suggestions-list" class="suggestions-list"></div>
+      </div>
+    </div>
 
     <p class="showing-tasks" id="showing-count"></p>
 
-    <!-- 🧠 Injected here by JS -->
+    <!-- Task Feed List -->
     <div id="task-feed-list" class="task-feed-cards"></div>
 
+    <!-- Loading State -->
+    <div id="search-loading" class="search-loading hidden">
+      <div class="loading-spinner"></div>
+      <p>Searching tasks...</p>
+    </div>
+
+    <!-- Popup Modal -->
     <div id="popup-modal" class="popup-modal hidden">
-  <div class="popup-content">
-    <button class="close-popup" aria-label="Close popup">×</button>
-    <!-- Content injected by JS -->
-  </div>
-</div>
-
-
+      <div class="popup-content">
+        <button class="close-popup" aria-label="Close popup">×</button>
+        <!-- Content injected by JS -->
+      </div>
+    </div>
   </div>
 </body>
 </html>

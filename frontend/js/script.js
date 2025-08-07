@@ -118,26 +118,42 @@ function getAuthHeaders() {
     "Content-Type": "application/json"
   };
   
-  // Include session token if available
+  // Primary authentication: Use session token if available
   if (sessionToken) {
     headers["Authorization"] = `Bearer ${sessionToken}`;
-    headers["x-session-token"] = sessionToken;
+    // Don't send x-user-id if we have a valid session token
+    console.log("🔑 Using session-based authentication");
+    return headers;
   }
   
-  // Fallback to user ID header for backward compatibility
+  // Fallback authentication: Use user ID header only if no session token
   if (userId) {
     headers["x-user-id"] = userId;
+    console.log("⚠️ Using fallback user-id authentication");
+    return headers;
   }
   
+  console.log("❌ No authentication credentials available");
   return headers;
 }
 
-function logout() {
+async function logout() {
+  try {
+    // Try to logout on server first
+    await apiRequest("/auth/logout", { method: "POST" });
+    console.log("✅ Server logout successful");
+  } catch (error) {
+    console.warn("⚠️ Server logout failed, proceeding with local cleanup:", error);
+  }
+  
   // Clear all stored authentication data
   localStorage.removeItem("session_token");
   localStorage.removeItem("user_id");
   localStorage.removeItem("user_email");
   localStorage.removeItem("user_name");
+  sessionStorage.clear();
+  
+  console.log("🧹 All authentication data cleared");
   
   // Redirect to login
   window.location.href = "index.html";
@@ -228,10 +244,23 @@ async function loginWithEmail(email) {
     console.log("✅ Login successful:", loginData);
 
     // Store authentication data
-    localStorage.setItem("session_token", loginData.session_token);
+    // Store authentication data with validation
+    if (loginData.session_token) {
+      localStorage.setItem("session_token", loginData.session_token);
+      console.log("✅ Session token stored successfully");
+    } else {
+      console.warn("⚠️ No session token received from server");
+    }
+
     localStorage.setItem("user_id", loginData.user_id);
     localStorage.setItem("user_email", loginData.user_info.email);
     localStorage.setItem("user_name", loginData.user_info.full_name);
+
+    console.log("🔐 Authentication data stored:", {
+      hasSessionToken: !!loginData.session_token,
+      userId: loginData.user_id,
+      email: loginData.user_info.email
+    });
 
     return loginData;
   } catch (error) {
@@ -242,14 +271,29 @@ async function loginWithEmail(email) {
 
 async function validateSession() {
   try {
-    if (!isLoggedIn()) {
+    const sessionToken = getSessionToken();
+    const userId = getUserId();
+    
+    if (!sessionToken && !userId) {
+      console.log("❌ No authentication credentials found");
       return false;
     }
 
+    // Try to validate session
     const response = await apiRequest("/auth/validate");
+    console.log("✅ Session validation successful");
     return response.valid === true;
   } catch (error) {
-    console.error("Session validation failed:", error);
+    console.error("❌ Session validation failed:", error);
+    
+    // If validation fails, clear stored credentials
+    if (error.message?.includes('401')) {
+      console.log("🧹 Clearing invalid session data");
+      localStorage.removeItem("session_token");
+      localStorage.removeItem("user_id");
+      sessionStorage.removeItem("session_token");
+    }
+    
     return false;
   }
 }
@@ -990,7 +1034,12 @@ document.addEventListener("DOMContentLoaded", async () => {
           }
           if (page === "task-feed.html") {
             console.log("📋 Loading task feed");
-            setTimeout(() => loadTaskFeed(), 100);
+            setTimeout(() => {
+              loadTaskFeed();
+              if (typeof initializeSearch === 'function') {
+                initializeSearch();
+              }
+            }, 100);
           }
           if (page === "settings.html") {
             console.log("⚙️ Attaching profile events");
@@ -1049,6 +1098,9 @@ document.addEventListener("DOMContentLoaded", async () => {
             console.log("📋 Task feed already loaded above");
             setTimeout(() => {
               // loadTaskFeed(); // REMOVED: Already called above to prevent duplicates
+              if (typeof initializeSearch === 'function') {
+                initializeSearch();
+              }
 
               const postTaskBtn = document.querySelector(".post-task-btn");
               if (postTaskBtn) {
@@ -1320,19 +1372,41 @@ function attachProfileEvents() {
 // Enhanced loadTaskFeed function that properly fetches and displays user details
 // Complete loadTaskFeed function with proper user fetching and UI
 // Global flag to prevent duplicate loads
+// ========== ENHANCED TASK FEED WITH SEARCH FUNCTIONALITY ==========
+
+// ========== ENHANCED TASK FEED WITH PROPER SEARCH FUNCTIONALITY ==========
+
+// Global search state
+let currentSearchQuery = '';
+let currentSearchFilters = {};
+let currentSortBy = 'relevance';
+let isSearchMode = false;
+let searchCache = new Map();
+let searchAbortController = null;
+
+// Global flag to prevent duplicate loads
 let isLoadingTaskFeed = false;
 
-async function loadTaskFeed() {
+async function loadTaskFeed(searchParams = null) {
   // Prevent multiple simultaneous loads
   if (isLoadingTaskFeed) {
     console.log("⏳ Task feed is already loading, skipping...");
     return;
   }
   
+  // Abort previous search if still running
+  if (searchAbortController) {
+    searchAbortController.abort();
+  }
+  
   isLoadingTaskFeed = true;
+  searchAbortController = new AbortController();
   
   const list = document.getElementById("task-feed-list") || document.getElementById("task-feed-cards");
   const showing = document.querySelector(".showing-tasks");
+  const loadingElement = document.getElementById("search-loading");
+  const summaryElement = document.getElementById("search-summary");
+  const zeroResultsElement = document.getElementById("zero-results-suggestions");
 
   if (!list || !showing) {
     console.error("🚫 Missing required elements for task feed.");
@@ -1346,22 +1420,161 @@ async function loadTaskFeed() {
     return;
   }
 
-  console.log("📡 Fetching tasks from backend...");
+  // Show loading state
+  if (loadingElement) {
+    loadingElement.classList.remove("hidden");
+  }
+  list.innerHTML = `
+    <div class="search-loading-inline" style="display: flex; align-items: center; justify-content: center; padding: 40px; color: #6b7280;">
+      <div class="loading-spinner" style="width: 20px; height: 20px; border: 2px solid #e5e7eb; border-top: 2px solid #4f46e5; border-radius: 50%; animation: spin 1s linear infinite; margin-right: 12px;"></div>
+      ${searchParams ? 'Searching tasks...' : 'Loading tasks...'}
+    </div>
+  `;
+
+  // Hide previous results
+  if (summaryElement) summaryElement.classList.add("hidden");
+  if (zeroResultsElement) zeroResultsElement.classList.add("hidden");
 
   try {
-    const data = await apiRequest("/tasks/open?limit=100");
-    const tasks = data.tasks || [];
+    let data;
+    const startTime = Date.now();
 
-    console.log(`✅ Successfully fetched ${tasks.length} tasks.`);
-    showing.textContent = `Showing ${tasks.length} of ${tasks.length} tasks`;
+    // Determine if this is a search request or regular load
+    if (searchParams && searchParams.query && searchParams.query.trim().length > 0) {
+      console.log("🔍 Performing SEARCH with params:", searchParams);
+      isSearchMode = true;
+      
+      // Validate search input
+      if (searchParams.query.trim().length < 1) {
+        throw new Error("Search query must be at least 1 character long");
+      }
+      
+      // Check cache first for search results
+      const cacheKey = JSON.stringify(searchParams);
+      if (searchCache.has(cacheKey)) {
+        console.log("📦 Using cached search results");
+        data = searchCache.get(cacheKey);
+      } else {
+        // Make search API call with abort signal
+        console.log("🔍 Making search API call to /tasks/search");
+        data = await apiRequest("/tasks/search", {
+          method: "POST",
+          body: JSON.stringify({
+            ...searchParams,
+            limit: searchParams.limit || 50
+          }),
+          signal: searchAbortController.signal
+        });
+        
+        console.log("📊 Search API response:", data);
+        
+        // Cache the result (limit cache size)
+        searchCache.set(cacheKey, data);
+        if (searchCache.size > 20) {
+          const firstKey = searchCache.keys().next().value;
+          searchCache.delete(firstKey);
+        }
+      }
+      
+      // Update search state
+      currentSearchQuery = searchParams.query || '';
+      currentSearchFilters = searchParams.filters || {};
+      currentSortBy = searchParams.sort_by || 'relevance';
+    } else {
+      console.log("📡 Fetching REGULAR open tasks from /tasks/open");
+      isSearchMode = false;
+      
+      // Regular task feed load - get all open tasks
+      data = await apiRequest("/tasks/open?limit=100", {
+        signal: searchAbortController.signal
+      });
+      
+      // Reset search state
+      currentSearchQuery = '';
+      currentSearchFilters = {};
+      currentSortBy = 'relevance';
+    }
+
+    const endTime = Date.now();
+    const searchTime = endTime - startTime;
+
+    // Handle the response properly
+    const tasks = data.tasks || [];
+    const totalResults = data.metadata?.total_results || tasks.length;
+    const hasMore = data.has_more || false;
+    
+    console.log(`✅ Successfully fetched ${tasks.length} tasks (${totalResults} total) in ${searchTime}ms.`);
+
+    // Update showing count with more context
+    if (isSearchMode) {
+      showing.textContent = totalResults === 0 
+        ? `No tasks found` 
+        : `Found ${totalResults} tasks${currentSearchQuery ? ` matching "${currentSearchQuery}"` : ''}`;
+    } else {
+      showing.textContent = `Showing ${tasks.length} available tasks`;
+    }
+
+    // Update search summary if in search mode
+    if (isSearchMode && summaryElement) {
+      updateSearchSummary(data, searchTime);
+      summaryElement.classList.remove("hidden");
+    }
+
+    // Clear loading state
     list.innerHTML = "";
 
-    // Enhanced: Fetch user details for each task
+    if (tasks.length === 0) {
+      // Handle zero results with better UX
+      if (isSearchMode) {
+        if (zeroResultsElement) {
+          showZeroResultsSuggestions(data.suggestions || [], data.facets || []);
+          zeroResultsElement.classList.remove("hidden");
+        }
+        // Show helpful message for no search results
+        list.innerHTML = `
+          <div class="no-results-container" style="text-align: center; padding: 60px 20px; background: #f9fafb; border-radius: 12px; margin: 20px 0;">
+            <div style="font-size: 48px; margin-bottom: 16px;">🔍</div>
+            <h3 style="color: #374151; margin-bottom: 8px; font-size: 18px;">No tasks found</h3>
+            <p style="color: #6b7280; margin-bottom: 24px;">
+              ${currentSearchQuery ? `No tasks match "${currentSearchQuery}"` : 'No tasks match your current filters'}
+            </p>
+            <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
+              <button onclick="clearSearch()" style="background: #4f46e5; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
+                Clear Search
+              </button>
+              <button onclick="showAllTasks()" style="background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
+                Show All Tasks
+              </button>
+            </div>
+          </div>
+        `;
+      } else {
+        list.innerHTML = `
+          <div class="no-results-container" style="text-align: center; padding: 60px 20px; background: #f9fafb; border-radius: 12px; margin: 20px 0;">
+            <div style="font-size: 48px; margin-bottom: 16px;">📋</div>
+            <h3 style="color: #374151; margin-bottom: 8px;">No tasks available</h3>
+            <p style="color: #6b7280;">There are no open tasks at the moment. Check back later!</p>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    // Enhanced: Fetch user details for each task (keep your original logic)
     const tasksWithUsers = [];
     
-    for (const task of tasks) {
-      console.log(`👤 Processing task: ${task.title}`);
-      console.log(`👤 Posted by user ID: ${task.posted_by}`);
+    // Show progress for better UX when loading many tasks
+    if (tasks.length > 5) {
+      list.innerHTML = `
+        <div style="text-align: center; padding: 20px; color: #6b7280;">
+          Loading task details... (${tasks.length} tasks)
+        </div>
+      `;
+    }
+    
+    for (let i = 0; i < tasks.length; i++) {
+      const task = tasks[i];
+      console.log(`👤 Processing task ${i+1}/${tasks.length}: ${task.title}`);
       
       let userDetails = {
         fullName: "Anonymous User",
@@ -1370,35 +1583,16 @@ async function loadTaskFeed() {
 
       if (task.posted_by) {
         try {
-          console.log(`🔍 Attempting to fetch user: /users/public/${task.posted_by}`);
-          
-          // Use the public endpoint that includes email
-          const user = await apiRequest(`/users/public/${task.posted_by}`);
-          console.log(`✅ User API response:`, user);
-          
+          const user = await apiRequest(`/users/public/${task.posted_by}`, {
+            signal: searchAbortController.signal
+          });
           userDetails = {
             fullName: user.full_name || "Anonymous User",
             email: user.email || "not.available@example.com"
           };
-          
-          console.log(`✅ Final user details:`, userDetails);
-          
         } catch (userErr) {
-          console.error(`❌ Failed to fetch user ${task.posted_by}:`, userErr);
-          
-          // Fallback: try the regular endpoint
-          try {
-            console.log(`🔄 Trying fallback endpoint: /users/${task.posted_by}`);
-            const userFallback = await apiRequest(`/users/${task.posted_by}`);
-            console.log(`✅ Fallback endpoint worked:`, userFallback);
-            userDetails = {
-              fullName: userFallback.full_name || "Anonymous User",
-              email: "email.not.public@example.com"
-            };
-          } catch (fallbackErr) {
-            console.error(`❌ Fallback endpoint also failed:`, fallbackErr);
-            // Keep default anonymous values
-          }
+          // Fallback silently for better UX
+          console.warn(`Failed to fetch user ${task.posted_by}:`, userErr);
         }
       }
 
@@ -1408,138 +1602,1045 @@ async function loadTaskFeed() {
       });
     }
 
-    // Render task cards
-    for (const task of tasksWithUsers) {
-      const card = `
-        <div class="task-card">
-          <div class="task-left">
-            <h3>${task.title}</h3>
-            <div class="task-tags">${task.description}</div>
-            <div class="task-meta">
-              <span class="task-due">Due: ${task.deadline || task.time || 'No deadline set'}</span>
-            </div>
-            <p class="task-desc">${task.tags.map((tag) => `<span>${tag}</span>`).join("")}</p>
-            <div class="task-details">
-              <span>${task.location || 'Location not specified'}</span>
-            </div>
-          </div>
-          <div class="task-right">
-            <div class="task-buttons">
-              <button class="btn-blue view-details-btn" 
-                      data-task='${JSON.stringify(task)}' 
-                      data-poster-name='${task.posterDetails.fullName}'
-                      data-poster-email='${task.posterDetails.email}'>
-                View Details
-              </button>
-              <button class="btn-outline report-btn" 
-                      data-task-id='${task.task_id}' 
-                      data-user-id='${task.posted_by}'>
-                Report
-              </button>
-            </div>
-          </div>
-        </div>
-      `;
+    // Clear loading state and render cards
+    list.innerHTML = "";
 
+    // Render task cards with search highlighting and better layout
+    let renderedCount = 0;
+    for (const task of tasksWithUsers) {
+      const card = createEnhancedTaskCard(task, isSearchMode, renderedCount + 1);
       list.insertAdjacentHTML("beforeend", card);
+      renderedCount++;
     }
 
     console.log("🎨 Task cards rendered. Setting up event listeners...");
 
-    // Enhanced View Details listeners
-    document.querySelectorAll(".view-details-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        console.log("👀 View Details clicked.");
-        const taskData = btn.dataset.task;
-        const posterName = btn.dataset.posterName;
-        const posterEmail = btn.dataset.posterEmail;
-        
-        console.log("📋 Raw task data:", taskData);
-        console.log("👤 Poster name:", posterName);
-        console.log("📧 Poster email:", posterEmail);
-        
-        let task;
-        try {
-          task = JSON.parse(taskData);
-          console.log("📋 Parsed task object:", task);
-          console.log("📋 Task keys:", Object.keys(task));
-          console.log("📋 Task.task_id:", task.task_id);
-        } catch (parseError) {
-          console.error("❌ Failed to parse task data:", parseError);
-          console.error("❌ Raw data that failed:", taskData);
-          showToast('error', 'Task Error', 'Unable to load task details - Invalid data format.');
-          return;
-        }
+    // Enhanced event listeners (keep your original logic but improved)
+    setupTaskEventListeners();
 
-        const popup = document.getElementById("popup-modal");
-        const contentBox = popup.querySelector(".popup-content");
-        
-        // Use task_id as primary since backend always provides task_id
-        const taskId = task.task_id;
-        console.log("📋 Final task ID to use:", taskId);
-        
-        if (!taskId) {
-          console.error("❌ No valid task ID found in task object");
-          console.error("❌ Task object:", task);
-          showToast('error', 'Task Error', 'Task ID is missing - Cannot open details.');
-          return;
-        }
-
-        // Enhanced modal content matching the exact image UI
-        // Correct modal content creation - replace in your loadTaskFeed() View Details event listener
-        // Enhanced modal content matching the exact image UI
-        contentBox.innerHTML = `
-          <button class="close-popup" aria-label="Close popup">×</button>
-          <h2>${task.title}</h2>
-          <div class="tags" style="margin: 12px 0;">
-            ${task.tags.map(tag => `<span class="tag" style="background: #6366f1; color: white; padding: 4px 12px; border-radius: 20px; font-size: 12px; margin-right: 8px;">${tag}</span>`).join("")}
-          </div>
-          <p><strong>Description:</strong> ${task.description}</p>
-          <p><strong>Location:</strong> ${task.location || 'Not specified'}</p>
-          <p><strong>Deadline:</strong> ${task.deadline || task.time || '2024-01-15T14:30:00'}</p>
-          <p><strong>Posted By:</strong> ${posterName}</p>
-          <p><strong>Email:</strong> <a href="mailto:${posterEmail}" style="color: #6366f1; text-decoration: none;">${posterEmail}</a></p>
-          <div class="popup-actions" style="margin-top: 20px; text-align: right;">
-            <button class="btn-blue accept-task-btn" data-task-id="${taskId}" style="background: #6366f1; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer;">Accept Task</button>
-          </div>
-        `;
-
-        // Accept task button with debugging
-        const acceptBtn = contentBox.querySelector(".accept-task-btn");
-        if (acceptBtn) {
-          acceptBtn.addEventListener("click", async (e) => {
-            console.log("🎯 Accept button clicked");
-            const buttonTaskId = e.target.getAttribute('data-task-id');
-            console.log("✅ Calling acceptTask with ID:", buttonTaskId);
-            
-            await acceptTask(buttonTaskId);
-          });
-        } else {
-          console.error("❌ Accept button not found after popup creation");
-        }
-
-        popup.classList.remove("hidden");
-        console.log("📦 Popup opened with task details.");
-      });
-    });
-
-    // Direct Report listeners
-    document.querySelectorAll(".report-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const taskId = btn.dataset.taskId;
-        const userId = btn.dataset.userId;
-        showReportModal(taskId, userId);
-      });
-    });
+    // Show load more button if there are more results
+    if (hasMore && data.next_page_token) {
+      const loadMoreBtn = `
+        <div class="load-more-container" style="text-align: center; margin: 30px 0;">
+          <button class="load-more-btn" onclick="loadMoreResults('${data.next_page_token}')" 
+                  style="background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; padding: 12px 24px; border-radius: 8px; cursor: pointer; font-weight: 500; transition: all 0.2s;">
+            Load More Tasks (${totalResults - tasks.length} remaining)
+          </button>
+        </div>
+      `;
+      list.insertAdjacentHTML("beforeend", loadMoreBtn);
+    }
 
   } catch (err) {
+    if (err.name === 'AbortError') {
+      console.log("🚫 Search request was cancelled");
+      return;
+    }
+    
     console.error("🔥 Error loading tasks:", err);
-    list.innerHTML = `<p style="color:red">⚠️ Failed to load tasks: ${err.message}</p>`;
-    showToast('error', 'Task Feed Error', 'Failed to load tasks. Please refresh the page.');
+    
+    // Better error handling with user-friendly messages
+    let errorMessage = "Failed to load tasks. Please try again.";
+    
+    if (err.message.includes("Search query must be")) {
+      errorMessage = err.message;
+    } else if (err.message.includes("network") || err.message.includes("fetch")) {
+      errorMessage = "Network error. Please check your connection and try again.";
+    } else if (err.message.includes("401")) {
+      errorMessage = "Authentication error. Please refresh and log in again.";
+    }
+    
+    list.innerHTML = `
+      <div class="error-container" style="text-align: center; padding: 40px 20px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 8px; margin: 20px 0;">
+        <div style="font-size: 32px; margin-bottom: 12px;">⚠️</div>
+        <h3 style="color: #dc2626; margin-bottom: 8px;">Error Loading Tasks</h3>
+        <p style="color: #991b1b; margin-bottom: 16px;">${errorMessage}</p>
+        <button onclick="location.reload()" style="background: #dc2626; color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
+          Refresh Page
+        </button>
+      </div>
+    `;
+    
+    if (typeof showToast === 'function') {
+      showToast('error', 'Task Loading Failed', errorMessage);
+    }
   } finally {
     isLoadingTaskFeed = false;
+    searchAbortController = null;
+    
+    // Hide loading states
+    if (loadingElement) {
+      loadingElement.classList.add("hidden");
+    }
   }
 }
+
+// Enhanced task card creation with better design and search highlighting
+// Enhanced task card with classic design but modern improvements
+// Simplified task card with truncated description
+// Professional and simplified task card design
+function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
+  const searchClass = isSearchResult ? 'search-result' : '';
+  const highlightTitle = isSearchResult ? highlightSearchTerms(task.title, currentSearchQuery) : task.title;
+  const highlightDescription = isSearchResult ? highlightSearchTerms(task.description, currentSearchQuery) : task.description;
+  
+  // Enhanced tags with better styling
+  const tagsHTML = task.tags.map(tag => 
+    `<span class="task-tag">${isSearchResult ? highlightSearchTerms(tag, currentSearchQuery) : tag}</span>`
+  ).join('');
+  
+  // Truncate description to specific length (150 characters)
+  const maxDescLength = 150;
+  let displayDescription = highlightDescription;
+  let showReadMore = false;
+  
+  if (task.description.length > maxDescLength) {
+    displayDescription = isSearchResult ? 
+      highlightSearchTerms(task.description.substring(0, maxDescLength), currentSearchQuery) + '...' :
+      task.description.substring(0, maxDescLength) + '...';
+    showReadMore = true;
+  }
+  
+  // Better time formatting
+  const timeDisplay = task.time ? 
+    `Due: ${new Date(task.time).toLocaleDateString()} at ${new Date(task.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}` : 
+    'No deadline specified';
+    
+  const locationDisplay = task.location ? 
+    (isSearchResult ? highlightSearchTerms(task.location, currentSearchQuery) : task.location) : 
+    'Location flexible';
+  
+  // Animation delay for staggered entrance
+  const animationDelay = Math.min(index * 80, 600);
+  
+  return `
+    <div class="task-card ${searchClass}" style="animation-delay: ${animationDelay}ms;">
+      <!-- Task Status Badge -->
+      <div class="task-status-badge">
+        <span class="status-indicator open">AVAILABLE</span>
+        ${isSearchResult && task._relevance_score ? 
+          `<span class="match-score">${Math.round(task._relevance_score * 10)}% match</span>` : ''
+        }
+      </div>
+      
+      <!-- Task Header Section -->
+      <div class="task-header-section">
+        <div class="task-title-area">
+          <h3 class="task-title">${highlightTitle}</h3>
+        </div>
+      </div>
+      
+      <!-- Task Content Section -->
+      <div class="task-content-section">
+        <div class="task-description">
+          ${displayDescription}
+          ${showReadMore ? `<span class="read-more-hint">Read more in details...</span>` : ''}
+        </div>
+        
+        <div class="task-metadata">
+          <div class="metadata-row">
+            <div class="metadata-item location-item">
+              <span class="meta-icon">📍</span>
+              <span class="meta-value">${locationDisplay}</span>
+            </div>
+          </div>
+          
+          <div class="metadata-row">
+            <div class="metadata-item time-item">
+              <span class="meta-icon">⏰</span>
+              <span class="meta-value">${timeDisplay}</span>
+            </div>
+          </div>
+          
+          <div class="metadata-row">
+            <div class="metadata-item poster-item">
+              <span class="meta-icon">👤</span>
+              <span class="meta-value poster-name">Posted by ${task.posterDetails.fullName}</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Tags Section with better alignment -->
+        <div class="task-tags-section">
+          <div class="task-tags">
+            ${tagsHTML}
+          </div>
+        </div>
+      </div>
+      
+      <!-- Enhanced Footer Section -->
+      <div class="task-footer-section">
+        <div class="task-stats">
+          <div class="stat-item">
+            <span class="stat-icon">👀</span>
+            <span class="stat-value">12</span>
+            <span class="stat-label">views</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-icon">💬</span>
+            <span class="stat-value">3</span>
+            <span class="stat-label">interested</span>
+          </div>
+          <div class="task-posted-time">
+            <span class="posted-time">Posted 2 hours ago</span>
+          </div>
+        </div>
+        
+        <!-- Main Action Buttons - Simplified -->
+        <div class="task-main-actions">
+          <button class="btn-primary view-details-btn" 
+                  data-task='${JSON.stringify(task)}' 
+                  data-poster-name='${task.posterDetails.fullName}'
+                  data-poster-email='${task.posterDetails.email}'>
+            View Details
+          </button>
+          <button class="btn-secondary report-btn" 
+                  data-task-id='${task.task_id}' 
+                  data-user-id='${task.posted_by}'>
+            Report
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+
+// Add this missing function
+function highlightSearchTerms(text, query) {
+  if (!text || !query) return text;
+  
+  try {
+    // Split query into individual terms and clean them
+    const terms = query.toLowerCase().split(/\s+/).filter(term => term.length > 0);
+    let highlightedText = text;
+    
+    // Highlight each term
+    terms.forEach(term => {
+      const regex = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      highlightedText = highlightedText.replace(regex, '<mark class="search-highlight">$1</mark>');
+    });
+    
+    return highlightedText;
+  } catch (error) {
+    console.warn('Error highlighting search terms:', error);
+    return text; // Return original text if highlighting fails
+  }
+}
+
+// Utility functions for enhanced UX
+function formatDeadline(deadline) {
+  if (!deadline) return 'No deadline';
+  
+  try {
+    const date = new Date(deadline);
+    const now = new Date();
+    const diffTime = date.getTime() - now.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) return 'Overdue';
+    if (diffDays === 0) return 'Due today';
+    if (diffDays === 1) return 'Due tomorrow';
+    if (diffDays <= 7) return `Due in ${diffDays} days`;
+    
+    return date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric',
+      year: date.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
+    });
+  } catch (error) {
+    return 'Invalid date';
+  }
+}
+
+function getTimeStatus(deadline) {
+  if (!deadline) return { icon: '📅', class: '' };
+  
+  try {
+    const date = new Date(deadline);
+    const now = new Date();
+    const diffTime = date.getTime() - now.getTime();
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    if (diffDays < 0) return { icon: '⚠️', class: 'overdue' };
+    if (diffDays <= 1) return { icon: '🔥', class: 'urgent' };
+    if (diffDays <= 3) return { icon: '⏰', class: 'soon' };
+    return { icon: '📅', class: '' };
+  } catch (error) {
+    return { icon: '📅', class: '' };
+  }
+}
+
+// Enhanced event listener setup
+function setupTaskEventListeners() {
+  // View Details listeners
+  document.querySelectorAll(".view-details-btn").forEach((btn) => {
+    btn.addEventListener("click", handleViewDetails);
+  });
+  
+  // Report listeners
+  document.querySelectorAll(".report-btn").forEach((btn) => {
+    btn.addEventListener("click", handleReportTask);
+  });
+  
+  // Add hover effects
+  document.querySelectorAll(".task-card").forEach((card) => {
+    card.addEventListener("mouseenter", () => {
+      card.style.transform = "translateY(-2px)";
+      card.style.boxShadow = "0 4px 12px rgba(0, 0, 0, 0.1)";
+    });
+    
+    card.addEventListener("mouseleave", () => {
+      card.style.transform = "translateY(0)";
+      card.style.boxShadow = "0 2px 4px rgba(0, 0, 0, 0.05)";
+    });
+  });
+}
+
+// Handle view details (keep your original logic)
+function handleViewDetails(e) {
+  const btn = e.target;
+  console.log("👀 View Details clicked.");
+  
+  const taskData = btn.dataset.task;
+  const posterName = btn.dataset.posterName;
+  const posterEmail = btn.dataset.posterEmail;
+  
+  let task;
+  try {
+    task = JSON.parse(taskData);
+  } catch (parseError) {
+    console.error("❌ Failed to parse task data:", parseError);
+    showToast('error', 'Task Error', 'Unable to load task details.');
+    return;
+  }
+
+  const popup = document.getElementById("popup-modal");
+  const contentBox = popup.querySelector(".popup-content");
+  
+  const taskId = task.task_id;
+  if (!taskId) {
+    console.error("❌ No valid task ID found");
+    showToast('error', 'Task Error', 'Task ID is missing.');
+    return;
+  }
+
+  // Enhanced modal content with better design
+  contentBox.innerHTML = `
+    <button class="close-popup" aria-label="Close popup">×</button>
+    <div class="modal-header" style="margin-bottom: 20px;">
+      <h2 style="margin: 0 0 12px 0; color: #1f2937; font-size: 24px; font-weight: 600;">${highlightSearchTerms(task.title, currentSearchQuery)}</h2>
+      <div class="tags" style="display: flex; flex-wrap: wrap; gap: 8px;">
+        ${task.tags.map(tag => `<span class="tag" style="background: #6366f1; color: white; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;">${highlightSearchTerms(tag, currentSearchQuery)}</span>`).join("")}
+      </div>
+    </div>
+    
+    <div class="modal-content" style="margin-bottom: 24px;">
+      <div style="margin-bottom: 16px;">
+        <strong style="color: #374151;">Description:</strong>
+        <p style="margin: 4px 0 0 0; color: #4b5563; line-height: 1.6;">${highlightSearchTerms(task.description, currentSearchQuery)}</p>
+      </div>
+      
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 16px;">
+        <div>
+          <strong style="color: #374151;">Location:</strong>
+          <p style="margin: 4px 0 0 0; color: #4b5563;">${highlightSearchTerms(task.location || 'Not specified', currentSearchQuery)}</p>
+        </div>
+        <div>
+          <strong style="color: #374151;">Deadline:</strong>
+          <p style="margin: 4px 0 0 0; color: #4b5563;">${formatDeadline(task.deadline || task.time)}</p>
+        </div>
+      </div>
+      
+      <div style="background: #f9fafb; padding: 16px; border-radius: 8px;">
+        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+          <div style="width: 40px; height: 40px; background: #6366f1; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600;">
+            ${posterName.split(' ').map(n => n[0]).join('').substring(0, 2)}
+          </div>
+          <div>
+            <div style="font-weight: 600; color: #1f2937;">${posterName}</div>
+            <div style="font-size: 14px; color: #6b7280;">${posterEmail}</div>
+          </div>
+        </div>
+      </div>
+      
+      ${isSearchMode && task._relevance_score ? 
+        `<div style="margin-top: 12px; padding: 8px 12px; background: #ecfdf5; border-radius: 6px; font-size: 14px;">
+          <strong style="color: #065f46;">Match Score:</strong> 
+          <span style="color: #047857;">${task._relevance_score.toFixed(1)}/10 (${Math.round(task._relevance_score * 10)}% relevance)</span>
+        </div>` : ''
+      }
+    </div>
+    
+    <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
+      <button class="btn-secondary" onclick="document.getElementById('popup-modal').classList.add('hidden')" 
+              style="background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
+        Close
+      </button>
+      <button class="btn-blue accept-task-btn" data-task-id="${taskId}" 
+              style="background: #6366f1; color: white; border: none; padding: 10px 24px; border-radius: 6px; cursor: pointer; font-weight: 500;">
+        Accept Task
+      </button>
+    </div>
+  `;
+
+  // Accept task button handler
+  const acceptBtn = contentBox.querySelector(".accept-task-btn");
+  if (acceptBtn) {
+    acceptBtn.addEventListener("click", async (e) => {
+      const buttonTaskId = e.target.getAttribute('data-task-id');
+      await acceptTask(buttonTaskId);
+    });
+  }
+
+  popup.classList.remove("hidden");
+}
+
+// Handle report task
+function handleReportTask(e) {
+  const btn = e.target;
+  const taskId = btn.dataset.taskId;
+  const userId = btn.dataset.userId;
+  
+  if (typeof showReportModal === 'function') {
+    showReportModal(taskId, userId);
+  } else {
+    showToast('info', 'Report Feature', 'Report functionality will be available soon.');
+  }
+}
+
+// Global helper functions
+function showAllTasks() {
+  clearSearch();
+  loadTaskFeed();
+}
+
+function loadMoreResults(pageToken) {
+  // Implement pagination if needed
+  console.log('Load more with token:', pageToken);
+  showToast('info', 'Load More', 'Pagination feature coming soon!');
+}
+
+// ========== SEARCH FUNCTIONALITY ==========
+
+// Global search suggestion data
+let searchSuggestionsCache = null;
+let searchDebounceTimer = null;
+
+// Initialize search functionality
+function initializeSearch() {
+  console.log("🔍 Initializing search functionality...");
+  
+  const searchInput = document.getElementById('main-search-input');
+  const searchBtn = document.getElementById('search-btn');
+  const clearBtn = document.getElementById('clear-search-btn');
+  const filtersToggle = document.getElementById('filters-toggle');
+  const advancedFilters = document.getElementById('advanced-filters');
+  const applyFiltersBtn = document.getElementById('apply-filters-btn');
+  const clearFiltersBtn = document.getElementById('clear-filters-btn');
+  const sortSelect = document.getElementById('sort-select');
+  
+  if (!searchInput) {
+    console.warn("Search input not found - skipping search initialization");
+    return;
+  }
+  
+  // Search input event listeners
+  searchInput.addEventListener('input', handleSearchInput);
+  searchInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      performSearch();
+    }
+  });
+  searchInput.addEventListener('focus', showSearchSuggestions);
+  
+  // Search button
+  if (searchBtn) {
+    searchBtn.addEventListener('click', performSearch);
+  }
+  
+  // Clear search button
+  if (clearBtn) {
+    clearBtn.addEventListener('click', clearSearch);
+  }
+  
+  // Filters toggle
+  if (filtersToggle) {
+    filtersToggle.addEventListener('click', toggleAdvancedFilters);
+  }
+  
+  // Filter buttons
+  if (applyFiltersBtn) {
+    applyFiltersBtn.addEventListener('click', performSearch);
+  }
+  
+  if (clearFiltersBtn) {
+    clearFiltersBtn.addEventListener('click', clearAllFilters);
+  }
+  
+  // Sort selection
+  if (sortSelect) {
+    sortSelect.addEventListener('change', (e) => {
+      currentSortBy = e.target.value;
+      if (isSearchMode) {
+        performSearch();
+      }
+    });
+  }
+  
+  // Tags input functionality
+  initializeTagsInput();
+  
+  // Load initial suggestions
+  loadSearchSuggestions();
+  
+  // Close suggestions when clicking outside
+  document.addEventListener('click', (e) => {
+    const suggestions = document.getElementById('search-suggestions');
+    if (suggestions && !searchInput.contains(e.target) && !suggestions.contains(e.target)) {
+      suggestions.classList.add('hidden');
+    }
+  });
+  
+  console.log("✅ Search functionality initialized");
+}
+
+// Handle search input with debouncing
+// Enhanced search input handler with real-time feedback
+function handleSearchInput(e) {
+  const query = e.target.value.trim();
+  const clearBtn = document.getElementById('clear-search-btn');
+  const searchInput = e.target;
+  
+  // Show/hide clear button with animation
+  if (clearBtn) {
+    if (query.length > 0) {
+      clearBtn.classList.remove('hidden');
+      clearBtn.style.opacity = '1';
+      clearBtn.style.transform = 'scale(1)';
+    } else {
+      clearBtn.style.opacity = '0';
+      clearBtn.style.transform = 'scale(0.8)';
+      setTimeout(() => clearBtn.classList.add('hidden'), 150);
+    }
+  }
+  
+  // Visual feedback for search input
+  if (query.length >= 2) {
+    searchInput.classList.add('searching');
+  } else {
+    searchInput.classList.remove('searching');
+  }
+  
+  // Enhanced debounced suggestions with loading state
+  clearTimeout(searchDebounceTimer);
+  searchDebounceTimer = setTimeout(async () => {
+    if (query.length >= 2) {
+      showSearchLoading(true);
+      await updateSearchSuggestions(query);
+      showSearchLoading(false);
+      
+      // Auto-search if user pauses typing for 1 second
+      clearTimeout(autoSearchTimer);
+      autoSearchTimer = setTimeout(() => {
+        if (document.activeElement === searchInput && query === searchInput.value.trim()) {
+          performSearch();
+        }
+      }, 1000);
+    } else {
+      hideSearchSuggestions();
+    }
+  }, 300);
+}
+
+// Validate search input
+function validateSearchInput(query) {
+  if (!query || typeof query !== 'string') {
+    return { valid: false, message: "Search query is required" };
+  }
+  
+  const trimmedQuery = query.trim();
+  
+  if (trimmedQuery.length === 0) {
+    return { valid: false, message: "Search query cannot be empty" };
+  }
+  
+  if (trimmedQuery.length > 200) {
+    return { valid: false, message: "Search query is too long (max 200 characters)" };
+  }
+  
+  return { valid: true, query: trimmedQuery };
+}
+
+// Perform search
+// Perform search
+async function performSearch() {
+  const searchInput = document.getElementById('main-search-input');
+  const query = searchInput ? searchInput.value.trim() : '';
+  
+  console.log("🔍 Performing search with query:", query);
+  
+  // Don't perform search if query is empty or too short
+  if (!query || query.length < 1) {
+    console.log("❌ Search query too short or empty, loading all open tasks instead");
+    // Load regular open tasks if no search query
+    await loadTaskFeed();
+    return;
+  }
+  
+  // Gather filters
+  const filters = gatherSearchFilters();
+  
+  // Build search parameters - ONLY search when there's an actual query
+  const searchParams = {
+    query: query, // Always include the query
+    filters: Object.keys(filters).length > 0 ? filters : null,
+    sort_by: currentSortBy,
+    limit: 50,
+    include_suggestions: true
+  };
+  
+  console.log("📋 Search parameters:", searchParams);
+  
+  // Update UI state
+  updateFiltersToggleButton();
+  hideSearchSuggestions();
+  
+  // Perform the search with the query
+  await loadTaskFeed(searchParams);
+}
+
+
+// Gather search filters from form
+function gatherSearchFilters() {
+  const filters = {};
+  
+  // Tags filter
+  const selectedTags = Array.from(document.querySelectorAll('#selected-tags .selected-tag'))
+    .map(tag => tag.textContent.replace('×', '').trim());
+  if (selectedTags.length > 0) {
+    filters.tags = selectedTags;
+  }
+  
+  // Location filter
+  const locationInput = document.getElementById('location-filter');
+  if (locationInput && locationInput.value.trim()) {
+    filters.location = locationInput.value.trim();
+  }
+  
+  // Date range filters
+  const dateFromInput = document.getElementById('date-from-filter');
+  const dateToInput = document.getElementById('date-to-filter');
+  
+  if (dateFromInput && dateFromInput.value) {
+    filters.date_from = dateFromInput.value + 'T00:00:00';
+  }
+  
+  if (dateToInput && dateToInput.value) {
+    filters.date_to = dateToInput.value + 'T23:59:59';
+  }
+  
+  // Time filter
+  const timeFilter = document.querySelector('input[name="time-filter"]:checked');
+  if (timeFilter && timeFilter.value !== 'all') {
+    filters.has_time = timeFilter.value === 'with-time';
+  }
+  
+  return filters;
+}
+
+// Clear search
+// Clear search
+function clearSearch() {
+  const searchInput = document.getElementById('main-search-input');
+  const clearBtn = document.getElementById('clear-search-btn');
+  
+  if (searchInput) {
+    searchInput.value = '';
+  }
+  
+  if (clearBtn) {
+    clearBtn.classList.add('hidden');
+  }
+  
+  // Reset to regular task feed (open tasks only)
+  currentSearchQuery = '';
+  isSearchMode = false;
+  hideSearchSuggestions();
+  
+  console.log("🧹 Search cleared, loading all open tasks");
+  loadTaskFeed(); // This will load regular open tasks, not search
+}
+
+// Toggle advanced filters
+function toggleAdvancedFilters() {
+  const filtersToggle = document.getElementById('filters-toggle');
+  const advancedFilters = document.getElementById('advanced-filters');
+  
+  if (advancedFilters && filtersToggle) {
+    const isHidden = advancedFilters.classList.contains('hidden');
+    
+    if (isHidden) {
+      advancedFilters.classList.remove('hidden');
+      filtersToggle.classList.add('active');
+    } else {
+      advancedFilters.classList.add('hidden');
+      filtersToggle.classList.remove('active');
+    }
+  }
+}
+
+// Clear all filters
+function clearAllFilters() {
+  // Clear text inputs
+  const inputs = document.querySelectorAll('.filter-input, .date-filter');
+  inputs.forEach(input => input.value = '');
+  
+  // Clear selected tags
+  const selectedTagsContainer = document.getElementById('selected-tags');
+  if (selectedTagsContainer) {
+    selectedTagsContainer.innerHTML = '';
+  }
+  
+  // Reset radio buttons
+  const allRadio = document.querySelector('input[name="time-filter"][value="all"]');
+  if (allRadio) {
+    allRadio.checked = true;
+  }
+  
+  // Reset sort
+  const sortSelect = document.getElementById('sort-select');
+  if (sortSelect) {
+    sortSelect.value = 'relevance';
+    currentSortBy = 'relevance';
+  }
+  
+  // Clear filter state
+  currentSearchFilters = {};
+  
+  // Update UI
+  updateFiltersToggleButton();
+  
+  // Re-run search if in search mode
+  if (isSearchMode) {
+    performSearch();
+  }
+}
+
+// Update filters toggle button with active count
+function updateFiltersToggleButton() {
+  const filtersToggle = document.getElementById('filters-toggle');
+  const activeFiltersCount = document.getElementById('active-filters-count');
+  
+  if (!filtersToggle || !activeFiltersCount) return;
+  
+  const filters = gatherSearchFilters();
+  const activeCount = Object.keys(filters).length;
+  
+  if (activeCount > 0) {
+    activeFiltersCount.textContent = activeCount;
+    activeFiltersCount.classList.remove('hidden');
+  } else {
+    activeFiltersCount.classList.add('hidden');
+  }
+}
+
+// Initialize tags input functionality
+function initializeTagsInput() {
+  const tagsInput = document.getElementById('tags-filter');
+  const selectedTagsContainer = document.getElementById('selected-tags');
+  
+  if (!tagsInput || !selectedTagsContainer) return;
+  
+  tagsInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault();
+      
+      const tagValue = tagsInput.value.trim();
+      if (tagValue && !isTagAlreadySelected(tagValue)) {
+        addSelectedTag(tagValue);
+        tagsInput.value = '';
+      }
+    }
+  });
+  
+  tagsInput.addEventListener('blur', (e) => {
+    const tagValue = e.target.value.trim();
+    if (tagValue && !isTagAlreadySelected(tagValue)) {
+      addSelectedTag(tagValue);
+      tagsInput.value = '';
+    }
+  });
+}
+
+// Check if tag is already selected
+function isTagAlreadySelected(tagValue) {
+  const existingTags = document.querySelectorAll('#selected-tags .selected-tag');
+  return Array.from(existingTags).some(tag => 
+    tag.textContent.replace('×', '').trim().toLowerCase() === tagValue.toLowerCase()
+  );
+}
+
+// Add selected tag
+function addSelectedTag(tagValue) {
+  const selectedTagsContainer = document.getElementById('selected-tags');
+  if (!selectedTagsContainer) return;
+  
+  const tagElement = document.createElement('div');
+  tagElement.className = 'selected-tag';
+  tagElement.innerHTML = `
+    ${tagValue}
+    <button class="remove-tag" type="button">×</button>
+  `;
+  
+  // Add remove functionality
+  tagElement.querySelector('.remove-tag').addEventListener('click', () => {
+    tagElement.remove();
+    updateFiltersToggleButton();
+  });
+  
+  selectedTagsContainer.appendChild(tagElement);
+  updateFiltersToggleButton();
+}
+
+// Load search suggestions
+async function loadSearchSuggestions() {
+  try {
+    const suggestions = await apiRequest('/tasks/search/suggestions');
+    searchSuggestionsCache = suggestions;
+    console.log("📋 Search suggestions loaded:", suggestions);
+  } catch (error) {
+    console.warn("Failed to load search suggestions:", error);
+    searchSuggestionsCache = { tags: [], locations: [], terms: [] };
+  }
+}
+
+// Show search suggestions
+function showSearchSuggestions() {
+  const suggestions = document.getElementById('search-suggestions');
+  const searchInput = document.getElementById('main-search-input');
+  
+  if (!suggestions || !searchInput || !searchSuggestionsCache) return;
+  
+  const query = searchInput.value.trim().toLowerCase();
+  
+  // Update suggestions content
+  updateSuggestionsContent(query);
+  
+  // Show suggestions
+  suggestions.classList.remove('hidden');
+}
+
+// Hide search suggestions
+function hideSearchSuggestions() {
+  const suggestions = document.getElementById('search-suggestions');
+  if (suggestions) {
+    suggestions.classList.add('hidden');
+  }
+}
+
+// Update suggestions content based on query
+function updateSuggestionsContent(query = '') {
+  const tagSuggestions = document.getElementById('tag-suggestions');
+  const termSuggestions = document.getElementById('term-suggestions');
+  
+  if (!tagSuggestions || !termSuggestions || !searchSuggestionsCache) return;
+  
+  // Filter and display tag suggestions
+  const filteredTags = searchSuggestionsCache.tags
+    .filter(tag => !query || tag.toLowerCase().includes(query))
+    .slice(0, 8);
+  
+  tagSuggestions.innerHTML = '';
+  filteredTags.forEach(tag => {
+    const chip = document.createElement('div');
+    chip.className = 'suggestion-chip';
+    chip.textContent = tag;
+    chip.addEventListener('click', () => applySuggestion(tag));
+    tagSuggestions.appendChild(chip);
+  });
+  
+  // Filter and display term suggestions
+  const filteredTerms = searchSuggestionsCache.terms
+    .filter(term => !query || term.toLowerCase().includes(query))
+    .slice(0, 8);
+  
+  termSuggestions.innerHTML = '';
+  filteredTerms.forEach(term => {
+    const chip = document.createElement('div');
+    chip.className = 'suggestion-chip';
+    chip.textContent = term;
+    chip.addEventListener('click', () => applySuggestion(term));
+    termSuggestions.appendChild(chip);
+  });
+}
+
+// Update suggestions based on query
+// Enhanced suggestions with better UX and keyboard navigation
+async function updateSearchSuggestions(query) {
+  try {
+    const suggestions = await apiRequest(`/tasks/search/suggestions?query=${encodeURIComponent(query)}`);
+    
+    const tagSuggestions = document.getElementById('tag-suggestions');
+    const termSuggestions = document.getElementById('term-suggestions');
+    const locationsSection = document.getElementById('location-suggestions') || createLocationSuggestionsSection();
+    
+    // Enhanced tag suggestions with context
+    if (tagSuggestions && suggestions.tags) {
+      tagSuggestions.innerHTML = '';
+      suggestions.tags.slice(0, 8).forEach((tag, index) => {
+        const chip = document.createElement('div');
+        chip.className = 'suggestion-chip enhanced';
+        chip.innerHTML = `
+          <span class="chip-icon">🏷️</span>
+          <span class="chip-text">${highlightMatchingText(tag, query)}</span>
+          <span class="chip-shortcut">⏎</span>
+        `;
+        chip.setAttribute('data-index', index);
+        chip.addEventListener('click', () => applySuggestion(tag));
+        chip.addEventListener('mouseenter', () => setActiveSuggestion(chip));
+        tagSuggestions.appendChild(chip);
+      });
+    }
+    
+    // Enhanced term suggestions
+    if (termSuggestions && suggestions.terms) {
+      termSuggestions.innerHTML = '';
+      suggestions.terms.slice(0, 8).forEach((term, index) => {
+        const chip = document.createElement('div');
+        chip.className = 'suggestion-chip enhanced';
+        chip.innerHTML = `
+          <span class="chip-icon">🔍</span>
+          <span class="chip-text">${highlightMatchingText(term, query)}</span>
+          <span class="chip-shortcut">⏎</span>
+        `;
+        chip.setAttribute('data-index', index + (suggestions.tags?.length || 0));
+        chip.addEventListener('click', () => applySuggestion(term));
+        chip.addEventListener('mouseenter', () => setActiveSuggestion(chip));
+        termSuggestions.appendChild(chip);
+      });
+    }
+    
+    // Location suggestions (new feature)
+    if (suggestions.locations && suggestions.locations.length > 0) {
+      updateLocationSuggestions(suggestions.locations, query);
+    }
+    
+    // Show suggestions with animation
+    const suggestionsContainer = document.getElementById('search-suggestions');
+    if (suggestionsContainer) {
+      const hasResults = (suggestions.tags?.length || 0) + (suggestions.terms?.length || 0) + (suggestions.locations?.length || 0) > 0;
+      
+      if (hasResults) {
+        suggestionsContainer.classList.remove('hidden');
+        suggestionsContainer.style.opacity = '0';
+        suggestionsContainer.style.transform = 'translateY(-10px)';
+        
+        setTimeout(() => {
+          suggestionsContainer.style.opacity = '1';
+          suggestionsContainer.style.transform = 'translateY(0)';
+        }, 10);
+        
+        // Set first suggestion as active for keyboard navigation
+        const firstChip = suggestionsContainer.querySelector('.suggestion-chip');
+        if (firstChip) {
+          setActiveSuggestion(firstChip);
+        }
+      } else {
+        hideSearchSuggestions();
+      }
+    }
+    
+  } catch (error) {
+    console.warn("Failed to update search suggestions:", error);
+    hideSearchSuggestions();
+  }
+}
+
+// Helper function to highlight matching text
+function highlightMatchingText(text, query) {
+  if (!query) return text;
+  
+  const regex = new RegExp(`(${query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+  return text.replace(regex, '<strong class="highlight">$1</strong>');
+}
+
+// Helper function to manage active suggestion state
+function setActiveSuggestion(chip) {
+  // Remove active class from all chips
+  document.querySelectorAll('.suggestion-chip').forEach(c => c.classList.remove('active'));
+  
+  // Add active class to current chip
+  chip.classList.add('active');
+  currentActiveSuggestion = chip;
+}
+
+// Apply suggestion to search
+function applySuggestion(suggestion) {
+  const searchInput = document.getElementById('main-search-input');
+  if (searchInput) {
+    searchInput.value = suggestion;
+    hideSearchSuggestions();
+    performSearch();
+  }
+}
+
+// Handle keyboard navigation in search
+function handleSearchKeyNavigation(e) {
+  const suggestions = document.getElementById('search-suggestions');
+  if (!suggestions || suggestions.classList.contains('hidden')) return;
+  
+  const suggestionChips = suggestions.querySelectorAll('.suggestion-chip');
+  const currentFocus = suggestions.querySelector('.suggestion-chip:focus');
+  let focusIndex = Array.from(suggestionChips).indexOf(currentFocus);
+  
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      focusIndex = Math.min(focusIndex + 1, suggestionChips.length - 1);
+      if (suggestionChips[focusIndex]) {
+        suggestionChips[focusIndex].focus();
+      }
+      break;
+      
+    case 'ArrowUp':
+      e.preventDefault();
+      focusIndex = Math.max(focusIndex - 1, 0);
+      if (suggestionChips[focusIndex]) {
+        suggestionChips[focusIndex].focus();
+      }
+      break;
+      
+    case 'Escape':
+      hideSearchSuggestions();
+      document.getElementById('main-search-input')?.focus();
+      break;
+  }
+}
+
+// Search analytics (optional - for monitoring)
+function logSearchAnalytics(query, filters, resultsCount, searchTime) {
+  // Log search for analytics (you can extend this)
+  console.log('🔍 Search Analytics:', {
+    query,
+    filters,
+    resultsCount,
+    searchTime,
+    timestamp: new Date().toISOString()
+  });
+  
+  // You could send this to your analytics endpoint
+  // apiRequest('/tasks/search/analytics', { method: 'POST', body: JSON.stringify(analyticsData) });
+}
+
+// Export search functions for global use
+window.initializeSearch = initializeSearch;
+window.performSearch = performSearch;
+window.clearSearch = clearSearch;
+window.loadSearchSuggestions = loadSearchSuggestions;
+
+
 
 // ========== RATING SYSTEM FUNCTIONALITY ==========
 // Global variables for pagination
@@ -1872,6 +2973,219 @@ function createReviewCard(rating, type = 'received') {
       </div>
     </div>
   `;
+}
+
+// Missing function: Show search facets for filtering
+function showSearchFacets(facets) {
+  const facetsContainer = document.getElementById('search-facets-container') || createFacetsContainer();
+  
+  if (!facetsContainer || !facets || facets.length === 0) {
+    // Hide facets if container exists
+    if (facetsContainer) {
+      facetsContainer.style.display = 'none';
+    }
+    return;
+  }
+  
+  // Clear existing facets
+  facetsContainer.innerHTML = '';
+  
+  // Create facet header
+  const facetHeader = document.createElement('div');
+  facetHeader.className = 'facets-header';
+  facetHeader.innerHTML = '<h4>Filter Results</h4>';
+  facetsContainer.appendChild(facetHeader);
+  
+  // Create facets
+  facets.forEach(facet => {
+    const facetElement = document.createElement('div');
+    facetElement.className = 'search-facet';
+    
+    const facetTitle = document.createElement('h5');
+    facetTitle.className = 'facet-title';
+    facetTitle.textContent = facet.name.charAt(0).toUpperCase() + facet.name.slice(1);
+    facetElement.appendChild(facetTitle);
+    
+    const facetValues = document.createElement('div');
+    facetValues.className = 'facet-values';
+    
+    facet.values.forEach(value => {
+      const valueElement = document.createElement('button');
+      valueElement.className = 'facet-value-btn';
+      valueElement.innerHTML = `
+        <span class="facet-label">${value.label}</span>
+        <span class="facet-count">(${value.count})</span>
+      `;
+      
+      valueElement.addEventListener('click', () => {
+        applyFacetFilter(facet.name, value.value);
+      });
+      
+      facetValues.appendChild(valueElement);
+    });
+    
+    facetElement.appendChild(facetValues);
+    facetsContainer.appendChild(facetElement);
+  });
+  
+  // Show facets container
+  facetsContainer.style.display = 'block';
+}
+
+// Helper function to create facets container if it doesn't exist
+function createFacetsContainer() {
+  const searchSection = document.querySelector('.search-section');
+  if (!searchSection) return null;
+  
+  let facetsContainer = document.getElementById('search-facets-container');
+  if (!facetsContainer) {
+    facetsContainer = document.createElement('div');
+    facetsContainer.id = 'search-facets-container';
+    facetsContainer.className = 'search-facets-container';
+    searchSection.appendChild(facetsContainer);
+  }
+  
+  return facetsContainer;
+}
+
+// Apply facet filter when user clicks on a facet value
+function applyFacetFilter(facetName, facetValue) {
+  console.log(`🔍 Applying facet filter: ${facetName} = ${facetValue}`);
+  
+  // Apply the filter based on facet type
+  switch(facetName) {
+    case 'tags':
+      // Add to tags filter
+      const tagsInput = document.getElementById('tags-filter');
+      if (tagsInput && !isTagAlreadySelected(facetValue)) {
+        addSelectedTag(facetValue);
+      }
+      break;
+      
+    case 'location':
+      // Set location filter
+      const locationInput = document.getElementById('location-filter');
+      if (locationInput) {
+        locationInput.value = facetValue;
+      }
+      break;
+      
+    case 'has_time':
+      // Set time filter
+      const timeRadio = document.querySelector(`input[name="time-filter"][value="${facetValue ? 'with-time' : 'no-time'}"]`);
+      if (timeRadio) {
+        timeRadio.checked = true;
+      }
+      break;
+  }
+  
+  // Perform new search with updated filters
+  performSearch();
+}
+
+// Enhanced search results with highlighting and better formatting
+function updateSearchSummary(searchResponse, searchTime) {
+  const summaryElement = document.getElementById('search-summary');
+  if (!summaryElement) return;
+  
+  const { metadata, tasks, suggestions, facets } = searchResponse;
+  const resultsCount = document.getElementById('results-count');
+  const searchQueryDisplay = document.getElementById('search-query-display');
+  const searchTimeDisplay = document.getElementById('search-time');
+  const activeFiltersDisplay = document.getElementById('active-filters-display');
+  
+  // Update results count with animation
+  if (resultsCount) {
+    resultsCount.style.transform = 'scale(1.2)';
+    resultsCount.textContent = metadata.total_results || 0;
+    setTimeout(() => {
+      resultsCount.style.transform = 'scale(1)';
+    }, 150);
+  }
+  
+  // Update search query display
+  if (searchQueryDisplay && currentSearchQuery) {
+    searchQueryDisplay.innerHTML = `for "<strong>${currentSearchQuery}</strong>"`;
+    searchQueryDisplay.classList.remove('hidden');
+  } else if (searchQueryDisplay) {
+    searchQueryDisplay.classList.add('hidden');
+  }
+  
+  // Update search time with performance indicator
+  if (searchTimeDisplay) {
+    const timeColor = searchTime < 500 ? '#10b981' : searchTime < 1000 ? '#f59e0b' : '#ef4444';
+    searchTimeDisplay.innerHTML = `in <span style="color: ${timeColor}; font-weight: 600;">${searchTime}ms</span>`;
+  }
+  
+  // Update active filters display
+  if (activeFiltersDisplay) {
+    updateActiveFiltersDisplay(activeFiltersDisplay);
+  }
+  
+  // Show facets for further filtering
+  if (facets && facets.length > 0) {
+    showSearchFacets(facets);
+  }
+}
+
+// Display active filters as removable chips
+function updateActiveFiltersDisplay(container) {
+  container.innerHTML = '';
+  const filters = gatherSearchFilters();
+  
+  Object.entries(filters).forEach(([key, value]) => {
+    if (Array.isArray(value)) {
+      value.forEach(item => {
+        addFilterChip(container, key, item);
+      });
+    } else {
+      addFilterChip(container, key, value);
+    }
+  });
+}
+
+// Add individual filter chip
+function addFilterChip(container, filterType, filterValue) {
+  const chip = document.createElement('div');
+  chip.className = 'filter-chip';
+  
+  const icon = {
+    'tags': '🏷️',
+    'location': '📍',
+    'date_from': '📅',
+    'date_to': '📅',
+    'has_time': '⏰'
+  }[filterType] || '🔍';
+  
+  chip.innerHTML = `
+    <span class="chip-icon">${icon}</span>
+    <span class="chip-text">${filterValue}</span>
+    <button class="chip-remove" onclick="removeFilter('${filterType}', '${filterValue}')">×</button>
+  `;
+  
+  container.appendChild(chip);
+}
+
+// Remove specific filter and refresh search
+function removeFilter(filterType, filterValue) {
+  // Remove from UI based on filter type
+  if (filterType === 'tags') {
+    const tagChips = document.querySelectorAll('#selected-tags .selected-tag');
+    tagChips.forEach(chip => {
+      if (chip.textContent.replace('×', '').trim() === filterValue) {
+        chip.remove();
+      }
+    });
+  } else if (filterType === 'location') {
+    const locationInput = document.getElementById('location-filter');
+    if (locationInput) locationInput.value = '';
+  } else if (filterType.includes('date')) {
+    const dateInput = document.getElementById(filterType.replace('_', '-') + '-filter');
+    if (dateInput) dateInput.value = '';
+  }
+  
+  // Refresh search
+  performSearch();
 }
 
 // ========== MAIN RATINGS PAGE FUNCTIONS ==========
@@ -2500,6 +3814,137 @@ async function submitRating() {
   }
 }
 */
+
+// Global variables for enhanced search
+let autoSearchTimer = null;
+let currentActiveSuggestion = null;
+
+// Enhanced keyboard navigation for search
+function enhancedSearchKeyNavigation(e) {
+  const suggestions = document.getElementById('search-suggestions');
+  if (!suggestions || suggestions.classList.contains('hidden')) return;
+  
+  const suggestionChips = suggestions.querySelectorAll('.suggestion-chip');
+  if (suggestionChips.length === 0) return;
+  
+  let activeIndex = -1;
+  suggestionChips.forEach((chip, index) => {
+    if (chip.classList.contains('active')) {
+      activeIndex = index;
+    }
+  });
+  
+  switch (e.key) {
+    case 'ArrowDown':
+      e.preventDefault();
+      activeIndex = Math.min(activeIndex + 1, suggestionChips.length - 1);
+      setActiveSuggestion(suggestionChips[activeIndex]);
+      break;
+      
+    case 'ArrowUp':
+      e.preventDefault();
+      activeIndex = Math.max(activeIndex - 1, 0);
+      setActiveSuggestion(suggestionChips[activeIndex]);
+      break;
+      
+    case 'Enter':
+      e.preventDefault();
+      if (activeIndex >= 0 && suggestionChips[activeIndex]) {
+        const chipText = suggestionChips[activeIndex].querySelector('.chip-text');
+        if (chipText) {
+          applySuggestion(chipText.textContent.replace(/\s*⏎\s*$/, ''));
+        }
+      } else {
+        performSearch();
+      }
+      break;
+      
+    case 'Escape':
+      hideSearchSuggestions();
+      document.getElementById('main-search-input')?.focus();
+      break;
+      
+    case 'Tab':
+      if (activeIndex >= 0 && suggestionChips[activeIndex]) {
+        e.preventDefault();
+        const chipText = suggestionChips[activeIndex].querySelector('.chip-text');
+        if (chipText) {
+          applySuggestion(chipText.textContent.replace(/\s*⏎\s*$/, ''));
+        }
+      }
+      break;
+  }
+}
+
+// Show/hide search loading state
+function showSearchLoading(show) {
+  const searchInput = document.getElementById('main-search-input');
+  const searchBtn = document.getElementById('search-btn');
+  
+  if (show) {
+    if (searchInput) searchInput.classList.add('searching');
+    if (searchBtn) {
+      searchBtn.innerHTML = `
+        <div class="loading-spinner" style="width: 16px; height: 16px; border: 2px solid #e5e7eb; border-top: 2px solid #667eea;"></div>
+      `;
+    }
+  } else {
+    if (searchInput) searchInput.classList.remove('searching');
+    if (searchBtn) {
+      searchBtn.innerHTML = `
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="11" cy="11" r="8"></circle>
+          <path d="m21 21-4.35-4.35"></path>
+        </svg>
+      `;
+    }
+  }
+}
+
+// Create location suggestions section if it doesn't exist
+function createLocationSuggestionsSection() {
+  const suggestionsContainer = document.getElementById('search-suggestions');
+  if (!suggestionsContainer) return null;
+  
+  const locationSection = document.createElement('div');
+  locationSection.className = 'suggestions-section';
+  locationSection.innerHTML = `
+    <h4>Locations</h4>
+    <div id="location-suggestions" class="suggestion-chips"></div>
+  `;
+  
+  suggestionsContainer.appendChild(locationSection);
+  return locationSection.querySelector('#location-suggestions');
+}
+
+// Update location suggestions
+function updateLocationSuggestions(locations, query) {
+  const locationSuggestions = document.getElementById('location-suggestions');
+  if (!locationSuggestions) return;
+  
+  locationSuggestions.innerHTML = '';
+  locations.slice(0, 6).forEach((location, index) => {
+    const chip = document.createElement('div');
+    chip.className = 'suggestion-chip enhanced';
+    chip.innerHTML = `
+      <span class="chip-icon">📍</span>
+      <span class="chip-text">${highlightMatchingText(location, query)}</span>
+      <span class="chip-shortcut">⏎</span>
+    `;
+    chip.addEventListener('click', () => {
+      const locationInput = document.getElementById('location-filter');
+      if (locationInput) {
+        locationInput.value = location;
+        performSearch();
+      }
+    });
+    chip.addEventListener('mouseenter', () => setActiveSuggestion(chip));
+    locationSuggestions.appendChild(chip);
+  });
+}
+
+// Replace the existing handleSearchKeyNavigation function
+window.handleSearchKeyNavigation = enhancedSearchKeyNavigation;
 
 // ========== MODAL FUNCTIONS ==========
 function showFlagModal(ratingId) {
@@ -4012,9 +5457,422 @@ if (dashboardMainDelete) {
 
 initDashboardDeletePosted(); // initial run
 
+
+// NEW NEW NEW --KIER'S PART
+
+
+// ============================
+// HANDLER: Tasks Posted Popup
+// ============================
+
+
+// NEW - More flexible selector
+function setupTasksPostedPopup() {
+  const postedCard = document.querySelector("#tasks-posted") || 
+                     document.querySelector("[data-card='tasks-posted']") ||
+                     document.querySelector(".tasks-posted-card");
+  
+  if (!postedCard) {
+    // Silently return instead of warning - normal when not on dashboard
+    return;
+  }
+  
+  if (postedCard.dataset.popupBound === "true") return;
+  postedCard.dataset.popupBound = "true";
+  
+  postedCard.style.cursor = "pointer";
+  postedCard.addEventListener("click", () => {
+    showTasksPostedPopup();
+  });
+}
+
+
+function showTasksPostedPopup() {
+  const popup = document.createElement("div");
+  popup.className = "popup-overlay";
+  popup.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">📝 Your Posted Tasks</h2>
+      <div id="posted-tasks-container" class="task-list-container">
+        <p class="loading-text">Loading your posted tasks...</p>
+      </div>
+      <button class="close-popup-btn" onclick="closePopup()">X</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+
+  loadTasksPostedPopup();
+}
+
+
+// ============================
+// FETCH + RENDER: Tasks Posted (status=open only)
+// ============================
+
+
+async function fetchMyPostedTasks() {
+  const user_id = localStorage.getItem("user_id");
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=open&limit=100`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    return data.tasks || [];
+  } catch (error) {
+    console.error("❌ Error fetching posted tasks:", error);
+    return [];
+  }
+}
+
+
+async function loadTasksPostedPopup() {
+  const container = document.getElementById("posted-tasks-container");
+  container.innerHTML = "";
+
+
+  const tasks = await fetchMyPostedTasks();
+
+
+  if (tasks.length > 0) {
+    tasks.forEach((task) => {
+      const card = document.createElement("div");
+      card.className = "posted-task-card animate-slideUp";
+
+
+      card.innerHTML = `
+        <div class="task-card">
+          <div class="task-info">
+            <h3>${task.title}</h3>
+            <p class="task-desc">${task.description || "No description"}</p>
+            <div class="task-tags">
+              ${task.tags && task.tags.length > 0
+                ? task.tags.map(tag => `<span class="tag">${tag}</span>`).join("")
+                : `<span class="tag">No tags</span>`}
+            </div>
+            <p class="task-points">🪙 ${task.points || 0} pts</p>
+            <p class="task-location">📍 ${task.location || "No location specified"}</p>
+            <p class="task-time">⏰ ${task.time || "No time estimate"}</p>
+            <p class="task-status">📌 Status: <strong>${task.status}</strong></p>
+          </div>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  } else {
+    container.innerHTML = `<p class="no-tasks-msg">You haven't posted any open tasks yet.</p>`;
+  }
+}
+
+
+// ============================
+// AUTO-UPDATE TASK COUNT (Top Card)
+// ============================
+
+
+async function updatePostedTaskCount() {
+  const user_id = localStorage.getItem("user_id");
+  const countElement = document.querySelector("#tasks-posted .stat-info p");
+
+
+  if (!user_id || !countElement) return;
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=open&limit=100`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    const count = data.tasks?.length || 0;
+
+
+    countElement.textContent = count;
+  } catch (error) {
+    console.error("❌ Failed to fetch task count:", error);
+    countElement.textContent = "0";
+  }
+}
+
+
+// ============================
+// COMMON UTILS
+// ============================
+
+
+function closePopup() {
+  const popup = document.querySelector(".popup-overlay");
+  if (popup) popup.remove();
+}
+
+
+// ============================
+// INIT: On Dashboard Load
+// ============================
+
+
+async function initDashboardTasksPosted() {
+  setupTasksPostedPopup();
+  updatePostedTaskCount(); // update count on load
+}
+
+
+const observerPosted = new MutationObserver(() => {
+  initDashboardTasksPosted();
+});
+
+
+const dashboardMainPosted = document.querySelector("#dashboard-main");
+if (dashboardMainPosted) {
+  observerPosted.observe(dashboardMainPosted, {
+    childList: true,
+    subtree: true,
+  });
+
+
+  initDashboardTasksPosted();
+}
+
+
+initDashboardTasksPosted(); // initial run
+
+
+// OPTIONAL: Auto-refresh the count every 30s
+// setInterval(updatePostedTaskCount, 30000);
+
+
+// ============================
+// HANDLER: My Completed Tasks Popup
+// ============================
+
+
+// NEW - More flexible selector
+function setupMyCompletedTasksPopup() {
+  const completedCard = document.querySelector("#my-completed-tasks") ||
+                        document.querySelector("[data-card='my-completed-tasks']") ||
+                        document.querySelector(".my-completed-tasks-card");
+  
+  if (!completedCard) {
+    // Silently return instead of warning - normal when not on dashboard
+    return;
+  }
+  
+  if (completedCard.dataset.popupBound === "true") return;
+  completedCard.dataset.popupBound = "true";
+  
+  completedCard.style.cursor = "pointer";
+  completedCard.addEventListener("click", () => {
+    showMyCompletedTasksPopup();
+  });
+}
+
+
+function showMyCompletedTasksPopup() {
+  const popup = document.createElement("div");
+  popup.className = "popup-overlay";
+  popup.innerHTML = `
+    <div class="popup-content animate-fadeIn">
+      <h2 class="popup-title">📌 My Completed Tasks</h2>
+      <div id="completed-tasks-container" class="task-list-container">
+        <p class="loading-text">Loading your completed tasks...</p>
+      </div>
+      <button class="close-popup-btn" onclick="closePopup()">X</button>
+    </div>
+  `;
+  document.body.appendChild(popup);
+
+
+  loadMyCompletedTasksPopup();
+}
+
+
+// ============================
+// FETCH: My Completed Tasks
+// ============================
+
+
+async function fetchMyCompletedTasks() {
+  const user_id = localStorage.getItem("user_id");
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=completed&limit=100`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    return data.tasks || [];
+  } catch (error) {
+    console.error("❌ Error fetching completed tasks:", error);
+    return [];
+  }
+}
+
+
+// ============================
+// FETCH: Ratings for a Task
+// ============================
+
+
+async function fetchRatingForTask(task_id) {
+  const user_id = localStorage.getItem("user_id");
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/ratings/task/${task_id}?limit=10`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    const givenRating = data.ratings.find(r => r.from_user_id === user_id);
+    return givenRating ? givenRating.rating : null;
+  } catch (error) {
+    console.error(`❌ Error fetching rating for task ${task_id}:`, error);
+    return null;
+  }
+}
+
+
+// ============================
+// LOAD + RENDER Completed Tasks with Per-Task Rating
+// ============================
+
+
+async function loadMyCompletedTasksPopup() {
+  const container = document.getElementById("completed-tasks-container");
+  container.innerHTML = "";
+
+
+  const tasks = await fetchMyCompletedTasks();
+
+
+  if (tasks.length > 0) {
+    for (const task of tasks) {
+      const rating = await fetchRatingForTask(task.task_id);
+      const stars = rating
+        ? "⭐".repeat(rating) + "☆".repeat(5 - rating)
+        : `<span class="no-rating">No rating given</span>`;
+
+
+      const card = document.createElement("div");
+      card.className = "completed-task-card animate-slideUp";
+
+
+      card.innerHTML = `
+        <div class="task-card">
+          <div class="task-info">
+            <h3>${task.title}</h3>
+            <p class="task-desc">${task.description || "No description"}</p>
+            <p class="task-status">✅ Status: <strong>${task.status}</strong></p>
+          </div>
+          <div class="task-rating" style="text-align: right; font-size: 1.2rem; margin-top: 0.5rem;">
+            ${stars}
+          </div>
+        </div>
+      `;
+      container.appendChild(card);
+    }
+  } else {
+    container.innerHTML = `<p class="no-tasks-msg">You haven’t completed any tasks yet.</p>`;
+  }
+}
+
+
+// ============================
+// AUTO-UPDATE TASK COUNT (Top Card)
+// ============================
+
+
+async function updateMyCompletedTaskCount() {
+  const user_id = localStorage.getItem("user_id");
+  const countElement = document.querySelector("#my-completed-tasks .stat-info p");
+
+
+  if (!user_id || !countElement) return;
+
+
+  try {
+    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=completed&limit=100`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+        "x-user-id": user_id,
+      },
+    });
+
+
+    const data = await response.json();
+    const count = data.tasks?.length || 0;
+
+
+    countElement.textContent = count;
+  } catch (error) {
+    console.error("❌ Failed to fetch completed task count:", error);
+    countElement.textContent = "0";
+  }
+}
+
+
+// ============================
+// INIT: On Dashboard Load
+// ============================
+
+
+async function initDashboardMyCompletedTasks() {
+  setupMyCompletedTasksPopup();
+  updateMyCompletedTaskCount();
+}
+
+
+const observerCompleted = new MutationObserver(() => {
+  initDashboardMyCompletedTasks();
+});
+
+
+const dashboardMainCompleted = document.querySelector("#dashboard-main");
+if (dashboardMainCompleted) {
+  observerCompleted.observe(dashboardMainCompleted, {
+    childList: true,
+    subtree: true,
+  });
+
+
+  initDashboardMyCompletedTasks();
+}
+
+
+initDashboardMyCompletedTasks(); // initial run
+
+
+
+
 // ========== GLOBAL FUNCTIONS FOR RATINGS INTEGRATION ==========
 // Make authentication functions available globally for ratings page
 window.getAuthHeaders = getAuthHeaders;
 window.API_BASE_URL = API_BASE_URL;
+
 
 // ========== END OF SCRIPT ========== 

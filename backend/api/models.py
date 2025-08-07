@@ -141,3 +141,76 @@ class TaskOut(BaseModel):
 class TaskCreationResponse(BaseModel): #UPDATE UPDATE UPDATE2
     task: TaskOut
     new_points: int
+
+# ---------- NEW: Search Models ----------
+class SearchFilters(BaseModel):
+    """Advanced filters for task search"""
+    tags: Optional[List[str]] = Field(None, description="Filter by specific tags")
+    location: Optional[str] = Field(None, min_length=2, description="Filter by location (partial match)")
+    date_from: Optional[str] = Field(None, description="Filter tasks from this date (ISO format)")
+    date_to: Optional[str] = Field(None, description="Filter tasks to this date (ISO format)")
+    has_time: Optional[bool] = Field(None, description="Filter tasks that have specific time set")
+
+class SearchSortBy(str):
+    """Enum-like class for search sorting options"""
+    RELEVANCE = "relevance"
+    DATE_DESC = "date_desc"
+    DATE_ASC = "date_asc"
+    TITLE_ASC = "title_asc"
+    TITLE_DESC = "title_desc"
+
+class SearchRequest(BaseModel):
+    """Comprehensive search request model"""
+    query: Optional[str] = Field(None, min_length=1, max_length=200, description="Search query for title, description, or tags")
+    filters: Optional[SearchFilters] = Field(None, description="Advanced filtering options")
+    sort_by: Optional[str] = Field("relevance", description="Sort results by: relevance, date_desc, date_asc, title_asc, title_desc")
+    limit: int = Field(10, ge=1, le=50, description="Number of results to return (1-50)")
+    page_token: Optional[str] = Field(None, description="Pagination token for next page")
+    include_suggestions: bool = Field(True, description="Include search suggestions for zero results")
+
+class SearchSuggestion(BaseModel):
+    """Search suggestion model"""
+    type: str = Field(..., description="Type of suggestion: 'spelling', 'alternative', 'popular'")
+    suggestion: str = Field(..., description="Suggested search term")
+    reason: Optional[str] = Field(None, description="Why this suggestion was made")
+
+class SearchFacet(BaseModel):
+    """Search facet for filtering UI"""
+    name: str = Field(..., description="Facet name (e.g., 'tags', 'location')")
+    values: List[Dict[str, Any]] = Field(..., description="List of facet values with counts")
+
+class SearchMetadata(BaseModel):
+    """Search result metadata"""
+    total_results: int = Field(..., description="Total number of matching results")
+    search_time_ms: int = Field(..., description="Search execution time in milliseconds")
+    query_processed: Optional[str] = Field(None, description="How the query was processed")
+    applied_filters: Dict[str, Any] = Field(default_factory=dict, description="Filters that were applied")
+
+class SearchResponse(BaseModel):
+    """Comprehensive search response"""
+    tasks: List[TaskOut] = Field(..., description="Matching tasks")
+    metadata: SearchMetadata = Field(..., description="Search metadata")
+    suggestions: Optional[List[SearchSuggestion]] = Field(None, description="Search suggestions for improvement")
+    facets: Optional[List[SearchFacet]] = Field(None, description="Available facets for filtering")
+    next_page_token: Optional[str] = Field(None, description="Token for next page of results")
+    has_more: bool = Field(..., description="Whether more results are available")
+    message: str = Field(..., description="Human-readable search result summary")
+
+# ---------- NEW: Search Analytics Models ----------
+class SearchAnalytics(BaseModel):
+    """Model for tracking search analytics"""
+    search_id: str
+    user_id: Optional[str]
+    query: Optional[str]
+    filters_applied: Dict[str, Any]
+    results_count: int
+    search_time_ms: int
+    timestamp: str
+    clicked_results: List[str] = Field(default_factory=list)  # Task IDs that were clicked
+    zero_results: bool = Field(False, description="Whether search returned zero results")
+
+class PopularSearchTerm(BaseModel):
+    """Model for popular search terms"""
+    term: str
+    frequency: int
+    last_searched: str
