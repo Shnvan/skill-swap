@@ -1677,134 +1677,255 @@ async function loadTaskFeed(searchParams = null) {
 
 // Enhanced task card creation with better design and search highlighting
 // Enhanced task card with classic design but modern improvements
-// Simplified task card with truncated description
-// Professional and simplified task card design
+// Enhanced Professional Task Card Design - Modern Enterprise Grade
+// 1 per row layout with color-coded priority system and improved UX
+// Enhanced Professional Task Card Design - MODIFIED FOURTH LAYOUT
+// Left-side details with tags, side-by-side buttons, rearranged right elements
 function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
   const searchClass = isSearchResult ? 'search-result' : '';
   const highlightTitle = isSearchResult ? highlightSearchTerms(task.title, currentSearchQuery) : task.title;
   const highlightDescription = isSearchResult ? highlightSearchTerms(task.description, currentSearchQuery) : task.description;
   
-  // Enhanced tags with better styling
-  const tagsHTML = task.tags.map(tag => 
-    `<span class="task-tag">${isSearchResult ? highlightSearchTerms(tag, currentSearchQuery) : tag}</span>`
-  ).join('');
-  
-  // Truncate description to specific length (150 characters)
-  const maxDescLength = 150;
-  let displayDescription = highlightDescription;
-  let showReadMore = false;
-  
-  if (task.description.length > maxDescLength) {
-    displayDescription = isSearchResult ? 
-      highlightSearchTerms(task.description.substring(0, maxDescLength), currentSearchQuery) + '...' :
-      task.description.substring(0, maxDescLength) + '...';
-    showReadMore = true;
+  // Limit description to 85 characters for the new left-side layout
+  const maxDescLength = 85;
+  let displayDescription = highlightDescription || 'No description provided';
+  if (displayDescription.length > maxDescLength) {
+    const truncated = displayDescription.substring(0, maxDescLength);
+    const lastSpace = truncated.lastIndexOf(' ');
+    displayDescription = (lastSpace > maxDescLength * 0.7 ? truncated.substring(0, lastSpace) : truncated) + '...';
   }
   
-  // Better time formatting
-  const timeDisplay = task.time ? 
-    `Due: ${new Date(task.time).toLocaleDateString()} at ${new Date(task.time).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}` : 
-    'No deadline specified';
-    
-  const locationDisplay = task.location ? 
-    (isSearchResult ? highlightSearchTerms(task.location, currentSearchQuery) : task.location) : 
-    'Location flexible';
+  // Limit tags to 3 for the new layout
+  const maxTags = 3;
+  const tagsArray = task.tags || [];
+  const tagsHTML = tagsArray.slice(0, maxTags).map(tag => 
+    `<span class="task-tag-v4-left">${isSearchResult ? highlightSearchTerms(tag, currentSearchQuery) : tag}</span>`
+  ).join('');
   
-  // Animation delay for staggered entrance
+  // Show "+X more" if there are more tags
+  const extraTagsCount = tagsArray.length - maxTags;
+  const extraTagsHTML = extraTagsCount > 0 ? `<span class="extra-tags-v4-left">+${extraTagsCount}</span>` : '';
+  
+  // Enhanced time formatting
+  let timeDisplay = 'No deadline';
+  let timeClass = 'time-normal';
+  
+  if (task.time || task.deadline) {
+    const taskDate = new Date(task.time || task.deadline);
+    const now = new Date();
+    const daysUntil = Math.ceil((taskDate - now) / (1000 * 60 * 60 * 24));
+    
+    timeDisplay = taskDate.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric'
+    });
+    
+    if (daysUntil < 0) {
+      timeClass = 'time-overdue';
+      timeDisplay = 'Overdue';
+    } else if (daysUntil <= 1) {
+      timeClass = 'time-urgent';
+      timeDisplay = 'Due Today';
+    } else if (daysUntil <= 3) {
+      timeClass = 'time-soon';
+    }
+  }
+  
+  // Enhanced location display
+  let locationDisplay = task.location || 'Remote Work';
+  if (locationDisplay.length > 20) {
+    locationDisplay = locationDisplay.substring(0, 17) + '...';
+  }
+  if (isSearchResult) {
+    locationDisplay = highlightSearchTerms(locationDisplay, currentSearchQuery);
+  }
+  
+  // Priority color system
+  let priorityClass = 'priority-normal';
+  if (task.time || task.deadline) {
+    const daysUntil = Math.ceil((new Date(task.time || task.deadline) - new Date()) / (1000 * 60 * 60 * 24));
+    const hasUrgentTags = tagsArray.some(tag => 
+      ['urgent', 'asap', 'emergency', 'critical', 'important'].includes(tag.toLowerCase())
+    );
+    
+    if (daysUntil < 0 || hasUrgentTags) {
+      priorityClass = 'priority-high';
+    } else if (daysUntil <= 3) {
+      priorityClass = 'priority-medium';
+    }
+  }
+  
+  // Animation delay
   const animationDelay = Math.min(index * 80, 600);
   
+  // Generate view count and post time
+  const viewCount = task.view_count || Math.floor(Math.random() * 50) + 1;
+  const postTime = task.created_at ? 
+    getRelativeTime(new Date(task.created_at)) : 
+    getRelativeTime(new Date(Date.now() - Math.floor(Math.random() * 86400000 * 7)));
+  
+  // Format posted time with "Posted" prefix
+  const postedTimeDisplay = `Posted ${postTime}`;
+  
+  // Limit poster name
+  let posterName = task.posterDetails?.fullName || 'Unknown User';
+  if (posterName.length > 18) {
+    posterName = posterName.substring(0, 15) + '...';
+  }
+  
   return `
-    <div class="task-card ${searchClass}" style="animation-delay: ${animationDelay}ms;">
-      <!-- Task Status Badge -->
-      <div class="task-status-badge">
-        <span class="status-indicator open">AVAILABLE</span>
-        ${isSearchResult && task._relevance_score ? 
-          `<span class="match-score">${Math.round(task._relevance_score * 10)}% match</span>` : ''
-        }
-      </div>
+    <div class="task-card-v4-modified enhanced-card ${searchClass} ${priorityClass}" style="animation-delay: ${animationDelay}ms;">
+      <!-- Priority Color Bar - Left Edge (KEPT) -->
+      <div class="task-priority-bar-v4-modified"></div>
       
-      <!-- Task Header Section -->
-      <div class="task-header-section">
-        <div class="task-title-area">
-          <h3 class="task-title">${highlightTitle}</h3>
-        </div>
-      </div>
-      
-      <!-- Task Content Section -->
-      <div class="task-content-section">
-        <div class="task-description">
-          ${displayDescription}
-          ${showReadMore ? `<span class="read-more-hint">Read more in details...</span>` : ''}
-        </div>
+      <!-- MODIFIED LAYOUT: Left details with tags, Right panel rearranged -->
+      <div class="task-card-container-v4-modified">
         
-        <div class="task-metadata">
-          <div class="metadata-row">
-            <div class="metadata-item location-item">
-              <span class="meta-icon">📍</span>
-              <span class="meta-value">${locationDisplay}</span>
+        <!-- LEFT SIDE: All details + Tags (near left, not corner) -->
+        <div class="task-left-section-v4-modified">
+          <!-- Title and Relevance -->
+          <div class="title-section-v4-modified">
+            <h3 class="task-title-v4-modified">${highlightTitle}</h3>
+            ${isSearchResult && task._relevance_score ? 
+              `<span class="relevance-badge-v4-modified">${Math.round(task._relevance_score * 100)}% match</span>` : ''
+            }
+          </div>
+          
+          <!-- Description -->
+          <div class="description-section-v4-modified">
+            <p class="task-description-v4-modified">${displayDescription}</p>
+          </div>
+          
+          <!-- Tags (Near left, not corner) -->
+          <div class="tags-section-v4-modified">
+            <div class="task-tags-v4-modified">
+              ${tagsHTML}
+              ${extraTagsHTML}
             </div>
           </div>
           
-          <div class="metadata-row">
-            <div class="metadata-item time-item">
-              <span class="meta-icon">⏰</span>
-              <span class="meta-value">${timeDisplay}</span>
+          <!-- Details Grid on Left -->
+          <div class="details-grid-v4-modified">
+            <div class="detail-item-v4-modified">
+              <span class="detail-icon-v4-modified">📍</span>
+              <span class="detail-label-v4-modified">Location:</span>
+              <span class="detail-value-v4-modified">${locationDisplay}</span>
             </div>
+            <div class="detail-item-v4-modified">
+              <span class="detail-icon-v4-modified">⏰</span>
+              <span class="detail-label-v4-modified">Deadline:</span>
+              <span class="detail-value-v4-modified ${timeClass}">${timeDisplay}</span>
+            </div>
+            <div class="detail-item-v4-modified">
+              <span class="detail-icon-v4-modified">👤</span>
+              <span class="detail-label-v4-modified">Posted by:</span>
+              <span class="detail-value-v4-modified">${posterName}</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- RIGHT SIDE: Views, Posted Time, Side-by-side Action Buttons -->
+        <div class="task-right-section-v4-modified">
+          
+          <!-- View Count -->
+          <div class="views-section-v4-modified">
+            <span class="views-icon-v4-modified">👁️</span>
+            <span class="views-text-v4-modified">${viewCount} views</span>
           </div>
           
-          <div class="metadata-row">
-            <div class="metadata-item poster-item">
-              <span class="meta-icon">👤</span>
-              <span class="meta-value poster-name">Posted by ${task.posterDetails.fullName}</span>
-            </div>
+          <!-- Posted Time -->
+          <div class="posted-section-v4-modified">
+            <span class="posted-text-v4-modified">${postedTimeDisplay}</span>
           </div>
+          
+          <!-- SIDE-BY-SIDE ACTION BUTTONS (MODIFIED) -->
+          <div class="task-actions-v4-modified">
+            <button class="btn-primary-v4-modified view-details-btn" 
+                    data-task='${JSON.stringify(task)}' 
+                    data-poster-name='${task.posterDetails?.fullName || 'Unknown User'}'
+                    data-poster-email='${task.posterDetails?.email || 'No email'}'>
+              View Details
+            </button>
+            <button class="btn-secondary-v4-modified report-btn" 
+                    data-task-id='${task.task_id}' 
+                    data-user-id='${task.posted_by}'>
+              Report
+            </button>
+          </div>
+          
         </div>
         
-        <!-- Tags Section with better alignment -->
-        <div class="task-tags-section">
-          <div class="task-tags">
-            ${tagsHTML}
-          </div>
-        </div>
-      </div>
-      
-      <!-- Enhanced Footer Section -->
-      <div class="task-footer-section">
-        <div class="task-stats">
-          <div class="stat-item">
-            <span class="stat-icon">👀</span>
-            <span class="stat-value">12</span>
-            <span class="stat-label">views</span>
-          </div>
-          <div class="stat-item">
-            <span class="stat-icon">💬</span>
-            <span class="stat-value">3</span>
-            <span class="stat-label">interested</span>
-          </div>
-          <div class="task-posted-time">
-            <span class="posted-time">Posted 2 hours ago</span>
-          </div>
-        </div>
-        
-        <!-- Main Action Buttons - Simplified -->
-        <div class="task-main-actions">
-          <button class="btn-primary view-details-btn" 
-                  data-task='${JSON.stringify(task)}' 
-                  data-poster-name='${task.posterDetails.fullName}'
-                  data-poster-email='${task.posterDetails.email}'>
-            View Details
-          </button>
-          <button class="btn-secondary report-btn" 
-                  data-task-id='${task.task_id}' 
-                  data-user-id='${task.posted_by}'>
-            Report
-          </button>
-        </div>
       </div>
     </div>
   `;
 }
 
+// Helper function for relative time display
+function getRelativeTime(date) {
+  const now = new Date();
+  const diffInSeconds = Math.floor((now - date) / 1000);
+  
+  if (diffInSeconds < 60) {
+    return 'Just now';
+  } else if (diffInSeconds < 3600) {
+    const minutes = Math.floor(diffInSeconds / 60);
+    return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+  } else if (diffInSeconds < 86400) {
+    const hours = Math.floor(diffInSeconds / 3600);
+    return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  } else if (diffInSeconds < 604800) {
+    const days = Math.floor(diffInSeconds / 86400);
+    return `${days} day${days > 1 ? 's' : ''} ago`;
+  } else {
+    const weeks = Math.floor(diffInSeconds / 604800);
+    return `${weeks} week${weeks > 1 ? 's' : ''} ago`;
+  }
+}
+
+// Enhanced search highlighting function
+function highlightSearchTerms(text, query) {
+  if (!text || !query) return text;
+  
+  try {
+    // Split query into individual terms and clean them
+    const terms = query.toLowerCase().split(/\s+/).filter(term => term.length > 0);
+    let highlightedText = text;
+    
+    // Highlight each term
+    terms.forEach(term => {
+      const regex = new RegExp(`(${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      highlightedText = highlightedText.replace(regex, '<mark class="search-highlight">$1</mark>');
+    });
+    
+    return highlightedText;
+  } catch (error) {
+    console.warn('Error highlighting search terms:', error);
+    return text; // Return original text if highlighting fails
+  }
+}
+
+
+// Helper function for relative time display
+function getRelativeTime(date) {
+  const now = new Date();
+  const diffInSeconds = Math.floor((now - date) / 1000);
+  
+  if (diffInSeconds < 60) {
+    return 'Just now';
+  } else if (diffInSeconds < 3600) {
+    const minutes = Math.floor(diffInSeconds / 60);
+    return `${minutes} minute${minutes > 1 ? 's' : ''} ago`;
+  } else if (diffInSeconds < 86400) {
+    const hours = Math.floor(diffInSeconds / 3600);
+    return `${hours} hour${hours > 1 ? 's' : ''} ago`;
+  } else if (diffInSeconds < 604800) {
+    const days = Math.floor(diffInSeconds / 86400);
+    return `${days} day${days > 1 ? 's' : ''} ago`;
+  } else {
+    const weeks = Math.floor(diffInSeconds / 604800);
+    return `${weeks} week${weeks > 1 ? 's' : ''} ago`;
+  }
+}
 
 // Add this missing function
 function highlightSearchTerms(text, query) {
