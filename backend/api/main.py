@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
-from api.routes import auth, users, ratings, reports, task
+from api.routes import auth, users, ratings, task
 
 app = FastAPI(
     title="SkillSwap API",
@@ -28,7 +28,6 @@ app.add_middleware(
 app.include_router(auth.router)  # Authentication routes
 app.include_router(users.router)
 app.include_router(ratings.router)
-app.include_router(reports.router)
 app.include_router(task.router)
 
 # --------------------

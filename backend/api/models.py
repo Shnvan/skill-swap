@@ -84,20 +84,6 @@ class RatingOut(RatingBase):
     flagged_at: Optional[str] = None
     new_points: Optional[int] = None  # 👈 Add this UPDATE UPDATE UPDATE2
 
-# ---------- Report ----------
-class ReportCreate(BaseModel):
-    task_id: str
-    to_user_id: str
-    reason: str
-
-class ReportOut(BaseModel):
-    report_id: str
-    task_id: str
-    from_user_id: str
-    to_user_id: str
-    reason: str
-    created_at: str
-
 # ---------- Task ----------
 class Task(BaseModel):
     task_id: str

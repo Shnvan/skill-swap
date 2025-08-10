@@ -4224,7 +4224,7 @@ async function loadAcceptedTasksPopup() {
   popup.className = "popup-overlay";
   popup.innerHTML = `
     <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">📋 My Tasks Accepted</h2>
+      <h2 class="popup-title"> My Tasks Accepted</h2>
       <div id="accepted-tasks-container" class="task-list-container">
         <p class="loading-text">Loading your tasks...</p>
       </div>
@@ -4847,7 +4847,7 @@ function showAcceptedByOthersPopup() {
   modal.className = "popup-overlay";
   modal.innerHTML = `
     <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">🎯 My Tasks Accepted by Others</h2>
+      <h2 class="popup-title">🤝 Your Posted Tasks Accepted by Others</h2>
       <div id="accepted-by-others-container" class="task-list-container">
         <p class="loading-text">Loading accepted tasks...</p>
       </div>
@@ -5243,7 +5243,7 @@ function showAcceptedTasksPopup() {
   popup.className = "popup-overlay";
   popup.innerHTML = `
     <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">📋 My Tasks Accepted</h2>
+      <h2 class="popup-title">✍🏻To do</h2>
       <div id="accepted-tasks-container" class="task-list-container">
         <p class="loading-text">Loading your tasks...</p>
       </div>
@@ -5806,7 +5806,7 @@ function showMyCompletedTasksPopup() {
   popup.className = "popup-overlay";
   popup.innerHTML = `
     <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">📌 My Completed Tasks</h2>
+      <h2 class="popup-title">✅ Your Posted Tasks that are completed</h2>
       <div id="completed-tasks-container" class="task-list-container">
         <p class="loading-text">Loading your completed tasks...</p>
       </div>
