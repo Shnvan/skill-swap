@@ -622,25 +622,6 @@ def update_task_status(task_id: str, old_status: str, new_status: str, additiona
         task_table.put_item(Item=new_item)
         logger.info(f"Created new task status entry: {task_id} -> {new_status}")
         
-        # Mark old status as deleted only for final states to keep history
-        if old_status != new_status and new_status in ["completed"]:
-            try:
-                task_table.update_item(
-                    Key={
-                        "task_id": task_id,
-                        "status": old_status
-                    },
-                    UpdateExpression="SET deleted = :true, deleted_at = :time",
-                    ExpressionAttributeValues={
-                        ":true": True,
-                        ":time": current_time
-                    },
-                    ConditionExpression=Attr("deleted").not_exists()
-                )
-                logger.info(f"Marked old task status as deleted: {task_id} -> {old_status}")
-            except Exception as e:
-                logger.warning(f"Could not mark old status as deleted (non-critical): {str(e)}")
-        
         return new_item
         
     except HTTPException:

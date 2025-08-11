@@ -2,7 +2,7 @@ import base64
 import json
 import logging
 import re
-from fastapi import APIRouter, HTTPException, Depends, Query, Path
+from fastapi import APIRouter, HTTPException, Depends, Query, Path, Header
 from typing import List, Optional, Union, Dict, Any
 from uuid import UUID
 import token
@@ -452,6 +452,7 @@ def _calculate_performance_metrics(stats: Dict[str, Any]) -> None:
         
     except Exception as e:
         logger.error(f"Error calculating performance metrics: {str(e)}")
+
 
 # ================================
 # API ENDPOINTS
@@ -1065,17 +1066,7 @@ async def get_user_by_email(
         )
     
 #UPDATE UPDATE UPDATE2
-@router.get("/mypoints", response_model=dict)
-async def get_my_points(user_id: str = Depends(get_current_user_id)):
-    """
-    Retrieve the current user's total points
-    """
-    user_data = user_table.get_item(Key={"id": user_id}).get("Item")
-    if not user_data:
-        raise HTTPException(status_code=404, detail="User not found.")
+#wala munan get my points
 
-    return {
-        "user_id": user_id,
-        "full_name" : user_data.get("UserName"),
-        "points": user_data.get("points", 0)
-    }
+
+

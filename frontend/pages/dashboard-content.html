@@ -1,75 +1,71 @@
 <div class="welcome-box">
     <h2>Welcome back, Juan! 👋</h2>
-    <p>You have 3 pending tasks and 2 new messages waiting for you.</p>
 </div>
 
 
-<div class="stats-container">
-        <div class="stat-card" id="tasks-posted" style="cursor: pointer;">
-        <div class="stat-info">
-            <h3>Tasks Posted</h3>
-            <p>0</p>
-        </div>
-        <span class="stat-icon">📝</span>
-    </div>
-
-
-    <div class="stat-card" id="my-completed-tasks" style="cursor: pointer;">
-        <div class="stat-info">
-            <h3>My Tasks Completed</h3>
-            <p>0</p>
-        </div>
-        <span class="stat-icon">📌</span>
-    </div>
-   
-    <div class="stat-card" id="accepted-posted-task" style="cursor: pointer;">
-    <div class="stat-info">
-        <h3>My Tasks Accepted By Others</h3>
-        <p><span>0</span></p>
-    </div>
-    <span class="stat-icon">🎯</span>
-    </div>
-
-
-    <div class="stat-card" id="delete-posted-task" style="cursor: pointer;">
-        <div class="stat-info">
-            <h3>DELETE POSTED TASK</h3>
-        </div>
-        <span class="stat-icon">🗑️</span>
-    </div>
-    
-</div>
-
-
-<h3 class="section-header">Quick Actions</h3>
+<!-- POSTER Section -->
+<h3 class="section-header">POSTER FUNCTIONS</h3>
 <div class="quick-actions">
-        <div class="action-card blue" id="my-tasks-accepted" style="cursor: pointer;">
-            <div class="action-icon">➕</div>
-            <strong>My Accepted Tasks</strong>
-            <small>Your all accepted tasks</small>
+
+
+        <div class="action-card orange" id="tasks-posted" style="cursor: pointer;">
+            <div class="action-icon">📝</div>
+                <strong>POSTED TASKS</strong>
+                <small>Tasks you have posted</small>
         </div>
 
 
+        <div class="action-card green" id="my-completed-tasks" style="cursor: pointer;">
+            <div class="action-icon">✅</div>
+                <strong>COMPLETED TASKS</strong>
+                <small>Posted tasks that are completed </small>
+        </div>
+   
+        <div class="action-card blue" id="accepted-posted-task" style="cursor: pointer;">
+        <div class="action-icon">🤝</div>
+            <strong>ACCEPTED TASKS</strong>
+            <small>Posted tasks that are accepted by others</small>
+        </div>
+
+
+    <div class="action-card violet" id="delete-posted-task" style="cursor: pointer;">
+        <div class="action-icon">🗑️</div>
+            <strong>DELETE POSTED TASK</strong>
+            <small>Posted tasks that are deleted</small>
+    </div>
+</div>
+
+
+<!-- DOER Section -->
+<h3 class="section-header">QUICK ACTIONS</h3>
+<div class="quick-actions">
+
+
+    <div class="action-card blue" id="my-tasks-accepted" style="cursor: pointer;">
+        <div class="action-icon">✍🏻</div>
+        <strong>TO DOs</strong>
+        <small>All of your accepted tasks</small>
+    </div>
 
 
     <div class="action-card green" id="browseTasksCard" style="cursor: pointer;">
         <div class="action-icon">🔍</div>
-        <strong>Browse Available Tasks</strong>
+        <strong>BROWSE AVAILABLE TASKS</strong>
         <small>Find tasks you can help with</small>
     </div>
 
 
-    <div class="action-card violet">
-        <div class="action-icon">✅</div>
-        <strong>Task Completed</strong>
-        <small>Task Completed By Me</small>
+    <div class="action-card violet" id="finished-tasks-btn" style="cursor: pointer;">
+        <div class="action-icon">🎉</div>
+        <strong>FINISHED TASKS</strong>
+        <small>All of your finished tasks</small>
     </div>
 
 
     <div class="stat-card">
         <div class="stat-info">
             <h3>Trust Score</h3>
-            <p>4.8</p>
+            <p id = trustScore></p>
         </div>
         <span class="stat-icon">⭐</span>
     </div>
@@ -83,7 +79,6 @@
     <!-- Your popup content here -->
   </div>
 </div>
-
 
 
 <!-- Popup for My Tasks Accepted -->

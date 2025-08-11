@@ -137,6 +137,44 @@ function getAuthHeaders() {
   return headers;
 }
 
+let authHeaderLogged = false; // ✅ cache flag
+
+function getAuthHeaders() {
+  const sessionToken = getSessionToken();
+  const userId = getUserId();
+  
+  const headers = {
+    "Content-Type": "application/json"
+  };
+  
+  // Primary authentication
+  if (sessionToken) {
+    headers["Authorization"] = `Bearer ${sessionToken}`;
+    if (!authHeaderLogged) {
+      console.log("🔑 Using session-based authentication");
+      authHeaderLogged = true; // ✅ mark as logged
+    }
+    return headers;
+  }
+  
+  // Fallback authentication
+  if (userId) {
+    if (!authHeaderLogged) {
+      console.log("⚠️ Using fallback user-id authentication");
+      authHeaderLogged = true;
+    }
+    headers["x-user-id"] = userId;
+    return headers;
+  }
+  
+  if (!authHeaderLogged) {
+    console.log("❌ No authentication credentials available");
+    authHeaderLogged = true;
+  }
+  return headers;
+}
+
+
 async function logout() {
   try {
     // Try to logout on server first
@@ -269,7 +307,11 @@ async function loginWithEmail(email) {
   }
 }
 
+let sessionChecked = false; // ✅ cache flag
+
 async function validateSession() {
+  if (sessionChecked) return true; // ✅ skip if already validated
+
   try {
     const sessionToken = getSessionToken();
     const userId = getUserId();
@@ -282,6 +324,8 @@ async function validateSession() {
     // Try to validate session
     const response = await apiRequest("/auth/validate");
     console.log("✅ Session validation successful");
+
+    sessionChecked = true; // ✅ mark as done
     return response.valid === true;
   } catch (error) {
     console.error("❌ Session validation failed:", error);
@@ -297,6 +341,7 @@ async function validateSession() {
     return false;
   }
 }
+
 
 // ========== VALIDATION ==========
 function validatePUPEmail(emailInput, errorElement) {
@@ -1824,14 +1869,8 @@ function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
           </div>
         </div>
         
-        <!-- RIGHT SIDE: Views, Posted Time, Side-by-side Action Buttons -->
+        <!-- RIGHT SIDE: Posted Time, Side-by-side Action Buttons -->
         <div class="task-right-section-v4-modified">
-          
-          <!-- View Count -->
-          <div class="views-section-v4-modified">
-            <span class="views-icon-v4-modified">👁️</span>
-            <span class="views-text-v4-modified">${viewCount} views</span>
-          </div>
           
           <!-- Posted Time -->
           <div class="posted-section-v4-modified">
@@ -1846,20 +1885,24 @@ function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
                     data-poster-email='${task.posterDetails?.email || 'No email'}'>
               View Details
             </button>
-            <button class="btn-secondary-v4-modified report-btn" 
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}     /* tanggal report button
+              <button class="btn-secondary-v4-modified report-btn" 
                     data-task-id='${task.task_id}' 
                     data-user-id='${task.posted_by}'>
               Report
             </button>
+          tanggal views button
+          <!-- View Count -->
+          <div class="views-section-v4-modified">
+            <span class="views-icon-v4-modified">👁️</span>
+            <span class="views-text-v4-modified">${viewCount} views</span>
           </div>
-          
-        </div>
-        
-      </div>
-    </div>
-  `;
-}
-
+      */
 // Helper function for relative time display
 function getRelativeTime(date) {
   const now = new Date();
@@ -2094,17 +2137,18 @@ function handleViewDetails(e) {
     </div>
     
     <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
-      <button class="btn-secondary" onclick="document.getElementById('popup-modal').classList.add('hidden')" 
-              style="background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
-        Close
-      </button>
       <button class="btn-blue accept-task-btn" data-task-id="${taskId}" 
               style="background: #6366f1; color: white; border: none; padding: 10px 24px; border-radius: 6px; cursor: pointer; font-weight: 500;">
         Accept Task
       </button>
     </div>
   `;
-
+  /* Close button tanggal
+  <button class="btn-secondary" onclick="document.getElementById('popup-modal').classList.add('hidden')" 
+              style="background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
+        Close
+      </button>*/
+      
   // Accept task button handler
   const acceptBtn = contentBox.querySelector(".accept-task-btn");
   if (acceptBtn) {
@@ -4248,12 +4292,11 @@ async function loadAcceptedTasksPopup() {
           <div class="task-tags">
             ${task.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
           </div>
-          <p class="task-points">🪙 ${task.points || 0} pts</p>
         </div>
         <div class="task-card-right">
           <button class="complete-task-btn" onclick="markTaskCompleted('${task.task_id}')">TASK COMPLETED</button>
         </div>
-      `;
+      `;      // <p class="task-points">🪙 ${task.points || 0} pts</p> tinanggal ko rin to
       container.appendChild(card);
     });
   } else {
@@ -4278,41 +4321,42 @@ function markTaskCompleted(taskId) {
   // TODO: Call backend to mark task as completed
 }
 
-// ========== COMPLETED TASKS FUNCTIONALITY ==========
-function setupCompletedTasksPopup() {
+// ========== FINISHED TASKS FUNCTIONALITY ==========
+function setupFinishedTasksPopup() {
   const observeDOM = (callback) => {
     const observer = new MutationObserver(callback);
-    observer.observe(document.body, {
+    const dashboardMain = document.querySelector("#dashboard-main") || document.body;
+    observer.observe(dashboardMain, {
       childList: true,
       subtree: true,
     });
   };
 
   const bindPopupClick = () => {
-    const completedCard = document.querySelector(".action-card.violet");
+    const finishedCard = document.getElementById("finished-tasks-btn");
 
-    if (!completedCard) return;
+    if (!finishedCard) return;
 
     // Avoid duplicate binding
-    if (completedCard.dataset.popupBound === "true") return;
-    completedCard.dataset.popupBound = "true";
+    if (finishedCard.dataset.popupBound === "true") return;
+    finishedCard.dataset.popupBound = "true";
 
-    completedCard.style.cursor = "pointer";
-    completedCard.addEventListener("click", () => {
-      showCompletedTasksPopup();
+    finishedCard.style.cursor = "pointer";
+    finishedCard.addEventListener("click", () => {
+      showFinishedTasksPopup();
     });
   };
 
   // Initial attempt
   bindPopupClick();
 
-  // Watch DOM for dynamic load
+  // Watch DOM for dynamic load (e.g., AJAX dashboard content)
   observeDOM(() => {
     bindPopupClick();
   });
 }
 
-function showCompletedTasksPopup() {
+function showFinishedTasksPopup() {
   const existing = document.querySelector("#completed-tasks-popup");
   if (existing) existing.remove();
 
@@ -4321,7 +4365,7 @@ function showCompletedTasksPopup() {
   popup.className = "popup-overlay";
   popup.innerHTML = `
     <div class="popup-content animate-fadeIn">
-      <h2 class="popup-title">✅ My Completed Tasks</h2>
+      <h2 class="popup-title">✅ My Finished Tasks</h2>
       <div id="completed-tasks-container" class="task-list-container">
         <p class="loading-text">Loading your tasks...</p>
       </div>
@@ -4330,10 +4374,10 @@ function showCompletedTasksPopup() {
   `;
   document.body.appendChild(popup);
 
-  loadCompletedTasksPopup();
+  loadFinishedTasksPopup();
 }
 
-async function fetchCompletedByOthersTasks() {
+async function fetchFinishedTasks() {
   const user_id = localStorage.getItem("user_id");
   if (!user_id) {
     console.warn("❌ No user ID found in localStorage.");
@@ -4353,21 +4397,20 @@ async function fetchCompletedByOthersTasks() {
     const data = await response.json();
     return data.tasks || [];
   } catch (error) {
-    console.error("❌ Error fetching completed tasks:", error);
+    console.error("❌ Error fetching finished tasks:", error);
     return [];
   }
 }
 
-async function loadCompletedTasksPopup() {
+async function loadFinishedTasksPopup() {
   const container = document.getElementById("completed-tasks-container");
   if (!container) return;
 
   container.innerHTML = `<p class="loading-text">Loading your tasks...</p>`;
 
   const user_id = localStorage.getItem("user_id");
-  const allTasks = await fetchCompletedByOthersTasks();
+  const allTasks = await fetchFinishedTasks();
 
-  // Filter based on custom rules
   const tasks = allTasks.filter((task) => {
     return (
       task.status === "completed" &&
@@ -4381,7 +4424,7 @@ async function loadCompletedTasksPopup() {
   });
 
   if (tasks.length === 0) {
-    container.innerHTML = `<p class="no-tasks-msg">No completed tasks found.</p>`;
+    container.innerHTML = `<p class="no-tasks-msg">No finished tasks found.</p>`;
     return;
   }
 
@@ -4391,7 +4434,6 @@ async function loadCompletedTasksPopup() {
     const card = document.createElement("div");
     card.className = "accepted-task-card animate-slideUp";
 
-    // Determine user role
     let role = "Involved";
     if (task.completed_by === user_id) role = "Completer";
     else if (task.accepted_by === user_id) role = "Accepter";
@@ -4404,7 +4446,6 @@ async function loadCompletedTasksPopup() {
         <div class="task-tags">
           ${(task.tags || []).map((tag) => `<span class="tag">${tag}</span>`).join("")}
         </div>
-        <p class="task-points">🪙 ${task.points || 0} pts</p>
         <p class="task-status">✅ Completed · 🧍 Role: ${role}</p>
       </div>
     `;
@@ -4415,7 +4456,6 @@ async function loadCompletedTasksPopup() {
 // ========== INITIALIZATION ==========
 async function initDashboardAcceptedTasks() {
   setupAcceptedTasksPopup();
-
   const tasks = await fetchAcceptedTasks();
   updateAcceptedTaskCount(tasks);
 }
@@ -4423,7 +4463,7 @@ async function initDashboardAcceptedTasks() {
 // Initialize everything on DOM ready
 document.addEventListener("DOMContentLoaded", () => {
   setupAcceptedTasksPopup();
-  setupCompletedTasksPopup();
+  setupFinishedTasksPopup();
   initDashboardAcceptedTasks();
   
   // Setup observers for dynamic content
@@ -5002,7 +5042,7 @@ async function loadAcceptedByOthersTasks() {
     const alreadyRated = ratedTaskIds.has(task.task_id);
 
 
-    if (alreadyRated || alreadyRated) {
+    if (isCompleted || alreadyRated) {
       buttonHTML = `<button class="rated-task-btn done" disabled>✅ COMPLETED</button>`;
     } else {
       buttonHTML = `<button class="rate-task-btn" onclick="completeAndRate('${task.task_id}')">⭐ COMPLETE</button>`;
@@ -5013,11 +5053,10 @@ async function loadAcceptedByOthersTasks() {
         <h3 class="task-title">${task.title}</h3>
         <p class="task-desc">${task.description || "No description available."}</p>
         <div class="task-tags">${task.tags.map(tag => `<span class="tag">${tag}</span>`).join("")}</div>
-        <p class="task-points">🪙 ${task.points || 0} pts</p>
         ${buttonHTML}
       </div>
     `;
-
+      // <p class="task-points">🪙 ${task.points || 0} pts</p> tinaggal ko to rito sa innerHTML
 
     container.appendChild(card);
   });
@@ -5027,15 +5066,18 @@ async function loadAcceptedByOthersTasks() {
 // ============================
 // Complete + Trigger Rating
 // ============================
+let completingTask = false; // prevents duplicate calls
+
 async function completeAndRate(taskId) {
+  if (completingTask) return;
+  completingTask = true;
+
   const userId = localStorage.getItem("user_id");
-
-
   if (!userId) {
     console.error("⚠️ No user_id found in localStorage.");
+    completingTask = false;
     return;
   }
-
 
   try {
     const response = await fetch(`http://127.0.0.1:8000/tasks/complete/${taskId}`, {
@@ -5044,35 +5086,35 @@ async function completeAndRate(taskId) {
         "Content-Type": "application/json",
         "X-User-ID": userId,
       },
-      body: JSON.stringify({
-        completed_by: userId  // ✅ Explicitly provide the user marking it as complete UPDATE UPDATE UPDATE2
-      })
+      body: JSON.stringify({ completed_by: userId })
     });
 
+    const result = await response.json();
 
     if (!response.ok) {
-      const result = await response.json();
       if (response.status === 409) {
+        // Show the backend's full reason
         alert("⚠️ This task is already marked as completed.");
-        closeAcceptedByOthersPopup();
-        showAcceptedByOthersPopup();
+          closeAcceptedByOthersPopup();
+          showAcceptedByOthersPopup();
+          completingTask = false;
         return;
       }
       throw new Error(result.detail || "Failed to complete task.");
     }
 
-
-    const taskResult = await response.json();
-    const acceptedBy = taskResult.accepted_by || taskResult.completed_by;
-
-
+    const acceptedBy = result.accepted_by || result.completed_by;
     console.log("✅ Task marked as completed.");
     openRatingPopup(taskId, acceptedBy);
+
   } catch (error) {
     console.error("❌ Error completing task:", error);
     alert("❌ Failed to complete the task.");
+  } finally {
+    completingTask = false;
   }
 }
+
 
 
 // ============================
@@ -5317,9 +5359,8 @@ async function loadAcceptedTasksPopup() {
           <div class="task-tags">
             ${task.tags.map((tag) => `<span class="tag">${tag}</span>`).join("")}
           </div>
-          <p class="task-points">🪙 ${task.points || 0} pts</p>
         </div>
-      `;
+      `;            // tanggal rin <p class="task-points">🪙 ${task.points || 0} pts</p>
       container.appendChild(card);
     });
   } else {
@@ -5475,14 +5516,13 @@ async function loadDeletePostedPopup() {
                 ? task.tags.map(tag => `<span class="tag">${tag}</span>`).join("")
                 : `<span class="tag">No tags</span>`}
             </div>
-            <p class="task-points">🪙 ${task.points || 0} pts</p>
             <p class="task-location">📍 ${task.location || "No location specified"}</p>
           </div>
           <div class="task-actions">
             <button class="delete-task-btn glow-danger" onclick="confirmDeleteTask('${task.task_id}', this)">🗑️ Delete Task</button>
           </div>
         </div>
-      `;
+      `;      //<p class="task-points">🪙 ${task.points || 0} pts</p> tanggal
       container.appendChild(card);
     });
   } else {
@@ -5679,13 +5719,12 @@ async function loadTasksPostedPopup() {
                 ? task.tags.map(tag => `<span class="tag">${tag}</span>`).join("")
                 : `<span class="tag">No tags</span>`}
             </div>
-            <p class="task-points">🪙 ${task.points || 0} pts</p>
             <p class="task-location">📍 ${task.location || "No location specified"}</p>
             <p class="task-time">⏰ ${task.time || "No time estimate"}</p>
             <p class="task-status">📌 Status: <strong>${task.status}</strong></p>
           </div>
         </div>
-      `;
+      `;        // Removed <p class="task-points">🪙 ${task.points || 0} pts</p>
       container.appendChild(card);
     });
   } else {
@@ -5986,7 +6025,6 @@ if (dashboardMainCompleted) {
 
 
 initDashboardMyCompletedTasks(); // initial run
-
 
 
 
