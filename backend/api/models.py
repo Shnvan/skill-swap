@@ -200,3 +200,7 @@ class PopularSearchTerm(BaseModel):
     term: str
     frequency: int
     last_searched: str
+
+class UserPointsResponse(BaseModel):
+    points: int
+

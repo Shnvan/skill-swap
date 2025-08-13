@@ -1066,7 +1066,34 @@ async def get_user_by_email(
         )
     
 #UPDATE UPDATE UPDATE2
-#wala munan get my points
+# ===============================
+# GET /users/me/points
+# ===============================
+
+
+from ..models import UserPointsResponse
+
+
+@router.get("/me/points", response_model=UserPointsResponse)
+async def get_own_points(user_id: str = Depends(get_current_user_id)):
+    """
+    Get the current user's points only.
+    """
+    try:
+        user_data = await validate_user_exists(user_id, "access your points")
+        return UserPointsResponse(points=user_data.get("points", 0))
+
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting points for user {user_id}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while retrieving your points. Please try again later."
+        )
+
+
 
 
 
