@@ -4553,3 +4553,29 @@ body {
     padding: 0.4rem 0.6rem;
   }
 }
+
+/* Fix Safari backdrop-filter support */
+.settings-content {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+/* Fix transition order */
+#sm-coupon-container .sm-support .sm-invalid {
+  -webkit-transition: margin 0.1s;
+  transition: margin 0.1s;
+  float: none;
+}
+
+/* Screen reader only class for accessibility */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

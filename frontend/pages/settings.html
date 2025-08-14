@@ -8,25 +8,6 @@
         <p>Manage your profile and account preferences</p>
     </div>
 
-    <!-- Profile Statistics -->
-    <div class="profile-stats">
-        <div class="stat-card">
-            <span class="stat-number" id="tasks-completed">0</span>
-            <span class="stat-label">Tasks Completed</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-number" id="tasks-posted">0</span>
-            <span class="stat-label">Tasks Posted</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-number" id="rating-score">5.0</span>
-            <span class="stat-label">Average Rating</span>
-        </div>
-        <div class="stat-card">
-            <span class="stat-number" id="user-points">15</span>
-            <span class="stat-label">Current Points</span>
-        </div>
-    </div>
 
     <!-- Profile Information Section -->
     <div class="profile-section">
@@ -34,17 +15,31 @@
         
         <form id="profile-form">
             <!-- Basic Information -->
-            <div class="form-group">
-                <label for="profile-fullName">Full Name *</label>
-                <input 
-                    type="text" 
-                    id="profile-fullName" 
-                    name="fullName" 
-                    required
-                    placeholder="Enter your full name"
-                    maxlength="100"
-                >
-                <small class="field-hint">Your complete name (2-100 characters)</small>
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="profile-firstName">First Name *</label>
+                    <input 
+                        type="text" 
+                        id="profile-firstName" 
+                        name="firstName" 
+                        required
+                        placeholder="Enter your first name"
+                        maxlength="50"
+                    >
+                    <small class="field-hint">Your first name (2-50 characters)</small>
+                </div>
+                <div class="form-group">
+                    <label for="profile-lastName">Last Name *</label>
+                    <input 
+                        type="text" 
+                        id="profile-lastName" 
+                        name="lastName" 
+                        required
+                        placeholder="Enter your last name"
+                        maxlength="50"
+                    >
+                    <small class="field-hint">Your last name (2-50 characters)</small>
+                </div>
             </div>
 
             <div class="form-group">
@@ -150,19 +145,6 @@
                     <small class="field-hint">Add skills you can help others with (1-10 skills, 2-50 characters each)</small>
                 </div>
 
-                <div class="form-group">
-                    <label for="skills-wanted">Skills You Want to Learn</label>
-                    <div class="skills-input-container">
-                        <input 
-                            type="text" 
-                            id="skills-wanted-input" 
-                            placeholder="Type a skill and press Enter..."
-                            maxlength="50"
-                        >
-                        <div class="skills-tags" id="skills-wanted-tags"></div>
-                    </div>
-                    <small class="field-hint">Add skills you'd like to learn (optional, max 10 skills)</small>
-                </div>
             </div>
 
             <div class="form-group">
@@ -200,7 +182,8 @@
 
         <div class="form-group">
             <label>Member Since</label>
-            <input type="text" id="member-since" value="Loading..." readonly style="background-color: #f5f5f5;">
+            <label for="member-since">Member Since</label>
+            <input type="text" id="member-since" value="Loading..." readonly style="background-color: #f5f5f5;" aria-label="Member since date">
         </div>
 
         <div class="danger-zone">
@@ -448,39 +431,6 @@
         to { transform: rotate(360deg); }
     }
 
-    .profile-stats {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 1rem;
-        margin-bottom: 2rem;
-    }
-
-    .stat-card {
-        background: white;
-        padding: 1.5rem;
-        border-radius: 12px;
-        text-align: center;
-        border: 2px solid #f0f0f0;
-        transition: all 0.3s ease;
-    }
-
-    .stat-card:hover {
-        transform: translateY(-3px);
-        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
-    }
-
-    .stat-number {
-        font-size: 2rem;
-        font-weight: bold;
-        color: #667eea;
-        display: block;
-    }
-
-    .stat-label {
-        color: #666;
-        font-size: 0.9rem;
-        margin-top: 0.25rem;
-    }
 
     .account-section {
         background: #fff5f5;
@@ -666,9 +616,6 @@
             grid-template-columns: 1fr;
         }
 
-        .profile-stats {
-            grid-template-columns: repeat(2, 1fr);
-        }
 
         .settings-header h1 {
             font-size: 2rem;
@@ -689,7 +636,6 @@
 <script>
     // Global variables for skills management
     let skillsOffered = [];
-    let skillsWanted = [];
 
     // Toast notification system
     function showToast(type, title, message, duration = 5000) {
@@ -756,7 +702,7 @@
             return false;
         }
 
-        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+        const skillsArray = skillsOffered;
         const maxSkills = 10;
         
         if (skillsArray.length >= maxSkills) {
@@ -776,14 +722,14 @@
     }
 
     function removeSkill(type, index) {
-        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+        const skillsArray = skillsOffered;
         skillsArray.splice(index, 1);
         renderSkillTags(type);
     }
 
     function renderSkillTags(type) {
-        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-        const container = document.getElementById(`skills-${type}-tags`);
+        const skillsArray = skillsOffered;
+        const container = document.getElementById('skills-offered-tags');
         
         container.innerHTML = skillsArray.map((skill, index) => `
             <div class="skill-tag">
@@ -834,7 +780,6 @@
     // Skills input handlers
     function setupSkillsInput() {
         const offeredInput = document.getElementById('skills-offered-input');
-        const wantedInput = document.getElementById('skills-wanted-input');
         
         if (offeredInput) {
             offeredInput.addEventListener('keypress', function(e) {
@@ -846,28 +791,165 @@
                 }
             });
         }
-        
-        if (wantedInput) {
-            wantedInput.addEventListener('keypress', function(e) {
-                if (e.key === 'Enter' && this.value.trim()) {
-                    e.preventDefault();
-                    if (addSkill('wanted', this.value.trim())) {
-                        this.value = '';
-                    }
-                }
-            });
-        }
     }
 
+    
     // Load user data and statistics
     async function loadUserData() {
         try {
-            // This should be called from your main script.js
-            // loadUserProfile() and loadUserStatistics() functions
-            console.log('Loading user data and statistics...');
+
+                // ADD THESE LINES HERE:
+            console.log('🚀 Starting loadUserData...');
+            console.log('🔗 API_BASE_URL:', window.API_BASE_URL);
+
+            // Check if user is logged in
+            const sessionToken = localStorage.getItem('session_token');
+            const userId = localStorage.getItem('user_id');
+
+            // ADD THESE LINES HERE TOO:
+            console.log('🔑 Session token exists:', !!sessionToken);
+            console.log('👤 User ID:', userId);
+                
+            if (!sessionToken || !userId) {
+                showToast('error', 'Authentication Required', 'Please log in to view your profile.');
+                return;
+            }
+            
+            // Load user profile data
+            const headers = {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${sessionToken}`,
+                'x-session-token': sessionToken,
+                'x-user-id': userId
+            };
+            
+            const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
+                method: 'GET',
+                headers: headers
+            });
+            
+            if (!response.ok) {
+                throw new Error('Failed to load profile data');
+            }
+            
+            // Replace with this enhanced logging:
+            const userData = await response.json();
+            console.log('🔍 FULL USER DATA:', userData);
+            console.log('🏫 Branch value:', userData.branch);
+            console.log('📚 Program value:', userData.program);
+            console.log('📊 Year level value:', userData.year_level);
+            console.log('🎯 Skills offered:', userData.skills_offered);
+            console.log('💼 Primary skill:', userData.skill);
+            
+            // Split full_name into firstName and lastName
+            const nameParts = userData.full_name.split(' ');
+            const firstName = nameParts[0] || '';
+            const lastName = nameParts.slice(1).join(' ') || '';
+            
+            // Populate form fields
+            // Replace with this enhanced version:
+            // Populate form fields
+            document.getElementById('profile-firstName').value = firstName;
+            document.getElementById('profile-lastName').value = lastName;
+            document.getElementById('profile-email').value = userData.email;
+
+            // PUP fields with logging
+            const branch = userData.branch || '';
+            const yearLevel = userData.year_level || '';
+            const program = userData.program || '';
+            const skill = userData.skill || '';
+            const bio = userData.bio || '';
+
+            console.log('🔄 Setting branch:', branch);
+            console.log('🔄 Setting year level:', yearLevel);
+            console.log('🔄 Setting program:', program);
+            console.log('🔄 Setting skill:', skill);
+
+            document.getElementById('profile-branch').value = branch;
+            document.getElementById('profile-yearLevel').value = yearLevel;
+            document.getElementById('profile-program').value = program;
+            document.getElementById('profile-skill').value = skill;
+            document.getElementById('profile-bio').value = bio;
+            
+            // Load skills offered
+            if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
+                skillsOffered = [...userData.skills_offered];
+                renderSkillTags('offered');
+            }
+            
+            
         } catch (error) {
             console.error('Error loading user data:', error);
             showToast('error', 'Loading Error', 'Failed to load your profile data.');
+        }
+    }
+    
+
+    // Update profile function
+    async function updateProfile() {
+        try {
+            const sessionToken = localStorage.getItem('session_token');
+            const userId = localStorage.getItem('user_id');
+            
+            if (!sessionToken || !userId) {
+                showToast('error', 'Authentication Required', 'Please log in to update your profile.');
+                return;
+            }
+            
+            // Get form values
+            const firstName = document.getElementById('profile-firstName').value.trim();
+            const lastName = document.getElementById('profile-lastName').value.trim();
+            const branch = document.getElementById('profile-branch').value;
+            const yearLevel = document.getElementById('profile-yearLevel').value;
+            const program = document.getElementById('profile-program').value.trim();
+            const skill = document.getElementById('profile-skill').value.trim();
+            const bio = document.getElementById('profile-bio').value.trim();
+            
+            // Validate required fields
+            if (!firstName || !lastName || !branch || !yearLevel || !program) {
+                showToast('error', 'Validation Error', 'Please fill in all required fields.');
+                return;
+            }
+            
+            if (skillsOffered.length === 0) {
+                showToast('error', 'Skills Required', 'Please add at least one skill you can offer.');
+                return;
+            }
+            
+            // Prepare update data
+            const updateData = {
+                full_name: `${firstName} ${lastName}`,
+                branch: branch,
+                year_level: yearLevel,
+                program: program,
+                skill: skill || null,
+                bio: bio || null,
+                skills_offered: skillsOffered
+            };
+            
+            const headers = {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${sessionToken}`,
+                'x-session-token': sessionToken,
+                'x-user-id': userId
+            };
+            
+            const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
+                method: 'PUT',
+                headers: headers,
+                body: JSON.stringify(updateData)
+            });
+            
+            if (!response.ok) {
+                const errorData = await response.json();
+                throw new Error(errorData.detail || 'Failed to update profile');
+            }
+            
+            showToast('success', 'Profile Updated!', 'Your profile information has been successfully updated.');
+            
+        } catch (error) {
+            console.error('Error updating profile:', error);
+            showToast('error', 'Update Failed', error.message || 'Failed to update profile. Please try again.');
         }
     }
 
@@ -877,6 +959,29 @@
         setupFormValidation();
         setupSkillsInput();
         loadUserData();
+        
+        // Add update button event listener
+        const updateBtn = document.getElementById('update-profile-btn');
+        if (updateBtn) {
+            updateBtn.addEventListener('click', async function() {
+                const btnText = this.querySelector('.btn-text');
+                const btnLoading = this.querySelector('.btn-loading');
+                
+                // Show loading state
+                btnText.style.display = 'none';
+                btnLoading.style.display = 'flex';
+                this.disabled = true;
+                
+                try {
+                    await updateProfile();
+                } finally {
+                    // Hide loading state
+                    btnText.style.display = 'block';
+                    btnLoading.style.display = 'none';
+                    this.disabled = false;
+                }
+            });
+        }
         
         // Welcome message
         setTimeout(() => {
@@ -891,8 +996,6 @@
         removeSkill,
         renderSkillTags,
         skillsOffered: () => skillsOffered,
-        skillsWanted: () => skillsWanted,
-        setSkillsOffered: (skills) => { skillsOffered = skills; renderSkillTags('offered'); },
-        setSkillsWanted: (skills) => { skillsWanted = skills; renderSkillTags('wanted'); }
+        setSkillsOffered: (skills) => { skillsOffered = skills; renderSkillTags('offered'); }
     };
 </script>

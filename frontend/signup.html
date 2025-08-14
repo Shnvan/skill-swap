@@ -55,45 +55,20 @@
           <label for="branch">Branch/Campus</label>
           <select id="branch" required>
             <option value="">Select your PUP branch</option>
-                        <!-- Metro Manila -->
+            <!-- Valid branches according to backend validation -->
             <option value="Manila">Manila</option>
-            <option value="Open Uviversity">Open University</option>
-            <option value="Parañaque">Parañaque</option>
+            <option value="Taguig">Taguig</option>
             <option value="Quezon City">Quezon City</option>
             <option value="San Juan">San Juan</option>
-            <option value="Taguig">Taguig</option>
-
-            <!-- Central Luzon -->
-            <option value="Bataan">Bataan</option>
-            <option value="Cabiao">Cabiao</option>
-            <option value="Pulilan">Pulilan</option>
-            <option value="Sta. Maria">Sta. Maria</option>
-
-            <!-- CALABARZON - Cavite -->
-            <option value="Alfonso">Alfonso</option>
-            <option value="Maragondon">Maragondon</option>
-
-            <!-- CALABARZON - Laguna -->
-            <option value="Biñan">Biñan</option>
-            <option value="Calauan">Calauan</option>
-            <option value="San Pedro">San Pedro</option>
-            <option value="Sta. Rosa">Sta. Rosa</option>
-
-            <!-- CALABARZON - Batangas -->
-            <option value="Sto. Tomas (Batangas)">Sto. Tomas (Batangas)</option>
-
-            <!-- CALABARZON - Quezon -->
-            <option value="General Luna">General Luna</option>
+            <option value="Makati">Makati</option>
+            <option value="Parañaque">Parañaque</option>
             <option value="Lopez">Lopez</option>
             <option value="Mulanay">Mulanay</option>
-            <option value="Unisan">Unisan</option>
-
-            <!-- MIMAROPA -->
-            <option value="Bansud">Bansud</option>
-            <option value="Sablayan">Sablayan</option>
-
-            <!-- Bicol Region -->
             <option value="Ragay">Ragay</option>
+            <option value="Sariaya">Sariaya</option>
+            <option value="Sto. Tomas (Batangas)">Sto. Tomas (Batangas)</option>
+            <option value="Cabiao">Cabiao</option>
+            <option value="Pulilan">Pulilan</option>
           </select>
           <small id="branch-error" class="error-msg hidden">Please select your PUP branch</small>
 
@@ -127,12 +102,6 @@
           <small id="skills-offered-error" class="error-msg hidden">Add at least one skill you can offer</small>
           <small>Add skills you're good at and can teach others (e.g., Programming, Web Design, Math Tutoring)</small>
 
-          <label for="skillsWanted">Skills You Want to Learn (Optional)</label>
-          <div class="skills-input-container">
-            <input type="text" id="skillsWanted" placeholder="Type a skill and press Enter (optional)" />
-            <div id="skillsWantedList" class="skills-list"></div>
-          </div>
-          <small>Add skills you'd like to learn from others</small>
         </div>
 
         <!-- Agreement Section -->
@@ -170,9 +139,8 @@
 
   <script src="./js/script.js"></script>
   <script>
-    // Skills management arrays
+    // Skills management array
     let skillsOffered = [];
-    let skillsWanted = [];
 
     // Skills input handlers
     document.getElementById('skillsOffered').addEventListener('keypress', function(e) {
@@ -183,54 +151,45 @@
       }
     });
 
-    document.getElementById('skillsWanted').addEventListener('keypress', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        addSkill('wanted', this.value.trim());
-        this.value = '';
-      }
-    });
 
     function addSkill(type, skill) {
       if (!skill || skill.length < 2) return;
       
-      const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-      const listContainer = document.getElementById(type === 'offered' ? 'skillsOfferedList' : 'skillsWantedList');
+      const listContainer = document.getElementById('skillsOfferedList');
       
       // Check for duplicates
-      if (skillsArray.some(s => s.toLowerCase() === skill.toLowerCase())) {
+      if (skillsOffered.some(s => s.toLowerCase() === skill.toLowerCase())) {
         showToast('error', 'Duplicate Skill', 'This skill is already added');
         return;
       }
       
       // Check limits
-      if (skillsArray.length >= 10) {
+      if (skillsOffered.length >= 10) {
         showToast('error', 'Limit Reached', 'Maximum 10 skills allowed');
         return;
       }
       
       // Add skill
-      skillsArray.push(skill);
+      skillsOffered.push(skill);
       
       // Create skill tag
       const skillTag = document.createElement('div');
       skillTag.className = 'skill-tag';
       skillTag.innerHTML = `
         <span>${skill}</span>
-        <button type="button" onclick="removeSkill('${type}', '${skill}')">&times;</button>
+        <button type="button" onclick="removeSkill('offered', '${skill}')">&times;</button>
       `;
       
       listContainer.appendChild(skillTag);
     }
 
     function removeSkill(type, skill) {
-      const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-      const listContainer = document.getElementById(type === 'offered' ? 'skillsOfferedList' : 'skillsWantedList');
+      const listContainer = document.getElementById('skillsOfferedList');
       
       // Remove from array
-      const index = skillsArray.findIndex(s => s === skill);
+      const index = skillsOffered.findIndex(s => s === skill);
       if (index > -1) {
-        skillsArray.splice(index, 1);
+        skillsOffered.splice(index, 1);
       }
       
       // Remove from DOM
@@ -334,8 +293,7 @@
           branch: document.getElementById('branch').value,
           program: document.getElementById('program').value.trim(),
           year_level: document.getElementById('yearLevel').value,
-          skills_offered: skillsOffered,
-          skills_wanted: skillsWanted.length > 0 ? skillsWanted : null
+          skills_offered: skillsOffered
         };
 
         console.log('Submitting form data:', formData);

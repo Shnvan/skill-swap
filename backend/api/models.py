@@ -56,10 +56,22 @@ class UserUpdate(BaseModel):
     skills_wanted: Optional[List[SkillName]] = Field(None, max_items=10)
 
 
-class UserProfile(UserCreate):
+class UserProfile(BaseModel):
     id: str
-    is_active: bool
+    full_name: str
+    email: str
+    skill: Optional[str] = None  # Keep for backward compatibility
+    bio: Optional[str] = None
+    is_active: bool = True
     profile_image: Optional[str] = None
+    points: Optional[int] = 15
+    
+    # Make these optional ONLY for existing users who don't have them yet
+    branch: Optional[BranchType] = None
+    program: Optional[ProgramType] = None  
+    year_level: Optional[YearLevel] = None
+    skills_offered: Optional[List[SkillName]] = None
+    skills_wanted: Optional[List[SkillName]] = None
 
 
 class PublicUser(BaseModel):

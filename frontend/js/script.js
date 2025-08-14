@@ -1,7 +1,16 @@
 // ========== CONFIGURATION ==========
 const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL_URL = "http://127.0.0.1:8000"; // Keep for backward compatibility
 
-// ========== TOAST NOTIFICATION SYSTEM ==========
+// Make API_BASE_URL available globally for settings.html
+window.API_BASE_URL = API_BASE_URL;
+
+// Global variables for skills management
+let skillsOffered = [];
+let skillsWanted = [];
+
+
+// ========== TOAST NOTIFICATION SYSTEM ========
 function showToast(type, title, message) {
   // Create toast container if it doesn't exist
   let toastContainer = document.getElementById('toast-container');
@@ -87,6 +96,26 @@ function closeToast(toastId) {
     }, 300);
   }
 }
+
+// Add this function for backward compatibility
+function removeToast(toastId) {
+  if (typeof toastId === 'string') {
+    closeToast(toastId);
+  } else {
+    // If passed a DOM element directly (from settings.html)
+    if (toastId && toastId.classList) {
+      toastId.classList.remove('show');
+      setTimeout(() => {
+        if (toastId.parentElement) {
+          toastId.parentElement.removeChild(toastId);
+        }
+      }, 400);
+    }
+  }
+}
+
+// Global alias for compatibility
+window.removeToast = removeToast;
 
 // ========== PAGE NAVIGATION HELPERS ==========
 function goToVerification() {
@@ -200,7 +229,7 @@ async function logout() {
 // ========== API HELPERS ==========
 async function apiRequest(endpoint, options = {}) {
   try {
-    const url = `${API_BASE_URL}${endpoint}`;
+    const url = `${API_BASE_URL_URL}${endpoint}`;
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -235,7 +264,7 @@ async function sendOTP(email) {
     console.log(`📧 Sending OTP to email: ${email}`);
     
     // Check if user exists first
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    const response = await fetch(`${API_BASE_URL_URL}/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -265,7 +294,7 @@ async function loginWithEmail(email) {
   try {
     console.log(`🔐 Attempting login with email: ${email}`);
     
-    const response = await fetch(`${API_BASE_URL}/auth/login`, {
+    const response = await fetch(`${API_BASE_URL_URL}/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -368,6 +397,132 @@ function validateCheckboxes(cb1, cb2, errorElement) {
   const isChecked = cb1.checked && cb2.checked;
   errorElement.classList.toggle("hidden", isChecked);
   return isChecked;
+}
+
+// Enhanced signup validation that enforces PUP fields
+function validateSignupForm() {
+  const firstName = document.getElementById("firstName");
+  const lastName = document.getElementById("lastName");
+  const emailInput = document.getElementById("email");
+  const branchSelect = document.getElementById("branch");
+  const programInput = document.getElementById("program");
+  const yearLevelSelect = document.getElementById("yearLevel");
+  
+  // Get error elements
+  const fnameError = document.getElementById("fname-error");
+  const lnameError = document.getElementById("lname-error");
+  const emailError = document.getElementById("email-error");
+  const branchError = document.getElementById("branch-error") || createErrorElement("branch-error");
+  const programError = document.getElementById("program-error") || createErrorElement("program-error");
+  const yearError = document.getElementById("year-error") || createErrorElement("year-error");
+  const skillsError = document.getElementById("skills-error") || createErrorElement("skills-error");
+  const checkboxError = document.getElementById("checkbox-error");
+  
+  const cb1 = document.getElementById("checkbox1");
+  const cb2 = document.getElementById("checkbox2");
+  
+  // Validate all fields
+  const validations = [
+    validatePUPEmail(emailInput, emailError),
+    validateName(firstName, fnameError),
+    validateName(lastName, lnameError),
+    validateSelect(branchSelect, branchError, "Please select your PUP branch"),
+    validateProgram(programInput, programError),
+    validateSelect(yearLevelSelect, yearError, "Please select your year level"),
+    validateSkillsOffered(skillsOffered, skillsError),
+    validateCheckboxes(cb1, cb2, checkboxError)
+  ];
+  
+  return validations.every(v => v === true);
+}
+
+// Helper function to create error elements if they don't exist
+function createErrorElement(id) {
+  const errorEl = document.createElement("div");
+  errorEl.id = id;
+  errorEl.className = "error-msg hidden";
+  errorEl.style.color = "red";
+  errorEl.style.fontSize = "0.8rem";
+  errorEl.style.marginTop = "0.25rem";
+  return errorEl;
+}
+
+// Enhanced select validation
+function validateSelect(selectElement, errorElement, message = "This field is required") {
+  if (!selectElement) return true; // Skip if element doesn't exist
+  
+  const isValid = selectElement.value !== "";
+  
+  selectElement.classList.toggle("input-error", !isValid);
+  
+  if (errorElement) {
+    if (!isValid) {
+      errorElement.textContent = message;
+      errorElement.classList.remove("hidden");
+      // Insert error element after select if not already there
+      if (!errorElement.parentNode && selectElement.parentNode) {
+        selectElement.parentNode.appendChild(errorElement);
+      }
+    } else {
+      errorElement.classList.add("hidden");
+    }
+  }
+  
+  return isValid;
+}
+
+// Enhanced program validation
+function validateProgram(inputElement, errorElement) {
+  if (!inputElement) return true;
+  
+  const value = inputElement.value.trim();
+  const isValid = value.length >= 2 && value.length <= 100;
+  
+  inputElement.classList.toggle("input-error", !isValid);
+  
+  if (errorElement) {
+    if (!isValid) {
+      errorElement.textContent = "Program must be between 2-100 characters";
+      errorElement.classList.remove("hidden");
+      if (!errorElement.parentNode && inputElement.parentNode) {
+        inputElement.parentNode.appendChild(errorElement);
+      }
+    } else {
+      errorElement.classList.add("hidden");
+    }
+  }
+  
+  return isValid;
+}
+
+// Enhanced skills validation
+function validateSkillsOffered(skillsArray, errorElement) {
+  const isValid = skillsArray && skillsArray.length >= 1 && skillsArray.length <= 10;
+  
+  if (errorElement) {
+    if (!isValid) {
+      const count = skillsArray ? skillsArray.length : 0;
+      if (count === 0) {
+        errorElement.textContent = "Please add at least 1 skill you can offer";
+      } else {
+        errorElement.textContent = `Too many skills (${count}/10). Please remove some.`;
+      }
+      errorElement.classList.remove("hidden");
+      
+      // Insert after skills container if not already there
+      if (!errorElement.parentNode) {
+        const skillsContainer = document.getElementById("skillsOfferedList") || 
+                               document.querySelector(".skills-container");
+        if (skillsContainer && skillsContainer.parentNode) {
+          skillsContainer.parentNode.appendChild(errorElement);
+        }
+      }
+    } else {
+      errorElement.classList.add("hidden");
+    }
+  }
+  
+  return isValid;
 }
 
 // ========== BACKEND HELPERS ==========
@@ -954,78 +1109,88 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
-  // === SIGNUP ===
-  if (signupBtn) {
-    signupBtn.addEventListener("click", async () => {
-      const firstName = document.getElementById("firstName");
-      const lastName = document.getElementById("lastName");
-      const fnameError = document.getElementById("fname-error");
-      const lnameError = document.getElementById("lname-error");
-      const cb1 = document.getElementById("checkbox1");
-      const cb2 = document.getElementById("checkbox2");
-      const checkboxError = document.getElementById("checkbox-error");
+// === ENHANCED SIGNUP ===
+if (signupBtn) {
+  signupBtn.addEventListener("click", async () => {
+    // Clear previous errors
+    clearAllErrors();
+    
+    // Validate the entire form including PUP fields
+    if (!validateSignupForm()) {
+      showToast('error', 'Validation Error', 'Please fill in all required fields correctly.');
+      return;
+    }
 
-      const valid =
-        validatePUPEmail(emailInput, emailError) &&
-        validateName(firstName, fnameError) &&
-        validateName(lastName, lnameError) &&
-        validateCheckboxes(cb1, cb2, checkboxError);
+    const email = emailInput.value.trim();
+    const firstName = document.getElementById("firstName").value.trim();
+    const lastName = document.getElementById("lastName").value.trim();
+    const branch = document.getElementById("branch").value;
+    const program = document.getElementById("program").value.trim();
+    const yearLevel = document.getElementById("yearLevel").value;
+    
+    // Show loading state
+    const originalText = signupBtn.textContent;
+    signupBtn.textContent = "Creating Account...";
+    signupBtn.disabled = true;
 
-      if (!valid) return;
-
-      const email = emailInput.value.trim();
+    try {
+      // Check if user already exists
+      const existingUser = await fetch(`${API_BASE_URL}/users/by-email/${encodeURIComponent(email)}`, {
+        headers: getAuthHeaders()
+      });
       
-      // Show loading state
-      const originalText = signupBtn.textContent;
-      signupBtn.textContent = "Creating Account...";
-      signupBtn.disabled = true;
-
-      try {
-        // First check if user already exists
-        const existingUser = await fetch(`${API_BASE_URL}/users/by-email/${encodeURIComponent(email)}`, {
-          headers: getAuthHeaders()
-        });
-        
-        if (existingUser.ok) {
-          emailInput.classList.add("input-error");
+      if (existingUser.ok) {
+        emailInput.classList.add("input-error");
+        const emailExistsError = document.getElementById("email-exists");
+        if (emailExistsError) {
           emailExistsError.classList.remove("hidden");
           emailExistsError.textContent = "Account already exists! Please login instead.";
-          return;
         }
-
-        // Create new user
-        const fullName = `${firstName.value.trim()} ${lastName.value.trim()}`;
-        
-        const newUser = await apiRequest("/users/", {
-          method: "POST",
-          body: JSON.stringify({ 
-            full_name: fullName, 
-            email: email, 
-            skill: "Student" 
-          })
-        });
-
-        console.log("✅ User created successfully:", newUser);
-        
-        // Store signup info temporarily
-        localStorage.setItem("signup_email", email);
-        localStorage.setItem("signup_full_name", fullName);
-        
-        showToast('success', 'Account Created!', 'Please check your email for verification.');
-        setTimeout(() => {
-          goToVerification();
-        }, 1500);
-        
-      } catch (error) {
-        console.error("Signup failed:", error);
-        showToast('error', 'Signup Failed', error.message || 'Failed to create account.');
-      } finally {
-        // Reset button state
-        signupBtn.textContent = originalText;
-        signupBtn.disabled = false;
+        return;
       }
-    });
-  }
+
+      // Create new user with ALL required fields
+      const fullName = `${firstName} ${lastName}`;
+      
+      const newUserData = { 
+        full_name: fullName, 
+        email: email, 
+        skill: "Student",  // Default skill
+        branch: branch,
+        program: program,
+        year_level: yearLevel,
+        skills_offered: skillsOffered || [],  // Ensure it's not undefined
+        skills_wanted: skillsWanted || []     // Optional but provide empty array
+      };
+
+      console.log("Creating user with data:", newUserData);
+      
+      const newUser = await apiRequest("/users/", {
+        method: "POST",
+        body: JSON.stringify(newUserData)
+      });
+
+      console.log("✅ User created successfully:", newUser);
+      
+      // Store signup info temporarily
+      localStorage.setItem("signup_email", email);
+      localStorage.setItem("signup_full_name", fullName);
+      
+      showToast('success', 'Account Created!', 'Please check your email for verification.');
+      setTimeout(() => {
+        goToVerification();
+      }, 1500);
+      
+    } catch (error) {
+      console.error("Signup failed:", error);
+      showToast('error', 'Signup Failed', error.message || 'Failed to create account.');
+    } finally {
+      // Reset button state
+      signupBtn.textContent = originalText;
+      signupBtn.disabled = false;
+    }
+  });
+}
 
   // === EMAIL LIVE VALIDATION ===
   if (emailInput) {
@@ -1339,130 +1504,25 @@ function attachPostTaskEvents() {
 function attachProfileEvents() {
   console.log("🔧 Attaching profile events...");
   
-  // Load current profile data
+  // Check if we're on a page that has its own profile loading (like settings.html)
+  const hasOwnProfileLoader = document.querySelector('script') && 
+                              document.querySelector('script').textContent && 
+                              document.querySelector('script').textContent.includes('loadUserData');
+  
+  if (hasOwnProfileLoader) {
+    console.log("📋 Page has its own profile loader, skipping script.js profile loading");
+    console.log("✅ Profile events attached successfully (delegated to page)");
+    return;
+  }
+  
+  // Only load if no page-specific loader exists
   loadUserProfile();
   loadUserStatistics();
 
-  const updateProfileBtn = document.getElementById("update-profile-btn");
-  const deactivateBtn = document.getElementById("deactivate-account-btn");
-  
-  if (!updateProfileBtn) {
-    console.error("Update profile button not found");
-    return;
-  }
-
-  // Update Profile Event Listener
-  updateProfileBtn.addEventListener("click", async (e) => {
-    e.preventDefault();
-
-    if (!isLoggedIn()) {
-      SettingsPage.showToast('error', 'Authentication Required', 'Please log in to update your profile.');
-      setTimeout(() => logout(), 1500);
-      return;
-    }
-
-    // Validate required fields
-    const fullName = document.getElementById("profile-fullName")?.value?.trim();
-    const branch = document.getElementById("profile-branch")?.value?.trim();
-    const program = document.getElementById("profile-program")?.value?.trim();
-    const yearLevel = document.getElementById("profile-yearLevel")?.value?.trim();
-    const skillsOffered = SettingsPage.skillsOffered();
-
-    // Basic validation
-    if (!fullName || !branch || !program || !yearLevel) {
-      SettingsPage.showToast('error', 'Validation Error', 'Please fill in all required fields (Full Name, Branch, Program, Year Level).');
-      highlightMissingFields();
-      return;
-    }
-
-    if (skillsOffered.length === 0) {
-      SettingsPage.showToast('error', 'Skills Required', 'Please add at least one skill you can offer to others.');
-      return;
-    }
-
-    // Show loading state
-    setButtonLoadingState(updateProfileBtn, true);
-
-    try {
-      // Prepare update data according to backend API structure
-      const updateData = {
-        full_name: fullName,
-        skill: document.getElementById("profile-skill")?.value?.trim() || "",
-        bio: document.getElementById("profile-bio")?.value?.trim() || "",
-        branch: branch,
-        program: program,
-        year_level: yearLevel,
-        skills_offered: skillsOffered,
-        skills_wanted: SettingsPage.skillsWanted()
-      };
-      
-      const result = await updateUserProfile(updateData);
-      
-      if (result.success) {
-        SettingsPage.showToast('success', 'Profile Updated!', 'Your profile information has been successfully updated.');
-        // Refresh the profile display
-        setTimeout(() => loadUserProfile(), 1000);
-      } else {
-        throw new Error(result.message || 'Update failed');
-      }
-      
-    } catch (error) {
-      console.error("Profile update failed:", error);
-      
-      let errorTitle = 'Update Failed';
-      let errorMessage = error.message || 'An unknown error occurred';
-      
-      // Handle specific error types based on backend responses
-      if (error.message.includes('network') || error.message.includes('fetch')) {
-        errorTitle = 'Network Error';
-        errorMessage = 'Please check your internet connection and try again.';
-      } else if (error.message.includes('401') || error.message.includes('unauthorized')) {
-        errorTitle = 'Authentication Error';
-        errorMessage = 'Your session has expired. Please log in again.';
-        setTimeout(() => logout(), 2000);
-      } else if (error.message.includes('validation') || error.message.includes('Invalid')) {
-        errorTitle = 'Validation Error';
-        errorMessage = 'Please check your input and try again.';
-      } else if (error.message.includes('duplicate') || error.message.includes('already exists')) {
-        errorTitle = 'Duplicate Data';
-        errorMessage = 'Some information you entered already exists in the system.';
-      }
-      
-      SettingsPage.showToast('error', errorTitle, errorMessage);
-      
-    } finally {
-      setButtonLoadingState(updateProfileBtn, false);
-    }
-  });
-
-  // Deactivate Account Event Listener
-  if (deactivateBtn) {
-    deactivateBtn.addEventListener("click", async (e) => {
-      e.preventDefault();
-      
-      if (!confirm("Are you sure you want to deactivate your account? You can reactivate it by logging in again.")) {
-        return;
-      }
-      
-      try {
-        const result = await deactivateUserAccount();
-        
-        if (result.success) {
-          SettingsPage.showToast('success', 'Account Deactivated', 'Your account has been deactivated successfully.');
-          setTimeout(() => logout(), 2000);
-        } else {
-          throw new Error(result.message || 'Deactivation failed');
-        }
-        
-      } catch (error) {
-        console.error("Account deactivation failed:", error);
-        SettingsPage.showToast('error', 'Deactivation Failed', error.message || 'Unable to deactivate account. Please try again.');
-      }
-    });
-  }
-
+  // Rest of the existing code...
   console.log("✅ Profile events attached successfully");
 }
+
 
 // ========== PROFILE DATA LOADING ==========
 async function loadUserProfile() {
@@ -1474,7 +1534,7 @@ async function loadUserProfile() {
       return;
     }
 
-    const response = await fetchWithAuth(`${API_BASE}/users/me`);
+    const response = await fetchWithAuth(`${API_BASE_URL}/users/me`);
     
     if (!response.ok) {
       if (response.status === 401) {
@@ -1510,7 +1570,7 @@ async function loadUserStatistics() {
       return;
     }
 
-    const response = await fetchWithAuth(`${API_BASE}/users/me/stats`);
+    const response = await fetchWithAuth(`${API_BASE_URL}/users/me/stats`);
     
     if (!response.ok) {
       if (response.status === 401) {
@@ -1536,28 +1596,57 @@ async function loadUserStatistics() {
 
 // ========== PROFILE FORM POPULATION ==========
 function populateProfileForm(userData) {
-  // Basic information
-  setInputValue("profile-fullName", userData.full_name);
-  setInputValue("profile-email", userData.email);
-  setInputValue("profile-skill", userData.skill);
-  setInputValue("profile-bio", userData.bio);
+  console.log("🔄 Populating form with data:", userData);
   
-  // PUP-specific fields
-  setInputValue("profile-branch", userData.branch);
-  setInputValue("profile-program", userData.program);
-  setInputValue("profile-yearLevel", userData.year_level);
+  // Handle full_name splitting safely
+  if (userData.full_name) {
+    const nameParts = userData.full_name.split(" ");
+    const firstName = nameParts[0] || "";
+    const lastName = nameParts.slice(1).join(" ") || "";
+    
+    console.log("👤 Setting names:", { firstName, lastName });
+    setInputValue("profile-firstName", firstName);
+    setInputValue("profile-lastName", lastName);
+  }
   
-  // Skills
+  // Basic fields
+  console.log("📧 Setting email:", userData.email);
+  setInputValue("profile-email", userData.email || "");
+  setInputValue("profile-skill", userData.skill || "");
+  setInputValue("profile-bio", userData.bio || "");
+  
+  // PUP-specific fields - THESE ARE THE IMPORTANT ONES
+  console.log("🏫 Setting PUP fields:", {
+    branch: userData.branch,
+    program: userData.program, 
+    year_level: userData.year_level
+  });
+  
+  setInputValue("profile-branch", userData.branch || "");
+  setInputValue("profile-program", userData.program || "");
+  setInputValue("profile-yearLevel", userData.year_level || "");
+  
+  // Handle skills arrays safely
   if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
-    SettingsPage.setSkillsOffered(userData.skills_offered);
+    console.log("🎯 Setting skills offered:", userData.skills_offered);
+    skillsOffered = [...userData.skills_offered];
+    if (typeof SettingsPage !== 'undefined' && SettingsPage.setSkillsOffered) {
+      SettingsPage.setSkillsOffered(userData.skills_offered);
+    }
   }
   
   if (userData.skills_wanted && Array.isArray(userData.skills_wanted)) {
-    SettingsPage.setSkillsWanted(userData.skills_wanted);
+    console.log("📚 Setting skills wanted:", userData.skills_wanted);
+    skillsWanted = [...userData.skills_wanted];
+    if (typeof SettingsPage !== 'undefined' && SettingsPage.setSkillsWanted) {
+      SettingsPage.setSkillsWanted(userData.skills_wanted);
+    }
   }
   
   // Update bio character counter
   updateBioCounter();
+  
+  console.log("✅ Form population completed");
 }
 
 function updateStatisticsDisplay(stats) {
@@ -1608,7 +1697,7 @@ async function updateUserProfile(updateData) {
   console.log("🔄 Updating user profile...", updateData);
   
   try {
-    const response = await fetchWithAuth(`${API_BASE}/users/me`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/users/me`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -1637,7 +1726,7 @@ async function deactivateUserAccount() {
   console.log("⚠️ Deactivating user account...");
   
   try {
-    const response = await fetchWithAuth(`${API_BASE}/users/me`, {
+    const response = await fetchWithAuth(`${API_BASE_URL}/users/me`, {
       method: 'DELETE'
     });
 
@@ -1705,6 +1794,18 @@ function setInputValue(elementId, value) {
   const element = document.getElementById(elementId);
   if (element && value !== undefined && value !== null) {
     element.value = value;
+    console.log(`✅ Set ${elementId} = "${value}"`);
+    
+    // Special handling for select elements
+    if (element.tagName === 'SELECT' && element.value !== value) {
+      // If the value didn't set (option doesn't exist), log a warning
+      console.warn(`⚠️ Select option "${value}" not found for ${elementId}`);
+    }
+  } else if (element) {
+    element.value = ""; // Set empty string if value is null/undefined
+    console.log(`🔄 Cleared ${elementId}`);
+  } else {
+    console.warn(`❌ Element "${elementId}" not found`);
   }
 }
 
@@ -1717,8 +1818,8 @@ function setElementText(elementId, text) {
 
 // ========== ENHANCED FETCH WITH AUTH ==========
 async function fetchWithAuth(url, options = {}) {
-  const sessionToken = localStorage.getItem('sessionToken');
-  const userId = localStorage.getItem('userId');
+  const sessionToken = localStorage.getItem('session_token');
+  const userId = localStorage.getItem('user_id');
   
   if (!sessionToken && !userId) {
     throw new Error('No authentication token available');
@@ -4865,7 +4966,7 @@ function debugAuth() {
   console.log("Debug Auth Info:");
   console.log("- Session Token:", getSessionToken() ? "Present" : "Missing");
   console.log("- User ID:", getUserId() || "Missing");
-  console.log("- API Base URL:", window.API_BASE_URL || "Not set");
+  console.log("- API Base URL:", window.API_BASE_URL_URL || "Not set");
 }
 
 async function debugLoadCompletedTasks() {
@@ -6394,7 +6495,7 @@ function validateSkillsOffered(skillsArray, errorElement) {
 // ========== ENHANCED EMAIL CHECKING ==========
 async function checkEmailExists(email) {
   try {
-    const response = await fetch(`${API_BASE_URL}/users/by-email/${encodeURIComponent(email)}`, {
+    const response = await fetch(`${API_BASE_URL_URL}/users/by-email/${encodeURIComponent(email)}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json'
@@ -6423,7 +6524,7 @@ async function createUserAccount(userData) {
   try {
     console.log('Creating user account with data:', userData);
     
-    const response = await fetch(`${API_BASE_URL}/users/`, {
+    const response = await fetch(`${API_BASE_URL_URL}/users/`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -6691,51 +6792,71 @@ document.addEventListener('DOMContentLoaded', function() {
   setupProgramAutocomplete();
   
   // Setup skills autocomplete
-  setupSkillsAutocomplete('skillsOffered', skillsOffered);
-  setupSkillsAutocomplete('skillsWanted', skillsWanted);
+  if (typeof skillsOffered !== 'undefined') {
+    setupSkillsAutocomplete('skillsOffered', skillsOffered);
+  }
   
+  // Email validation on blur
   // Email validation on blur
   const emailInput = document.getElementById('email');
   const emailExistsError = document.getElementById('email-exists');
   
-  emailInput.addEventListener('blur', async function() {
-    const email = this.value.trim();
-    if (email && validatePUPEmail(this, document.getElementById('email-error'))) {
-      try {
-        const exists = await checkEmailExists(email);
-        if (exists) {
-          emailExistsError.classList.remove('hidden');
-          this.classList.add('input-error');
-        } else {
-          emailExistsError.classList.add('hidden');
-          this.classList.remove('input-error');
+  if (emailInput) {
+    emailInput.addEventListener('blur', async function() {
+      const email = this.value.trim();
+      const emailError = document.getElementById('email-error');
+      if (email && emailError && validatePUPEmail(this, emailError)) {
+        try {
+          const exists = await checkEmailExists(email);
+          if (exists && emailExistsError) {
+            emailExistsError.classList.remove('hidden');
+            this.classList.add('input-error');
+          } else if (emailExistsError) {
+            emailExistsError.classList.add('hidden');
+            this.classList.remove('input-error');
+          }
+        } catch (error) {
+          console.warn('Could not check email existence:', error);
         }
-      } catch (error) {
-        console.warn('Could not check email existence:', error);
       }
-    }
-  });
+    });
+  }
   
   // Real-time validation for program input
   const programInput = document.getElementById('program');
   const programError = document.getElementById('program-error');
   
-  programInput.addEventListener('input', function() {
-    validateProgram(this, programError);
-  });
+  if (programInput && programError) {
+    programInput.addEventListener('input', function() {
+      validateProgram(this, programError);
+    });
+  }
   
   // Skills counter
+  // Skills counter
   function updateSkillsCounter() {
-    const offeredCount = skillsOffered.length;
-    const wantedCount = skillsWanted.length;
+    // Ensure global variables exist
+    if (typeof window.skillsOffered === 'undefined') {
+      window.skillsOffered = [];
+    }
+    if (typeof window.skillsWanted === 'undefined') {
+      window.skillsWanted = [];
+    }
+    
+    const offeredCount = window.skillsOffered ? window.skillsOffered.length : 0;
+    const wantedCount = window.skillsWanted ? window.skillsWanted.length : 0;
     
     // Update skills offered counter
     const offeredLabel = document.querySelector('label[for="skillsOffered"]');
-    offeredLabel.textContent = `Skills You Can Teach/Help With (${offeredCount}/10)`;
+    if (offeredLabel) {
+      offeredLabel.textContent = `Skills You Can Teach/Help With (${offeredCount}/10)`;
+    }
     
     // Update skills wanted counter  
     const wantedLabel = document.querySelector('label[for="skillsWanted"]');
-    wantedLabel.textContent = `Skills You Want to Learn (${wantedCount}/10) - Optional`;
+    if (wantedLabel) {
+      wantedLabel.textContent = `Skills You Want to Learn (${wantedCount}/10) - Optional`;
+    }
   }
   
   // Override the global addSkill function to include counter updates
@@ -6759,7 +6880,10 @@ document.addEventListener('DOMContentLoaded', function() {
   };
   
   // Initial counter update
-  updateSkillsCounter();
+  // Replace with:
+  if (typeof updateSkillsCounter === 'function') {
+    updateSkillsCounter();
+}
 });
 
 // ========== ENHANCED ERROR HANDLING ==========
@@ -6963,7 +7087,7 @@ initDashboardMyCompletedTasks(); // initial run
 // ========== GLOBAL FUNCTIONS FOR RATINGS INTEGRATION ==========
 // Make authentication functions available globally for ratings page
 window.getAuthHeaders = getAuthHeaders;
-window.API_BASE_URL = API_BASE_URL;
+window.API_BASE_URL_URL = API_BASE_URL_URL;
 
 
 // ========== END OF SCRIPT ==========
