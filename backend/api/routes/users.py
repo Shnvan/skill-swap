@@ -242,6 +242,111 @@ def validate_user_input(data: Union[UserCreate, UserUpdate], is_update: bool = F
                     status_code=400,
                     detail="Profile image must be a valid URL starting with http:// or https://"
                 )
+            
+
+
+
+# Add this function after the existing validation functions in users.py
+
+def validate_pup_specific_fields(data: UserCreate) -> None:
+    """
+    Validate PUP-specific fields (branch, program, year_level, skills)
+    """
+    # Validate branch
+    valid_branches = [
+        "Manila", "Taguig", "Quezon City", "San Juan", "Makati", 
+        "Parañaque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
+        "Sto. Tomas (Batangas)", "Cabiao", "Pulilan"
+    ]
+    
+    if data.branch not in valid_branches:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid branch. Must be one of: {', '.join(valid_branches)}"
+        )
+    
+    # Validate year level
+    valid_years = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "Graduate"]
+    
+    if data.year_level not in valid_years:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid year level. Must be one of: {', '.join(valid_years)}"
+        )
+    
+    # Validate program (basic validation)
+    if not data.program or len(data.program.strip()) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Program must be at least 2 characters long"
+        )
+    
+    if len(data.program.strip()) > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Program must be less than 100 characters long"
+        )
+    
+    # Validate skills_offered (required)
+    if not data.skills_offered or len(data.skills_offered) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one skill you can offer is required"
+        )
+    
+    if len(data.skills_offered) > 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum 10 skills can be offered"
+        )
+    
+    # Check for duplicate skills in offered
+    if len(data.skills_offered) != len(set(skill.lower().strip() for skill in data.skills_offered)):
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate skills not allowed in skills offered"
+        )
+    
+    # Validate each skill
+    for skill in data.skills_offered:
+        if not skill.strip() or len(skill.strip()) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Each skill must be at least 2 characters long"
+            )
+        if len(skill.strip()) > 50:
+            raise HTTPException(
+                status_code=400,
+                detail="Each skill must be less than 50 characters long"
+            )
+    
+    # Validate skills_wanted (optional)
+    if data.skills_wanted:
+        if len(data.skills_wanted) > 10:
+            raise HTTPException(
+                status_code=400,
+                detail="Maximum 10 skills wanted allowed"
+            )
+        
+        # Check for duplicate skills in wanted
+        if len(data.skills_wanted) != len(set(skill.lower().strip() for skill in data.skills_wanted)):
+            raise HTTPException(
+                status_code=400,
+                detail="Duplicate skills not allowed in skills wanted"
+            )
+        
+        # Validate each wanted skill
+        for skill in data.skills_wanted:
+            if skill.strip() and len(skill.strip()) < 2:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Each wanted skill must be at least 2 characters long"
+                )
+            if len(skill.strip()) > 50:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Each wanted skill must be less than 50 characters long"
+                )
 
 # ================================
 # STATISTICS CALCULATION FUNCTIONS
@@ -506,7 +611,9 @@ def list_users(
                 id=item["id"],
                 full_name=item["full_name"],
                 skill=item.get("skill"),
-                bio=item.get("bio")
+                bio=item.get("bio"),
+                skills_offered=item.get("skills_offered", []),
+                skills_wanted=item.get("skills_wanted", [])
             ))
 
         search_msg = f" matching '{query}'" if query else ""
@@ -583,7 +690,9 @@ def search_users(
                 id=item["id"],
                 full_name=item["full_name"],
                 skill=item.get("skill"),
-                bio=item.get("bio")
+                bio=item.get("bio"),
+                skills_offered=item.get("skills_offered", []),
+                skills_wanted=item.get("skills_wanted", [])
             ))
 
         logger.info(f"Search for '{query}' returned {len(items)} users for user {user_id}")
@@ -700,21 +809,15 @@ async def get_my_statistics(user_id: str = Depends(get_current_user_id)):
             detail="An unexpected error occurred while calculating statistics. Please try again later."
         )
 
+# ALSO UPDATE the update_profile function to handle new fields:
+
 @router.put("/me", response_model=UserProfile)
 async def update_profile(
     update_data: UserUpdate,
     user_id: str = Depends(get_current_user_id)
 ):
     """
-    Update current user's profile with comprehensive validation
-    
-    Allows updating:
-    - full_name
-    - skill
-    - bio
-    - profile_image
-    
-    Note: Email cannot be updated through this endpoint for security reasons
+    Update current user's profile with comprehensive validation including PUP fields
     """
     try:
         # Validate user exists
@@ -728,7 +831,12 @@ async def update_profile(
             update_data.full_name is not None,
             update_data.skill is not None,
             update_data.bio is not None,
-            update_data.profile_image is not None
+            update_data.profile_image is not None,
+            update_data.branch is not None,
+            update_data.program is not None,
+            update_data.year_level is not None,
+            update_data.skills_offered is not None,
+            update_data.skills_wanted is not None
         ])
         
         if not has_updates:
@@ -766,6 +874,32 @@ async def update_profile(
             update_parts.append("profile_image = :profile_image")
             expression_values[":profile_image"] = image_clean
         
+        # NEW: Handle PUP field updates
+        if update_data.branch is not None:
+            update_parts.append("branch = :branch")
+            expression_values[":branch"] = update_data.branch
+        
+        if update_data.program is not None:
+            program_clean = update_data.program.strip()
+            update_parts.append("program = :program, program_lc = :program_lc")
+            expression_values[":program"] = program_clean
+            expression_values[":program_lc"] = program_clean.lower()
+        
+        if update_data.year_level is not None:
+            update_parts.append("year_level = :year_level")
+            expression_values[":year_level"] = update_data.year_level
+        
+        # Handle skills update
+        if update_data.skills_offered is not None:
+            skills_offered_clean = [skill.strip() for skill in update_data.skills_offered] if update_data.skills_offered else []
+            update_parts.append("skills_offered = :skills_offered")
+            expression_values[":skills_offered"] = skills_offered_clean
+        
+        if update_data.skills_wanted is not None:
+            skills_wanted_clean = [skill.strip() for skill in update_data.skills_wanted] if update_data.skills_wanted else []
+            update_parts.append("skills_wanted = :skills_wanted")
+            expression_values[":skills_wanted"] = skills_wanted_clean
+        
         update_expression += ", ".join(update_parts)
         
         # Perform the update
@@ -791,7 +925,15 @@ async def update_profile(
             skill=updated_user.get("skill"),
             bio=updated_user.get("bio"),
             is_active=updated_user.get("is_active", True),
-            profile_image=updated_user.get("profile_image")
+            profile_image=updated_user.get("profile_image"),
+            points=updated_user.get("points", 15),
+            
+            # NEW: Include PUP fields
+            branch=updated_user.get("branch"),
+            program=updated_user.get("program"),
+            year_level=updated_user.get("year_level"),
+            skills_offered=updated_user.get("skills_offered", []),
+            skills_wanted=updated_user.get("skills_wanted", [])
         )
 
     except HTTPException:
@@ -810,14 +952,122 @@ async def update_profile(
             detail="An unexpected error occurred while updating your profile. Please try again later."
         )
 
+# Add this function after the existing validation functions in users.py
+
+def validate_pup_specific_fields(data: UserCreate) -> None:
+    """
+    Validate PUP-specific fields (branch, program, year_level, skills)
+    """
+    # Validate branch
+    valid_branches = [
+        "Manila", "Taguig", "Quezon City", "San Juan", "Makati", 
+        "Parañaque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
+        "Sto. Tomas (Batangas)", "Cabiao", "Pulilan"
+    ]
+    
+    if data.branch not in valid_branches:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid branch. Must be one of: {', '.join(valid_branches)}"
+        )
+    
+    # Validate year level
+    valid_years = ["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "Graduate"]
+    
+    if data.year_level not in valid_years:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid year level. Must be one of: {', '.join(valid_years)}"
+        )
+    
+    # Validate program (basic validation)
+    if not data.program or len(data.program.strip()) < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Program must be at least 2 characters long"
+        )
+    
+    if len(data.program.strip()) > 100:
+        raise HTTPException(
+            status_code=400,
+            detail="Program must be less than 100 characters long"
+        )
+    
+    # Validate skills_offered (required)
+    if not data.skills_offered or len(data.skills_offered) == 0:
+        raise HTTPException(
+            status_code=400,
+            detail="At least one skill you can offer is required"
+        )
+    
+    if len(data.skills_offered) > 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum 10 skills can be offered"
+        )
+    
+    # Check for duplicate skills in offered
+    if len(data.skills_offered) != len(set(skill.lower().strip() for skill in data.skills_offered)):
+        raise HTTPException(
+            status_code=400,
+            detail="Duplicate skills not allowed in skills offered"
+        )
+    
+    # Validate each skill
+    for skill in data.skills_offered:
+        if not skill.strip() or len(skill.strip()) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Each skill must be at least 2 characters long"
+            )
+        if len(skill.strip()) > 50:
+            raise HTTPException(
+                status_code=400,
+                detail="Each skill must be less than 50 characters long"
+            )
+    
+    # Validate skills_wanted (optional)
+    if data.skills_wanted:
+        if len(data.skills_wanted) > 10:
+            raise HTTPException(
+                status_code=400,
+                detail="Maximum 10 skills wanted allowed"
+            )
+        
+        # Check for duplicate skills in wanted
+        if len(data.skills_wanted) != len(set(skill.lower().strip() for skill in data.skills_wanted)):
+            raise HTTPException(
+                status_code=400,
+                detail="Duplicate skills not allowed in skills wanted"
+            )
+        
+        # Validate each wanted skill
+        for skill in data.skills_wanted:
+            if skill.strip() and len(skill.strip()) < 2:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Each wanted skill must be at least 2 characters long"
+                )
+            if len(skill.strip()) > 50:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Each wanted skill must be less than 50 characters long"
+                )
+
+
+# REPLACE the existing create_user function with this updated version:
+
 @router.post("/", response_model=UserProfile)
 async def create_user(user_data: UserCreate):
     """
-    Create new user with comprehensive validation
+    Create new user with comprehensive validation including PUP-specific fields
     """
     try:
-        # Validate input data
+        # Validate basic input data
         validate_user_input(user_data, is_update=False)
+        
+        # NEW: Validate PUP-specific fields
+        validate_pup_specific_fields(user_data)
         
         # Check email uniqueness
         await check_email_uniqueness(user_data.email)
@@ -825,7 +1075,7 @@ async def create_user(user_data: UserCreate):
         # Generate user ID
         user_id = str(uuid.uuid4())
         
-        # Prepare DynamoDB item
+        # Prepare DynamoDB item with NEW fields
         item = {
             "id": user_id,
             "full_name": user_data.full_name.strip(),
@@ -836,12 +1086,22 @@ async def create_user(user_data: UserCreate):
             "skill_lc": (user_data.skill.strip() if user_data.skill else "").lower(),
             "is_active": True,
             "profile_image": None,
-            "points": 15  # 🎯 Add initial points UPDATE UPDATE UPDATE2
+            "points": 15,
+            
+            # NEW: PUP-specific fields
+            "branch": user_data.branch,
+            "program": user_data.program.strip(),
+            "year_level": user_data.year_level,
+            "program_lc": user_data.program.strip().lower(),  # For searching
+            
+            # Skills for exchange system (cleaned)
+            "skills_offered": [skill.strip() for skill in user_data.skills_offered],
+            "skills_wanted": [skill.strip() for skill in user_data.skills_wanted] if user_data.skills_wanted else []
         }
         
         # Save to DynamoDB
         user_table.put_item(Item=item)
-        logger.info(f"User created successfully: {user_id} with email {user_data.email}")
+        logger.info(f"User created successfully: {user_id} with email {user_data.email}, branch: {user_data.branch}, program: {user_data.program}")
         
         return UserProfile(
             id=item["id"],
@@ -851,7 +1111,14 @@ async def create_user(user_data: UserCreate):
             bio=item["bio"] if item["bio"] else None,
             is_active=item["is_active"],
             profile_image=item["profile_image"],
-            points=item["points"]  # 🎯 Include in response model
+            points=item["points"],
+            
+            # NEW: Include in response
+            branch=item["branch"],
+            program=item["program"],
+            year_level=item["year_level"],
+            skills_offered=item["skills_offered"],
+            skills_wanted=item["skills_wanted"]
         )
 
     except HTTPException:
@@ -1066,34 +1333,4 @@ async def get_user_by_email(
         )
     
 #UPDATE UPDATE UPDATE2
-# ===============================
-# GET /users/me/points
-# ===============================
-
-
-from ..models import UserPointsResponse
-
-
-@router.get("/me/points", response_model=UserPointsResponse)
-async def get_own_points(user_id: str = Depends(get_current_user_id)):
-    """
-    Get the current user's points only.
-    """
-    try:
-        user_data = await validate_user_exists(user_id, "access your points")
-        return UserPointsResponse(points=user_data.get("points", 0))
-
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error getting points for user {user_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail="An unexpected error occurred while retrieving your points. Please try again later."
-        )
-
-
-
-
-
+#wala munan get my points

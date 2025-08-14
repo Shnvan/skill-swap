@@ -11,11 +11,12 @@ import json
 import logging
 import re
 from difflib import SequenceMatcher
+import html
 
 from api.db import task_table, user_table
 from api.routes.auth import get_current_user_id
 from api.models import (
-    TaskCreate, TaskOut, TaskCreationResponse,
+    TaskCreate, TaskOut, TaskCreationResponse, PosterDetails,
     SearchRequest, SearchResponse, SearchMetadata, 
     SearchSuggestion, SearchFacet, SearchFilters
 )
@@ -24,6 +25,53 @@ from api.models import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/tasks", tags=["Tasks"])
+
+# ================================
+# SECURITY: Input Sanitization Functions
+# ================================
+
+def sanitize_text_input(text: str) -> str:
+    """Sanitize text input to prevent XSS and injection attacks"""
+    if not text:
+        return ""
+    
+    # HTML escape to prevent XSS
+    sanitized = html.escape(text.strip())
+    
+    # Remove potential script tags and dangerous patterns
+    dangerous_patterns = [
+        r'<script.*?>.*?</script>',
+        r'javascript:',
+        r'onclick=',
+        r'onerror=',
+        r'onload=',
+        r'eval\(',
+        r'alert\(',
+    ]
+    
+    for pattern in dangerous_patterns:
+        sanitized = re.sub(pattern, '', sanitized, flags=re.IGNORECASE)
+    
+    return sanitized
+
+def validate_and_sanitize_task_input(task: TaskCreate) -> TaskCreate:
+    """Validate and sanitize all task input fields"""
+    # Sanitize text fields
+    task.title = sanitize_text_input(task.title)
+    task.description = sanitize_text_input(task.description)
+    task.skill_offered = sanitize_text_input(task.skill_offered)
+    task.skill_wanted = sanitize_text_input(task.skill_wanted)
+    task.exchange_duration = sanitize_text_input(task.exchange_duration)
+    
+    if task.location:
+        task.location = sanitize_text_input(task.location)
+    if task.time:
+        task.time = sanitize_text_input(task.time)
+    
+    # Sanitize tags
+    task.tags = [sanitize_text_input(tag) for tag in task.tags if tag and tag.strip()]
+    
+    return task
 
 # ================================
 # SEARCH UTILITY CLASSES AND FUNCTIONS
@@ -685,6 +733,61 @@ async def validate_user_has_minimum_points(user_id: str, min_points: int):
         )
     return current_points
 
+async def enrich_tasks_with_poster_details(tasks: List[Dict]) -> List[Dict]:
+    """Enrich tasks with poster details for better frontend display"""
+    if not tasks:
+        logger.info("No tasks to enrich")
+        return []
+    
+    logger.info(f"Enriching {len(tasks)} tasks with poster details")
+    enriched_tasks = []
+    
+    # Get unique poster IDs
+    poster_ids = set()
+    for task in tasks:
+        if task.get("posted_by"):
+            poster_ids.add(task["posted_by"])
+    
+    logger.info(f"Found {len(poster_ids)} unique poster IDs: {poster_ids}")
+    
+    # Batch fetch poster details
+    poster_details_cache = {}
+    for poster_id in poster_ids:
+        try:
+            logger.info(f"Fetching user data for poster_id: {poster_id}")
+            response = user_table.get_item(Key={"id": poster_id})
+            user_data = response.get("Item")
+            if user_data:
+                poster_details_cache[poster_id] = {
+                    "user_id": poster_id,
+                    "full_name": user_data.get("full_name", "Unknown User"),
+                    "email": user_data.get("email", "No email")
+                }
+                logger.info(f"Successfully cached poster details for {poster_id}: {poster_details_cache[poster_id]}")
+            else:
+                logger.warning(f"No user data found for poster_id: {poster_id}")
+        except Exception as e:
+            logger.error(f"Failed to fetch poster details for user {poster_id}: {str(e)}")
+            poster_details_cache[poster_id] = {
+                "user_id": poster_id,
+                "full_name": "Unknown User", 
+                "email": "No email"
+            }
+    
+    # Enrich tasks with poster details
+    for task in tasks:
+        enriched_task = task.copy()
+        poster_id = task.get("posted_by")
+        if poster_id and poster_id in poster_details_cache:
+            enriched_task["poster_details"] = poster_details_cache[poster_id]
+            logger.info(f"Added poster details to task {task.get('task_id')}: {enriched_task['poster_details']}")
+        else:
+            logger.warning(f"No poster details available for task {task.get('task_id')} with poster_id {poster_id}")
+        enriched_tasks.append(enriched_task)
+    
+    logger.info(f"Enrichment complete. Returning {len(enriched_tasks)} tasks")
+    return enriched_tasks
+
 # ================================
 # NEW: SEARCH FUNCTIONALITY
 # ================================
@@ -823,11 +926,14 @@ async def search_tasks(
         if has_more:
             next_page_token = encode_pagination_token({"offset": end_index})
         
-        # Clean up tasks (remove internal fields)
+        # Clean up tasks (remove internal fields) and enrich with poster details
         clean_tasks = []
         for task in paginated_tasks:
             clean_task = {k: v for k, v in task.items() if not k.startswith('_')}
             clean_tasks.append(clean_task)
+        
+        # Enrich with poster details
+        enriched_clean_tasks = await enrich_tasks_with_poster_details(clean_tasks)
         
         # Generate search suggestions for zero or low results
         suggestions = []
@@ -873,8 +979,19 @@ async def search_tasks(
         
         logger.info(f"Search completed: user={user_id}, query='{query}', results={total_results}, time={search_time_ms}ms")
         
+        # Create TaskOut objects with proper poster details handling
+        task_out_list = []
+        for task in enriched_clean_tasks:
+            task_out_data = {k: v for k, v in task.items() if k != 'poster_details'}
+            
+            # Handle poster details separately to ensure proper model instantiation
+            if 'poster_details' in task and task['poster_details']:
+                task_out_data['poster_details'] = PosterDetails(**task['poster_details'])
+            
+            task_out_list.append(TaskOut(**task_out_data))
+
         return SearchResponse(
-            tasks=[TaskOut(**task) for task in clean_tasks],
+            tasks=task_out_list,
             metadata=metadata,
             suggestions=[SearchSuggestion(**s) for s in suggestions] if suggestions else None,
             facets=[SearchFacet(**f) for f in facets] if facets else None,
@@ -1022,7 +1139,10 @@ async def get_search_analytics(
 
 @router.post("/", response_model=TaskCreationResponse)
 async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_id)):
-    """Create a new task with comprehensive validation"""
+    """Create a new task with comprehensive validation and security measures"""
+
+    # SECURITY: Sanitize all input to prevent XSS and injection attacks
+    task = validate_and_sanitize_task_input(task)
 
     # Enhanced input validation
     if not task.title or not task.title.strip():
@@ -1082,6 +1202,28 @@ async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_
             detail="Location must be at least 2 characters long if provided."
         )
 
+    # MANDATORY Skill Exchange validation - ALL TASKS ARE SKILL EXCHANGES
+    if not task.skill_offered or not task.skill_offered.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Skill offered is required. Every post must offer a skill in exchange."
+        )
+    if not task.skill_wanted or not task.skill_wanted.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Skill wanted is required. Please specify what skill you need to learn."
+        )
+    if task.skill_offered.strip().lower() == task.skill_wanted.strip().lower():
+        raise HTTPException(
+            status_code=400,
+            detail="You cannot offer and request the same skill. Please choose different skills for exchange."
+        )
+    if not task.exchange_duration or not task.exchange_duration.strip():
+        raise HTTPException(
+            status_code=400,
+            detail="Exchange duration is required. Please specify how much time you can commit to teaching and learning."
+        )
+
     try:
         
         # Check title uniqueness
@@ -1119,7 +1261,12 @@ async def create_task(task: TaskCreate, user_id: str = Depends(get_current_user_
             "completed_at": None,
             "completed_by": None,
             "updated_at": current_time,
-            "version": 1
+            "version": 1,
+            # MANDATORY Skill Exchange Fields - ALL TASKS ARE SKILL EXCHANGES
+            "task_type": "skill_exchange",  # Always skill exchange
+            "skill_offered": task.skill_offered.strip(),
+            "skill_wanted": task.skill_wanted.strip(),
+            "exchange_duration": task.exchange_duration.strip()
         }
         
         task_table.put_item(Item=task_item)
@@ -1185,18 +1332,32 @@ async def list_open_tasks(
             if latest.get("status", "").lower() == "open":
                 complete_tasks.append(latest)
 
+        # ENHANCEMENT: Enrich tasks with poster details
+        enriched_tasks = await enrich_tasks_with_poster_details(complete_tasks)
+
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
 
-        logger.info(f"Listed {len(complete_tasks)} open tasks for user {user_id}")
+        logger.info(f"Listed {len(enriched_tasks)} open tasks for user {user_id}")
+
+        # Create TaskOut objects with proper poster details handling
+        task_out_list = []
+        for task in enriched_tasks:
+            task_out_data = {k: v for k, v in task.items() if k != 'poster_details'}
+            
+            # Handle poster details separately to ensure proper model instantiation
+            if 'poster_details' in task and task['poster_details']:
+                task_out_data['poster_details'] = PosterDetails(**task['poster_details'])
+            
+            task_out_list.append(TaskOut(**task_out_data))
 
         return {
-            "tasks": [TaskOut(**task) for task in complete_tasks],
-            "count": len(complete_tasks),
+            "tasks": task_out_list,
+            "count": len(enriched_tasks),
             "next_page_token": next_token,
             "has_more": next_token is not None,
-            "message": f"Found {len(complete_tasks)} available tasks" if complete_tasks else "No available tasks found"
+            "message": f"Found {len(enriched_tasks)} available tasks" if enriched_tasks else "No available tasks found"
         }
 
     except HTTPException:
@@ -1213,6 +1374,100 @@ async def list_open_tasks(
             status_code=500,
             detail="An unexpected error occurred while retrieving tasks. Please try again later."
         )
+
+@router.get("/debug/count")
+async def debug_task_count():
+    """Debug endpoint to check total task count in database"""
+    try:
+        response = task_table.scan()
+        all_tasks = response.get("Items", [])
+        
+        status_counts = {}
+        for task in all_tasks:
+            status = task.get("status", "unknown")
+            status_counts[status] = status_counts.get(status, 0) + 1
+        
+        return {
+            "total_tasks": len(all_tasks),
+            "status_breakdown": status_counts,
+            "sample_tasks": all_tasks[:2] if all_tasks else [],
+            "timestamp": datetime.now().isoformat()
+        }
+    except Exception as e:
+        return {
+            "error": str(e),
+            "error_type": type(e).__name__,
+            "total_tasks": "error"
+        }
+
+@router.post("/debug/add-sample-tasks")
+async def add_sample_tasks():
+    """Add sample tasks for testing - no auth required"""
+    try:
+        sample_tasks = [
+            {
+                "task_id": f"sample-task-{uuid.uuid4()}",
+                "title": "Learn Python Programming",
+                "description": "I need help understanding Python basics, particularly loops and functions. Can teach HTML/CSS in return.",
+                "posted_by": "test-user-001",
+                "tags": ["python", "programming", "beginner"],
+                "location": "PUP Manila",
+                "time": "Weekends preferred",
+                "timestamp": datetime.now().isoformat(),
+                "status": "open",
+                "task_type": "skill_exchange",
+                "skill_offered": "HTML/CSS",
+                "skill_wanted": "Python Programming",
+                "exchange_duration": "2-3 hours per session"
+            },
+            {
+                "task_id": f"sample-task-{uuid.uuid4()}",
+                "title": "JavaScript Tutoring Exchange",
+                "description": "Looking for someone to help with advanced JavaScript concepts. I can teach graphic design using Photoshop.",
+                "posted_by": "test-user-002", 
+                "tags": ["javascript", "web-development", "tutoring"],
+                "location": "Online",
+                "time": "Evenings after 6 PM",
+                "timestamp": datetime.now().isoformat(),
+                "status": "open",
+                "task_type": "skill_exchange",
+                "skill_offered": "Graphic Design",
+                "skill_wanted": "JavaScript",
+                "exchange_duration": "1 hour sessions"
+            },
+            {
+                "task_id": f"sample-task-{uuid.uuid4()}",
+                "title": "Math Tutoring for Programming",
+                "description": "Need help with calculus and statistics for data science. Can teach database design and SQL in exchange.",
+                "posted_by": "test-user-003",
+                "tags": ["mathematics", "data-science", "tutoring"],
+                "location": "PUP Quezon City",
+                "time": "Flexible schedule",
+                "timestamp": datetime.now().isoformat(),
+                "status": "open",
+                "task_type": "skill_exchange", 
+                "skill_offered": "Database Design",
+                "skill_wanted": "Mathematics",
+                "exchange_duration": "2 hours per week"
+            }
+        ]
+        
+        # Add tasks to database
+        for task in sample_tasks:
+            task_table.put_item(Item=task)
+        
+        return {
+            "status": "success",
+            "message": f"Added {len(sample_tasks)} sample tasks",
+            "tasks_added": len(sample_tasks)
+        }
+        
+    except Exception as e:
+        return {
+            "error": str(e),
+            "error_type": type(e).__name__,
+            "status": "failed"
+        }
 
 @router.post("/{task_id}/accept", response_model=TaskOut)
 async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id)):
@@ -1352,19 +1607,33 @@ async def get_my_posted_tasks(
             complete_task = build_complete_task_data(task_history) if task_history else task
             complete_tasks.append(complete_task)
         
+        # Enrich with poster details
+        enriched_tasks = await enrich_tasks_with_poster_details(complete_tasks)
+        
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
         
         status_filter_msg = f" with status '{status}'" if status else ""
-        logger.info(f"Retrieved {len(complete_tasks)} posted tasks for user {user_id}{status_filter_msg}")
+        logger.info(f"Retrieved {len(enriched_tasks)} posted tasks for user {user_id}{status_filter_msg}")
         
+        # Create TaskOut objects with proper poster details handling
+        task_out_list = []
+        for task in enriched_tasks:
+            task_out_data = {k: v for k, v in task.items() if k != 'poster_details'}
+            
+            # Handle poster details separately to ensure proper model instantiation
+            if 'poster_details' in task and task['poster_details']:
+                task_out_data['poster_details'] = PosterDetails(**task['poster_details'])
+            
+            task_out_list.append(TaskOut(**task_out_data))
+
         return {
-            "tasks": [TaskOut(**task) for task in complete_tasks],
-            "count": len(complete_tasks),
+            "tasks": task_out_list,
+            "count": len(enriched_tasks),
             "next_page_token": next_token,
             "has_more": next_token is not None,
-            "message": f"Found {len(complete_tasks)} tasks you posted{status_filter_msg}" if complete_tasks else f"No tasks found that you posted{status_filter_msg}"
+            "message": f"Found {len(enriched_tasks)} tasks you posted{status_filter_msg}" if enriched_tasks else f"No tasks found that you posted{status_filter_msg}"
         }
         
     except HTTPException:
@@ -1422,19 +1691,22 @@ async def get_my_accepted_tasks(
             complete_task = build_complete_task_data(task_history) if task_history else task
             complete_tasks.append(complete_task)
         
+        # Enrich with poster details
+        enriched_tasks = await enrich_tasks_with_poster_details(complete_tasks)
+        
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
         
         status_filter_msg = f" with status '{status}'" if status else ""
-        logger.info(f"Retrieved {len(complete_tasks)} accepted tasks for user {user_id}{status_filter_msg}")
+        logger.info(f"Retrieved {len(enriched_tasks)} accepted tasks for user {user_id}{status_filter_msg}")
         
         return {
-            "tasks": [TaskOut(**task) for task in complete_tasks],
-            "count": len(complete_tasks),
+            "tasks": [TaskOut(**task) for task in enriched_tasks],
+            "count": len(enriched_tasks),
             "next_page_token": next_token,
             "has_more": next_token is not None,
-            "message": f"Found {len(complete_tasks)} tasks you accepted{status_filter_msg}" if complete_tasks else f"No tasks found that you accepted{status_filter_msg}"
+            "message": f"Found {len(enriched_tasks)} tasks you accepted{status_filter_msg}" if enriched_tasks else f"No tasks found that you accepted{status_filter_msg}"
         }
         
     except HTTPException:
@@ -1861,4 +2133,168 @@ async def get_task(task_id: str, user_id: str = Depends(get_current_user_id)):
         raise HTTPException(
             status_code=500, 
             detail="An unexpected error occurred while retrieving the task. Please try again later."
+        )
+
+# ================================
+# NEW: SKILL EXCHANGE ENDPOINTS
+# ================================
+
+@router.get("/exchanges", response_model=Dict[str, Any])
+async def get_skill_exchanges(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(10, ge=1, le=100, description="Number of exchanges to return (1-100)"),
+    page_token: Optional[str] = Query(None, description="Token for pagination")
+):
+    """Get skill exchange tasks excluding user's own exchanges"""
+    
+    await validate_user_exists(user_id, "view skill exchanges")
+    
+    try:
+        # Filter for skill exchange tasks only
+        filter_expr = (
+            Attr('posted_by').ne(user_id) &
+            Attr('task_type').eq('skill_exchange') &
+            Attr('deleted').not_exists()
+        )
+
+        scan_params = {
+            "FilterExpression": filter_expr,
+            "Limit": limit
+        }
+
+        if page_token:
+            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
+
+        response = task_table.scan(**scan_params)
+        tasks = response.get("Items", [])
+
+        # Group by task_id, pick latest, then filter open
+        task_versions = defaultdict(list)
+        for task in tasks:
+            task_versions[task["task_id"]].append(task)
+
+        complete_tasks = []
+        for versions in task_versions.values():
+            latest = sorted(versions, key=lambda x: x["timestamp"], reverse=True)[0]
+            if latest.get("status", "").lower() == "open":
+                complete_tasks.append(latest)
+
+        next_token = None
+        if "LastEvaluatedKey" in response:
+            next_token = encode_pagination_token(response["LastEvaluatedKey"])
+
+        logger.info(f"Listed {len(complete_tasks)} skill exchange tasks for user {user_id}")
+
+        return {
+            "exchanges": [TaskOut(**task) for task in complete_tasks],
+            "count": len(complete_tasks),
+            "next_page_token": next_token,
+            "has_more": next_token is not None,
+            "message": f"Found {len(complete_tasks)} skill exchanges available" if complete_tasks else "No skill exchanges found"
+        }
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error getting skill exchanges: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while retrieving skill exchanges. Please try again later."
+        )
+
+@router.get("/skill-matches", response_model=Dict[str, Any])
+async def get_skill_matches(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(10, ge=1, le=50, description="Number of matches to return")
+):
+    """Get skill matching recommendations for the current user"""
+    
+    await validate_user_exists(user_id, "get skill matches")
+    
+    try:
+        # Get current user's profile to see their skills
+        user_response = user_table.get_item(Key={"id": user_id})
+        current_user = user_response.get("Item", {})
+        user_skills_offered = current_user.get("skills_offered", [])
+        user_skills_wanted = current_user.get("skills_wanted", [])
+        
+        if not user_skills_offered and not user_skills_wanted:
+            return {
+                "matches": [],
+                "count": 0,
+                "message": "No skill matches found. Please update your profile with skills you offer and want to learn."
+            }
+        
+        # Find skill exchange tasks that match user's profile
+        filter_expr = (
+            Attr('posted_by').ne(user_id) &
+            Attr('task_type').eq('skill_exchange') &
+            Attr('status').eq('open') &
+            Attr('deleted').not_exists()
+        )
+        
+        response = task_table.scan(FilterExpression=filter_expr)
+        exchange_tasks = response.get("Items", [])
+        
+        matches = []
+        for task in exchange_tasks:
+            task_skill_offered = task.get("skill_offered", "").lower()
+            task_skill_wanted = task.get("skill_wanted", "").lower()
+            
+            compatibility_score = 0.0
+            match_reasons = []
+            
+            # Check if user can provide what the task needs
+            for user_skill in user_skills_offered:
+                if user_skill.lower() in task_skill_wanted or task_skill_wanted in user_skill.lower():
+                    compatibility_score += 0.5
+                    match_reasons.append(f"You offer {user_skill}, they need {task.get('skill_wanted')}")
+            
+            # Check if task can provide what user needs  
+            for wanted_skill in user_skills_wanted:
+                if wanted_skill.lower() in task_skill_offered or task_skill_offered in wanted_skill.lower():
+                    compatibility_score += 0.5
+                    match_reasons.append(f"They offer {task.get('skill_offered')}, you want {wanted_skill}")
+            
+            # Only include matches with some compatibility
+            if compatibility_score > 0:
+                # Get poster's name for the match
+                poster_response = user_table.get_item(Key={"id": task["posted_by"]})
+                poster_name = poster_response.get("Item", {}).get("full_name", "Unknown User")
+                
+                match_info = {
+                    "task_id": task["task_id"],
+                    "title": task.get("title", ""),
+                    "poster_id": task["posted_by"],
+                    "poster_name": poster_name,
+                    "skill_offered": task.get("skill_offered"),
+                    "skill_wanted": task.get("skill_wanted"),
+                    "exchange_duration": task.get("exchange_duration"),
+                    "compatibility_score": min(compatibility_score, 1.0),
+                    "match_reasons": match_reasons,
+                    "mutual_match": compatibility_score >= 1.0
+                }
+                matches.append(match_info)
+        
+        # Sort by compatibility score (highest first)
+        matches.sort(key=lambda x: x["compatibility_score"], reverse=True)
+        matches = matches[:limit]
+        
+        logger.info(f"Found {len(matches)} skill matches for user {user_id}")
+        
+        return {
+            "matches": matches,
+            "count": len(matches),
+            "user_skills_offered": user_skills_offered,
+            "user_skills_wanted": user_skills_wanted,
+            "message": f"Found {len(matches)} skill matches based on your profile" if matches else "No skill matches found. Try updating your skills profile."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Unexpected error getting skill matches: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while finding skill matches. Please try again later."
         )

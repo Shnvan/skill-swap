@@ -23,42 +23,139 @@
       <div class="steps">
         <div class="circle active">1</div>
         <span class="active-text">Details</span>
-        <div class="arrow">➔</div>
+        <div class="arrow">➜</div>
         <div class="circle inactive">2</div>
         <span class="inactive-text">Verify</span>
       </div>
 
       <form class="login-form" id="signup-form">
-        <label for="firstName">First Name</label>
-        <input type="text" id="firstName" placeholder="Juan" required />
-        <small id="fname-error" class="error-msg hidden">Only letters allowed in First Name</small>
+        <!-- Personal Information -->
+        <div class="form-section">
+          <h3>Personal Information</h3>
+          
+          <label for="firstName">First Name</label>
+          <input type="text" id="firstName" placeholder="Juan" required />
+          <small id="fname-error" class="error-msg hidden">Only letters and spaces allowed</small>
 
-        <label for="lastName">Last Name</label>
-        <input type="text" id="lastName" placeholder="Dela Cruz" required />
-        <small id="lname-error" class="error-msg hidden">Only letters allowed in Last Name</small>
+          <label for="lastName">Last Name</label>
+          <input type="text" id="lastName" placeholder="Dela Cruz" required />
+          <small id="lname-error" class="error-msg hidden">Only letters and spaces allowed</small>
 
-        <label for="email">PUP Email Address</label>
-        <input type="email" id="email" name="email" placeholder="Email" required />
-        <small id="email-error" class="error-msg hidden">Email must end with @iskolarngbayan.pup.edu.ph</small>
-        <small id="email-exists" class="error-msg hidden">Email already in use!</small>
-        <small>Use your official PUP Webmail address for verification</small>
-
-        <div class="checkboxes">
-          <label><input type="checkbox" id="checkbox1" required /> I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a></label>
-          <label><input type="checkbox" id="checkbox2" required /> I confirm that I am a current PUP student with a valid PUP Webmail account</label>
+          <label for="email">PUP Email Address</label>
+          <input type="email" id="email" name="email" placeholder="your.name@iskolarngbayan.pup.edu.ph" required />
+          <small id="email-error" class="error-msg hidden">Email must end with @iskolarngbayan.pup.edu.ph</small>
+          <small id="email-exists" class="error-msg hidden">Email already in use!</small>
+          <small>Use your official PUP Webmail address for verification</small>
         </div>
-        <small id="checkbox-error" class="error-msg hidden">Please check all boxes to continue</small>
 
-        <button type="button" id="signup-btn">Verify Email</button>
+        <!-- PUP Information -->
+        <div class="form-section">
+          <h3>PUP Information</h3>
+          
+          <label for="branch">Branch/Campus</label>
+          <select id="branch" required>
+            <option value="">Select your PUP branch</option>
+                        <!-- Metro Manila -->
+            <option value="Manila">Manila</option>
+            <option value="Open Uviversity">Open University</option>
+            <option value="Parañaque">Parañaque</option>
+            <option value="Quezon City">Quezon City</option>
+            <option value="San Juan">San Juan</option>
+            <option value="Taguig">Taguig</option>
+
+            <!-- Central Luzon -->
+            <option value="Bataan">Bataan</option>
+            <option value="Cabiao">Cabiao</option>
+            <option value="Pulilan">Pulilan</option>
+            <option value="Sta. Maria">Sta. Maria</option>
+
+            <!-- CALABARZON - Cavite -->
+            <option value="Alfonso">Alfonso</option>
+            <option value="Maragondon">Maragondon</option>
+
+            <!-- CALABARZON - Laguna -->
+            <option value="Biñan">Biñan</option>
+            <option value="Calauan">Calauan</option>
+            <option value="San Pedro">San Pedro</option>
+            <option value="Sta. Rosa">Sta. Rosa</option>
+
+            <!-- CALABARZON - Batangas -->
+            <option value="Sto. Tomas (Batangas)">Sto. Tomas (Batangas)</option>
+
+            <!-- CALABARZON - Quezon -->
+            <option value="General Luna">General Luna</option>
+            <option value="Lopez">Lopez</option>
+            <option value="Mulanay">Mulanay</option>
+            <option value="Unisan">Unisan</option>
+
+            <!-- MIMAROPA -->
+            <option value="Bansud">Bansud</option>
+            <option value="Sablayan">Sablayan</option>
+
+            <!-- Bicol Region -->
+            <option value="Ragay">Ragay</option>
+          </select>
+          <small id="branch-error" class="error-msg hidden">Please select your PUP branch</small>
+
+          <label for="program">Program/Course</label>
+          <input type="text" id="program" placeholder="e.g., BS Computer Science, BS Information Technology" required />
+          <small id="program-error" class="error-msg hidden">Program must be at least 2 characters long</small>
+          <small>Enter your complete program name (e.g., BS Computer Science)</small>
+
+          <label for="yearLevel">Year Level</label>
+          <select id="yearLevel" required>
+            <option value="">Select your year level</option>
+            <option value="1st Year">1st Year</option>
+            <option value="2nd Year">2nd Year</option>
+            <option value="3rd Year">3rd Year</option>
+            <option value="4th Year">4th Year</option>
+            <option value="5th Year">5th Year</option>
+            <option value="Graduate">Graduate</option>
+          </select>
+          <small id="year-error" class="error-msg hidden">Please select your year level</small>
+        </div>
+
+        <!-- Skills Information -->
+        <div class="form-section">
+          <h3>Skills Exchange</h3>
+          
+          <label for="skillsOffered">Skills You Can Teach/Help With</label>
+          <div class="skills-input-container">
+            <input type="text" id="skillsOffered" placeholder="Type a skill and press Enter" />
+            <div id="skillsOfferedList" class="skills-list"></div>
+          </div>
+          <small id="skills-offered-error" class="error-msg hidden">Add at least one skill you can offer</small>
+          <small>Add skills you're good at and can teach others (e.g., Programming, Web Design, Math Tutoring)</small>
+
+          <label for="skillsWanted">Skills You Want to Learn (Optional)</label>
+          <div class="skills-input-container">
+            <input type="text" id="skillsWanted" placeholder="Type a skill and press Enter (optional)" />
+            <div id="skillsWantedList" class="skills-list"></div>
+          </div>
+          <small>Add skills you'd like to learn from others</small>
+        </div>
+
+        <!-- Agreement Section -->
+        <div class="form-section">
+          <div class="checkboxes">
+            <label><input type="checkbox" id="checkbox1" required /> I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a></label>
+            <label><input type="checkbox" id="checkbox2" required /> I confirm that I am a current PUP student with a valid PUP Webmail account</label>
+            <label><input type="checkbox" id="checkbox3" required /> I understand that SkillSwap is for educational skill exchange and mutual learning</label>
+          </div>
+          <small id="checkbox-error" class="error-msg hidden">Please check all boxes to continue</small>
+        </div>
+
+        <button type="button" id="signup-btn">Create Account & Verify Email</button>
       </form>
     </section>
 
     <section class="auth-info-box">
       <h3>What You'll Get</h3>
-      <p>Access to thousands of skilled Iskos</p>
-      <p>Earn points for helping others</p>
-      <p>Build your professional profile</p>
-      <p>Safe, verified student community</p>
+      <p>• Access to thousands of skilled Iskos</p>
+      <p>• Exchange knowledge in your field of expertise</p>
+      <p>• Learn new skills from fellow students</p>
+      <p>• Build your academic and professional network</p>
+      <p>• Safe, verified PUP student community</p>
     </section>
 
     <section class="bottom-links">
@@ -72,5 +169,305 @@
   </main>
 
   <script src="./js/script.js"></script>
+  <script>
+    // Skills management arrays
+    let skillsOffered = [];
+    let skillsWanted = [];
+
+    // Skills input handlers
+    document.getElementById('skillsOffered').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSkill('offered', this.value.trim());
+        this.value = '';
+      }
+    });
+
+    document.getElementById('skillsWanted').addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        addSkill('wanted', this.value.trim());
+        this.value = '';
+      }
+    });
+
+    function addSkill(type, skill) {
+      if (!skill || skill.length < 2) return;
+      
+      const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+      const listContainer = document.getElementById(type === 'offered' ? 'skillsOfferedList' : 'skillsWantedList');
+      
+      // Check for duplicates
+      if (skillsArray.some(s => s.toLowerCase() === skill.toLowerCase())) {
+        showToast('error', 'Duplicate Skill', 'This skill is already added');
+        return;
+      }
+      
+      // Check limits
+      if (skillsArray.length >= 10) {
+        showToast('error', 'Limit Reached', 'Maximum 10 skills allowed');
+        return;
+      }
+      
+      // Add skill
+      skillsArray.push(skill);
+      
+      // Create skill tag
+      const skillTag = document.createElement('div');
+      skillTag.className = 'skill-tag';
+      skillTag.innerHTML = `
+        <span>${skill}</span>
+        <button type="button" onclick="removeSkill('${type}', '${skill}')">&times;</button>
+      `;
+      
+      listContainer.appendChild(skillTag);
+    }
+
+    function removeSkill(type, skill) {
+      const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+      const listContainer = document.getElementById(type === 'offered' ? 'skillsOfferedList' : 'skillsWantedList');
+      
+      // Remove from array
+      const index = skillsArray.findIndex(s => s === skill);
+      if (index > -1) {
+        skillsArray.splice(index, 1);
+      }
+      
+      // Remove from DOM
+      const skillTags = listContainer.querySelectorAll('.skill-tag');
+      skillTags.forEach(tag => {
+        if (tag.querySelector('span').textContent === skill) {
+          tag.remove();
+        }
+      });
+    }
+
+    // Form validation and submission
+    document.getElementById('signup-btn').addEventListener('click', async function() {
+      if (await validateEnhancedForm()) {
+        await submitEnhancedForm();
+      }
+    });
+
+    async function validateEnhancedForm() {
+      let isValid = true;
+
+      // Clear previous errors
+      document.querySelectorAll('.error-msg').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('input, select').forEach(el => el.classList.remove('input-error'));
+
+      // Validate names
+      const firstName = document.getElementById('firstName').value.trim();
+      const lastName = document.getElementById('lastName').value.trim();
+      
+      if (!validateName(document.getElementById('firstName'), document.getElementById('fname-error'))) {
+        isValid = false;
+      }
+      
+      if (!validateName(document.getElementById('lastName'), document.getElementById('lname-error'))) {
+        isValid = false;
+      }
+
+      // Validate email
+      if (!validatePUPEmail(document.getElementById('email'), document.getElementById('email-error'))) {
+        isValid = false;
+      }
+
+      // Validate PUP fields
+      const branch = document.getElementById('branch').value;
+      const program = document.getElementById('program').value.trim();
+      const yearLevel = document.getElementById('yearLevel').value;
+
+      if (!branch) {
+        document.getElementById('branch').classList.add('input-error');
+        document.getElementById('branch-error').classList.remove('hidden');
+        isValid = false;
+      }
+
+      if (!program || program.length < 2) {
+        document.getElementById('program').classList.add('input-error');
+        document.getElementById('program-error').classList.remove('hidden');
+        isValid = false;
+      }
+
+      if (!yearLevel) {
+        document.getElementById('yearLevel').classList.add('input-error');
+        document.getElementById('year-error').classList.remove('hidden');
+        isValid = false;
+      }
+
+      // Validate skills offered (required)
+      if (skillsOffered.length === 0) {
+        document.getElementById('skills-offered-error').classList.remove('hidden');
+        isValid = false;
+      }
+
+      // Validate checkboxes
+      const cb1 = document.getElementById('checkbox1');
+      const cb2 = document.getElementById('checkbox2');
+      const cb3 = document.getElementById('checkbox3');
+      
+      if (!validateCheckboxes(cb1, cb2, cb3, document.getElementById('checkbox-error'))) {
+        isValid = false;
+      }
+
+      return isValid;
+    }
+
+    function validateCheckboxes(cb1, cb2, cb3, errorElement) {
+      const allChecked = cb1.checked && cb2.checked && cb3.checked;
+      errorElement.classList.toggle('hidden', allChecked);
+      return allChecked;
+    }
+
+    async function submitEnhancedForm() {
+      const submitButton = document.getElementById('signup-btn');
+      const originalText = submitButton.textContent;
+      
+      try {
+        submitButton.disabled = true;
+        submitButton.textContent = 'Creating Account...';
+
+        const formData = {
+          full_name: `${document.getElementById('firstName').value.trim()} ${document.getElementById('lastName').value.trim()}`,
+          email: document.getElementById('email').value.trim(),
+          branch: document.getElementById('branch').value,
+          program: document.getElementById('program').value.trim(),
+          year_level: document.getElementById('yearLevel').value,
+          skills_offered: skillsOffered,
+          skills_wanted: skillsWanted.length > 0 ? skillsWanted : null
+        };
+
+        console.log('Submitting form data:', formData);
+
+        const response = await fetch(`${API_BASE_URL}/users/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json();
+          throw new Error(errorData.detail || 'Failed to create account');
+        }
+
+        const userData = await response.json();
+        
+        // Store user info for verification step
+        localStorage.setItem('signup_email', formData.email);
+        localStorage.setItem('user_id', userData.id);
+        
+        showToast('success', 'Account Created!', 'Redirecting to verification...');
+        
+        setTimeout(() => {
+          goToVerification();
+        }, 1500);
+
+      } catch (error) {
+        console.error('Signup error:', error);
+        showToast('error', 'Signup Failed', error.message || 'Please try again');
+        
+        submitButton.disabled = false;
+        submitButton.textContent = originalText;
+      }
+    }
+  </script>
+
+  <style>
+    .form-section {
+      margin-bottom: 2rem;
+      padding-bottom: 1.5rem;
+      border-bottom: 1px solid #e1e6f7;
+    }
+
+    .form-section:last-child {
+      border-bottom: none;
+    }
+
+    .form-section h3 {
+      color: #4A75FF;
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      text-align: left;
+    }
+
+    .skills-input-container {
+      position: relative;
+    }
+
+    .skills-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-top: 0.5rem;
+      min-height: 40px;
+      padding: 0.5rem;
+      border: 1px solid #e1e6f7;
+      border-radius: 8px;
+      background: #f9faff;
+    }
+
+    .skill-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      background: #4A75FF;
+      color: white;
+      padding: 0.25rem 0.5rem;
+      border-radius: 16px;
+      font-size: 0.85rem;
+    }
+
+    .skill-tag button {
+      background: none;
+      border: none;
+      color: white;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 0;
+      width: 20px;
+      height: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      opacity: 0.8;
+    }
+
+    .skill-tag button:hover {
+      background: rgba(255, 255, 255, 0.2);
+      opacity: 1;
+    }
+
+    .error-msg {
+      color: #ef4444;
+      font-size: 0.8rem;
+      margin-top: 0.25rem;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .input-error {
+      border-color: #ef4444 !important;
+      box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2) !important;
+    }
+
+    /* Enhanced responsive design */
+    @media (max-width: 768px) {
+      .login-box {
+        width: 95%;
+        padding: 2rem 1.5rem;
+      }
+      
+      .skills-list {
+        min-height: 60px;
+      }
+    }
+  </style>
 </body>
 </html>

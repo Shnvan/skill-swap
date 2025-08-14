@@ -1341,48 +1341,70 @@ function attachProfileEvents() {
   
   // Load current profile data
   loadUserProfile();
+  loadUserStatistics();
 
   const updateProfileBtn = document.getElementById("update-profile-btn");
+  const deactivateBtn = document.getElementById("deactivate-account-btn");
+  
   if (!updateProfileBtn) {
     console.error("Update profile button not found");
     return;
   }
 
+  // Update Profile Event Listener
   updateProfileBtn.addEventListener("click", async (e) => {
     e.preventDefault();
 
     if (!isLoggedIn()) {
-      showToast('error', 'Authentication Required', 'Please log in to update your profile.');
+      SettingsPage.showToast('error', 'Authentication Required', 'Please log in to update your profile.');
       setTimeout(() => logout(), 1500);
       return;
     }
 
-    const firstName = document.getElementById("profile-firstName")?.value?.trim();
-    const lastName = document.getElementById("profile-lastName")?.value?.trim();
-    const skill = document.getElementById("profile-skill")?.value?.trim();
-    const bio = document.getElementById("profile-bio")?.value?.trim();
+    // Validate required fields
+    const fullName = document.getElementById("profile-fullName")?.value?.trim();
+    const branch = document.getElementById("profile-branch")?.value?.trim();
+    const program = document.getElementById("profile-program")?.value?.trim();
+    const yearLevel = document.getElementById("profile-yearLevel")?.value?.trim();
+    const skillsOffered = SettingsPage.skillsOffered();
 
-    if (!firstName || !lastName) {
-      showToast('error', 'Validation Error', 'First name and last name are required.');
+    // Basic validation
+    if (!fullName || !branch || !program || !yearLevel) {
+      SettingsPage.showToast('error', 'Validation Error', 'Please fill in all required fields (Full Name, Branch, Program, Year Level).');
+      highlightMissingFields();
       return;
     }
 
-    const originalText = updateProfileBtn.textContent;
-    updateProfileBtn.textContent = "Updating...";
-    updateProfileBtn.disabled = true;
-    updateProfileBtn.style.opacity = "0.7";
+    if (skillsOffered.length === 0) {
+      SettingsPage.showToast('error', 'Skills Required', 'Please add at least one skill you can offer to others.');
+      return;
+    }
+
+    // Show loading state
+    setButtonLoadingState(updateProfileBtn, true);
 
     try {
+      // Prepare update data according to backend API structure
       const updateData = {
-        firstName,
-        lastName,
-        skill: skill || "",
-        bio: bio || ""
+        full_name: fullName,
+        skill: document.getElementById("profile-skill")?.value?.trim() || "",
+        bio: document.getElementById("profile-bio")?.value?.trim() || "",
+        branch: branch,
+        program: program,
+        year_level: yearLevel,
+        skills_offered: skillsOffered,
+        skills_wanted: SettingsPage.skillsWanted()
       };
       
       const result = await updateUserProfile(updateData);
       
-      showToast('success', 'Profile Updated!', 'Your profile information has been successfully updated.');
+      if (result.success) {
+        SettingsPage.showToast('success', 'Profile Updated!', 'Your profile information has been successfully updated.');
+        // Refresh the profile display
+        setTimeout(() => loadUserProfile(), 1000);
+      } else {
+        throw new Error(result.message || 'Update failed');
+      }
       
     } catch (error) {
       console.error("Profile update failed:", error);
@@ -1390,28 +1412,351 @@ function attachProfileEvents() {
       let errorTitle = 'Update Failed';
       let errorMessage = error.message || 'An unknown error occurred';
       
+      // Handle specific error types based on backend responses
       if (error.message.includes('network') || error.message.includes('fetch')) {
         errorTitle = 'Network Error';
         errorMessage = 'Please check your internet connection and try again.';
       } else if (error.message.includes('401') || error.message.includes('unauthorized')) {
         errorTitle = 'Authentication Error';
         errorMessage = 'Your session has expired. Please log in again.';
-      } else if (error.message.includes('validation') || error.message.includes('invalid')) {
+        setTimeout(() => logout(), 2000);
+      } else if (error.message.includes('validation') || error.message.includes('Invalid')) {
         errorTitle = 'Validation Error';
         errorMessage = 'Please check your input and try again.';
+      } else if (error.message.includes('duplicate') || error.message.includes('already exists')) {
+        errorTitle = 'Duplicate Data';
+        errorMessage = 'Some information you entered already exists in the system.';
       }
       
-      showToast('error', errorTitle, errorMessage);
+      SettingsPage.showToast('error', errorTitle, errorMessage);
       
     } finally {
-      updateProfileBtn.textContent = originalText;
-      updateProfileBtn.disabled = false;
-      updateProfileBtn.style.opacity = "1";
+      setButtonLoadingState(updateProfileBtn, false);
     }
   });
 
+  // Deactivate Account Event Listener
+  if (deactivateBtn) {
+    deactivateBtn.addEventListener("click", async (e) => {
+      e.preventDefault();
+      
+      if (!confirm("Are you sure you want to deactivate your account? You can reactivate it by logging in again.")) {
+        return;
+      }
+      
+      try {
+        const result = await deactivateUserAccount();
+        
+        if (result.success) {
+          SettingsPage.showToast('success', 'Account Deactivated', 'Your account has been deactivated successfully.');
+          setTimeout(() => logout(), 2000);
+        } else {
+          throw new Error(result.message || 'Deactivation failed');
+        }
+        
+      } catch (error) {
+        console.error("Account deactivation failed:", error);
+        SettingsPage.showToast('error', 'Deactivation Failed', error.message || 'Unable to deactivate account. Please try again.');
+      }
+    });
+  }
+
   console.log("✅ Profile events attached successfully");
 }
+
+// ========== PROFILE DATA LOADING ==========
+async function loadUserProfile() {
+  console.log("📋 Loading user profile...");
+  
+  try {
+    if (!isLoggedIn()) {
+      SettingsPage.showToast('error', 'Authentication Required', 'Please log in to view your profile.');
+      return;
+    }
+
+    const response = await fetchWithAuth(`${API_BASE}/users/me`);
+    
+    if (!response.ok) {
+      if (response.status === 401) {
+        SettingsPage.showToast('error', 'Session Expired', 'Please log in again.');
+        logout();
+        return;
+      }
+      throw new Error(`Failed to load profile: ${response.status}`);
+    }
+
+    const userData = await response.json();
+    console.log("Profile loaded:", userData);
+
+    // Populate form fields
+    populateProfileForm(userData);
+    
+    // Update account status display
+    updateAccountStatusDisplay(userData);
+    
+    console.log("✅ Profile loaded successfully");
+    
+  } catch (error) {
+    console.error("Error loading profile:", error);
+    SettingsPage.showToast('error', 'Loading Failed', 'Unable to load your profile data. Please refresh the page.');
+  }
+}
+
+async function loadUserStatistics() {
+  console.log("📊 Loading user statistics...");
+  
+  try {
+    if (!isLoggedIn()) {
+      return;
+    }
+
+    const response = await fetchWithAuth(`${API_BASE}/users/me/stats`);
+    
+    if (!response.ok) {
+      if (response.status === 401) {
+        return; // Don't show error for stats, just skip
+      }
+      throw new Error(`Failed to load statistics: ${response.status}`);
+    }
+
+    const statsData = await response.json();
+    console.log("Statistics loaded:", statsData);
+
+    // Update statistics display
+    updateStatisticsDisplay(statsData.statistics);
+    
+    console.log("✅ Statistics loaded successfully");
+    
+  } catch (error) {
+    console.error("Error loading statistics:", error);
+    // Don't show error toast for stats - it's not critical
+    console.log("Statistics loading failed, using defaults");
+  }
+}
+
+// ========== PROFILE FORM POPULATION ==========
+function populateProfileForm(userData) {
+  // Basic information
+  setInputValue("profile-fullName", userData.full_name);
+  setInputValue("profile-email", userData.email);
+  setInputValue("profile-skill", userData.skill);
+  setInputValue("profile-bio", userData.bio);
+  
+  // PUP-specific fields
+  setInputValue("profile-branch", userData.branch);
+  setInputValue("profile-program", userData.program);
+  setInputValue("profile-yearLevel", userData.year_level);
+  
+  // Skills
+  if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
+    SettingsPage.setSkillsOffered(userData.skills_offered);
+  }
+  
+  if (userData.skills_wanted && Array.isArray(userData.skills_wanted)) {
+    SettingsPage.setSkillsWanted(userData.skills_wanted);
+  }
+  
+  // Update bio character counter
+  updateBioCounter();
+}
+
+function updateStatisticsDisplay(stats) {
+  if (!stats) return;
+  
+  // Update stat cards
+  setElementText("tasks-completed", stats.tasks?.accepted?.completed || 0);
+  setElementText("tasks-posted", stats.tasks?.posted?.total || 0);
+  setElementText("rating-score", stats.ratings?.received?.average?.toFixed(1) || "5.0");
+  
+  // Update points if available in user data
+  // Note: Points come from profile, not stats
+}
+
+function updateAccountStatusDisplay(userData) {
+  const statusElement = document.getElementById("account-status");
+  const memberSinceElement = document.getElementById("member-since");
+  
+  if (statusElement) {
+    if (userData.is_active) {
+      statusElement.className = "status-active";
+      statusElement.innerHTML = `
+        <span>✅ Active</span>
+        <span>Your account is in good standing</span>
+      `;
+    } else {
+      statusElement.className = "status-inactive";
+      statusElement.innerHTML = `
+        <span>❌ Inactive</span>
+        <span>Your account is currently deactivated</span>
+      `;
+    }
+  }
+  
+  if (memberSinceElement) {
+    // You might want to add created_at field to your backend
+    memberSinceElement.value = "January 2025"; // Default for now
+  }
+  
+  // Update points display
+  if (userData.points !== undefined) {
+    setElementText("user-points", userData.points);
+  }
+}
+
+// ========== PROFILE UPDATE API CALL ==========
+async function updateUserProfile(updateData) {
+  console.log("🔄 Updating user profile...", updateData);
+  
+  try {
+    const response = await fetchWithAuth(`${API_BASE}/users/me`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(updateData)
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const result = await response.json();
+    console.log("✅ Profile updated successfully:", result);
+    
+    return { success: true, data: result };
+    
+  } catch (error) {
+    console.error("Profile update error:", error);
+    throw error;
+  }
+}
+
+// ========== ACCOUNT DEACTIVATION ==========
+async function deactivateUserAccount() {
+  console.log("⚠️ Deactivating user account...");
+  
+  try {
+    const response = await fetchWithAuth(`${API_BASE}/users/me`, {
+      method: 'DELETE'
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    const result = await response.json();
+    console.log("✅ Account deactivated successfully:", result);
+    
+    return { success: true, data: result };
+    
+  } catch (error) {
+    console.error("Account deactivation error:", error);
+    throw error;
+  }
+}
+
+// ========== UTILITY FUNCTIONS ==========
+function setButtonLoadingState(button, isLoading) {
+  const btnText = button.querySelector('.btn-text');
+  const btnLoading = button.querySelector('.btn-loading');
+  
+  if (isLoading) {
+    btnText.style.display = 'none';
+    btnLoading.style.display = 'flex';
+    button.disabled = true;
+  } else {
+    btnText.style.display = 'block';
+    btnLoading.style.display = 'none';
+    button.disabled = false;
+  }
+}
+
+function highlightMissingFields() {
+  const requiredFields = [
+    'profile-fullName',
+    'profile-branch', 
+    'profile-program',
+    'profile-yearLevel'
+  ];
+  
+  requiredFields.forEach(fieldId => {
+    const field = document.getElementById(fieldId);
+    if (field && !field.value.trim()) {
+      field.classList.add('input-error');
+      field.focus();
+    }
+  });
+}
+
+function updateBioCounter() {
+  const bioTextarea = document.getElementById('profile-bio');
+  const counter = document.getElementById('bio-counter');
+  
+  if (bioTextarea && counter) {
+    const remaining = 250 - bioTextarea.value.length;
+    counter.textContent = `${remaining} characters remaining`;
+    counter.classList.toggle('warning', remaining < 50);
+  }
+}
+
+function setInputValue(elementId, value) {
+  const element = document.getElementById(elementId);
+  if (element && value !== undefined && value !== null) {
+    element.value = value;
+  }
+}
+
+function setElementText(elementId, text) {
+  const element = document.getElementById(elementId);
+  if (element && text !== undefined && text !== null) {
+    element.textContent = text;
+  }
+}
+
+// ========== ENHANCED FETCH WITH AUTH ==========
+async function fetchWithAuth(url, options = {}) {
+  const sessionToken = localStorage.getItem('sessionToken');
+  const userId = localStorage.getItem('userId');
+  
+  if (!sessionToken && !userId) {
+    throw new Error('No authentication token available');
+  }
+  
+  const headers = {
+    ...options.headers,
+  };
+  
+  // Add authentication headers based on what's available
+  if (sessionToken) {
+    headers['Authorization'] = `Bearer ${sessionToken}`;
+    headers['x-session-token'] = sessionToken;
+  }
+  
+  if (userId) {
+    headers['x-user-id'] = userId;
+  }
+  
+  return fetch(url, {
+    ...options,
+    headers
+  });
+}
+
+// ========== INITIALIZATION ==========
+// Call this function when the settings page loads
+function initializeSettingsPage() {
+  console.log("🎯 Initializing settings page...");
+  
+  // Attach all event listeners
+  attachProfileEvents();
+  
+  console.log("✅ Settings page initialized successfully");
+}
+
+// Export for global use
+window.initializeSettingsPage = initializeSettingsPage;
 
 // ========== LOAD TASK FEED ==========
 // Enhanced loadTaskFeed function that properly fetches and displays user details
@@ -5995,6 +6340,593 @@ async function updateMyCompletedTaskCount() {
   }
 }
 
+// ========== ENHANCED VALIDATION FUNCTIONS ==========
+
+function validateName(inputElement, errorElement) {
+  const value = inputElement.value.trim();
+  // Allow letters, spaces, hyphens, apostrophes, and periods
+  const isValid = /^[a-zA-Z\s\-'\.]+$/.test(value) && value.length >= 2;
+
+  inputElement.classList.toggle("input-error", !isValid);
+  errorElement.classList.toggle("hidden", isValid);
+
+  return isValid;
+}
+
+function validatePUPEmail(emailInput, errorElement) {
+  const emailValue = emailInput.value.trim();
+  const isValid = emailValue.endsWith("@iskolarngbayan.pup.edu.ph") && 
+                  emailValue.length > "@iskolarngbayan.pup.edu.ph".length;
+
+  emailInput.classList.toggle("input-error", !isValid);
+  errorElement.classList.toggle("hidden", isValid);
+
+  return isValid;
+}
+
+function validateSelect(selectElement, errorElement) {
+  const isValid = selectElement.value !== "";
+  
+  selectElement.classList.toggle("input-error", !isValid);
+  errorElement.classList.toggle("hidden", isValid);
+  
+  return isValid;
+}
+
+function validateProgram(inputElement, errorElement) {
+  const value = inputElement.value.trim();
+  const isValid = value.length >= 2 && value.length <= 100;
+  
+  inputElement.classList.toggle("input-error", !isValid);
+  errorElement.classList.toggle("hidden", isValid);
+  
+  return isValid;
+}
+
+function validateSkillsOffered(skillsArray, errorElement) {
+  const isValid = skillsArray.length >= 1 && skillsArray.length <= 10;
+  
+  errorElement.classList.toggle("hidden", isValid);
+  
+  return isValid;
+}
+
+// ========== ENHANCED EMAIL CHECKING ==========
+async function checkEmailExists(email) {
+  try {
+    const response = await fetch(`${API_BASE_URL}/users/by-email/${encodeURIComponent(email)}`, {
+      method: 'GET',
+      headers: {
+        'Content-Type': 'application/json'
+      }
+    });
+
+    if (response.status === 404) {
+      // Email doesn't exist, which is good for signup
+      return false;
+    } else if (response.ok) {
+      // Email exists
+      return true;
+    } else {
+      // Other error, assume email doesn't exist
+      return false;
+    }
+  } catch (error) {
+    console.error('Error checking email:', error);
+    // On error, assume email doesn't exist to allow signup
+    return false;
+  }
+}
+
+// ========== ENHANCED USER CREATION ==========
+async function createUserAccount(userData) {
+  try {
+    console.log('Creating user account with data:', userData);
+    
+    const response = await fetch(`${API_BASE_URL}/users/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(userData)
+    });
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(errorData.detail || `Account creation failed with status ${response.status}`);
+    }
+
+    const newUser = await response.json();
+    console.log('✅ Account created successfully:', newUser);
+    
+    return newUser;
+  } catch (error) {
+    console.error('❌ Account creation failed:', error);
+    throw error;
+  }
+}
+
+// ========== PROGRAM SUGGESTIONS ==========
+const COMMON_PROGRAMS = [
+  // Engineering
+  "BS Civil Engineering",
+  "BS Computer Engineering", 
+  "BS Electrical Engineering",
+  "BS Electronics Engineering",
+  "BS Industrial Engineering",
+  "BS Mechanical Engineering",
+  "BS Mining Engineering",
+  "BS Geodetic Engineering",
+  
+  // Computer Science
+  "BS Computer Science",
+  "BS Information Technology",
+  "BS Information Systems",
+  
+  // Business
+  "BS Accountancy",
+  "BS Business Administration",
+  "BS Entrepreneurship",
+  "BS Marketing Management",
+  "BS Human Resource Management",
+  
+  // Liberal Arts
+  "BA Communication Research",
+  "BA English Language Studies",
+  "BA Journalism",
+  "BA Literature",
+  "AB Psychology",
+  
+  // Science
+  "BS Biology",
+  "BS Chemistry", 
+  "BS Physics",
+  "BS Mathematics",
+  "BS Statistics",
+  
+  // Architecture
+  "BS Architecture",
+  "BS Interior Design"
+];
+
+function setupProgramAutocomplete() {
+  const programInput = document.getElementById('program');
+  if (!programInput) return;
+
+  let suggestionsDiv = null;
+
+  programInput.addEventListener('input', function() {
+    const value = this.value.toLowerCase();
+    
+    // Remove existing suggestions
+    if (suggestionsDiv) {
+      suggestionsDiv.remove();
+      suggestionsDiv = null;
+    }
+
+    if (value.length < 2) return;
+
+    const matches = COMMON_PROGRAMS.filter(program => 
+      program.toLowerCase().includes(value)
+    ).slice(0, 5); // Show max 5 suggestions
+
+    if (matches.length > 0) {
+      suggestionsDiv = document.createElement('div');
+      suggestionsDiv.className = 'program-suggestions';
+      suggestionsDiv.style.cssText = `
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: white;
+        border: 1px solid #cfd4e0;
+        border-top: none;
+        border-radius: 0 0 8px 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        z-index: 100;
+        max-height: 200px;
+        overflow-y: auto;
+      `;
+
+      matches.forEach(program => {
+        const suggestionItem = document.createElement('div');
+        suggestionItem.textContent = program;
+        suggestionItem.style.cssText = `
+          padding: 10px 12px;
+          cursor: pointer;
+          border-bottom: 1px solid #f0f0f0;
+        `;
+        
+        suggestionItem.addEventListener('mouseenter', function() {
+          this.style.backgroundColor = '#f5f5f5';
+        });
+        
+        suggestionItem.addEventListener('mouseleave', function() {
+          this.style.backgroundColor = 'white';
+        });
+        
+        suggestionItem.addEventListener('click', function() {
+          programInput.value = program;
+          suggestionsDiv.remove();
+          suggestionsDiv = null;
+        });
+        
+        suggestionsDiv.appendChild(suggestionItem);
+      });
+
+      // Make input container relative
+      const container = programInput.parentNode;
+      container.style.position = 'relative';
+      container.appendChild(suggestionsDiv);
+    }
+  });
+
+  // Close suggestions when clicking outside
+  document.addEventListener('click', function(e) {
+    if (suggestionsDiv && !programInput.contains(e.target) && !suggestionsDiv.contains(e.target)) {
+      suggestionsDiv.remove();
+      suggestionsDiv = null;
+    }
+  });
+}
+
+// ========== COMMON SKILLS SUGGESTIONS ==========
+const COMMON_SKILLS = [
+  // Programming & Tech
+  "JavaScript", "Python", "Java", "C++", "HTML/CSS", "React", "Node.js", 
+  "PHP", "SQL", "Database Design", "Web Development", "Mobile Development",
+  "UI/UX Design", "Graphic Design", "Video Editing", "AutoCAD", "Photoshop",
+  
+  // Academic Skills
+  "Mathematics", "Statistics", "Physics", "Chemistry", "Biology",
+  "Research Writing", "Essay Writing", "Presentation Skills", "Public Speaking",
+  "English Tutoring", "Filipino", "Spanish", "Report Writing",
+  
+  // Business & Finance
+  "Accounting", "Bookkeeping", "Financial Analysis", "Business Plan Writing",
+  "Marketing", "Social Media Management", "Project Management", "Excel",
+  
+  // Creative Skills
+  "Drawing", "Painting", "Digital Art", "Photography", "Music Production",
+  "Guitar", "Piano", "Singing", "Creative Writing", "Poetry",
+  
+  // Engineering Skills
+  "Circuit Design", "3D Modeling", "Technical Drawing", "MATLAB", "Solidworks",
+  "Arduino Programming", "Electronics", "Mechanical Design",
+  
+  // Soft Skills
+  "Leadership", "Team Management", "Communication", "Problem Solving",
+  "Critical Thinking", "Time Management", "Event Planning", "Mentoring"
+];
+
+function setupSkillsAutocomplete(inputId, skillsArray) {
+  const skillInput = document.getElementById(inputId);
+  if (!skillInput) return;
+
+  let suggestionsDiv = null;
+
+  skillInput.addEventListener('input', function() {
+    const value = this.value.toLowerCase().trim();
+    
+    // Remove existing suggestions
+    if (suggestionsDiv) {
+      suggestionsDiv.remove();
+      suggestionsDiv = null;
+    }
+
+    if (value.length < 1) return;
+
+    // Filter skills that aren't already added and match input
+    const matches = COMMON_SKILLS.filter(skill => 
+      skill.toLowerCase().includes(value) && 
+      !skillsArray.some(existing => existing.toLowerCase() === skill.toLowerCase())
+    ).slice(0, 5);
+
+    if (matches.length > 0) {
+      suggestionsDiv = document.createElement('div');
+      suggestionsDiv.className = 'skill-suggestions';
+      suggestionsDiv.style.cssText = `
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: white;
+        border: 1px solid #cfd4e0;
+        border-top: none;
+        border-radius: 0 0 8px 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        z-index: 100;
+        max-height: 150px;
+        overflow-y: auto;
+      `;
+
+      matches.forEach(skill => {
+        const suggestionItem = document.createElement('div');
+        suggestionItem.textContent = skill;
+        suggestionItem.style.cssText = `
+          padding: 8px 12px;
+          cursor: pointer;
+          font-size: 0.9rem;
+          border-bottom: 1px solid #f0f0f0;
+        `;
+        
+        suggestionItem.addEventListener('mouseenter', function() {
+          this.style.backgroundColor = '#f5f5f5';
+        });
+        
+        suggestionItem.addEventListener('mouseleave', function() {
+          this.style.backgroundColor = 'white';
+        });
+        
+        suggestionItem.addEventListener('click', function() {
+          const type = inputId === 'skillsOffered' ? 'offered' : 'wanted';
+          addSkill(type, skill);
+          skillInput.value = '';
+          suggestionsDiv.remove();
+          suggestionsDiv = null;
+        });
+        
+        suggestionsDiv.appendChild(suggestionItem);
+      });
+
+      // Make input container relative
+      const container = skillInput.closest('.skills-input-container');
+      container.style.position = 'relative';
+      container.appendChild(suggestionsDiv);
+    }
+  });
+
+  // Close suggestions when clicking outside
+  document.addEventListener('click', function(e) {
+    if (suggestionsDiv && !skillInput.contains(e.target) && !suggestionsDiv.contains(e.target)) {
+      suggestionsDiv.remove();
+      suggestionsDiv = null;
+    }
+  });
+}
+
+// ========== ENHANCED FORM INITIALIZATION ==========
+document.addEventListener('DOMContentLoaded', function() {
+  // Setup program autocomplete
+  setupProgramAutocomplete();
+  
+  // Setup skills autocomplete
+  setupSkillsAutocomplete('skillsOffered', skillsOffered);
+  setupSkillsAutocomplete('skillsWanted', skillsWanted);
+  
+  // Email validation on blur
+  const emailInput = document.getElementById('email');
+  const emailExistsError = document.getElementById('email-exists');
+  
+  emailInput.addEventListener('blur', async function() {
+    const email = this.value.trim();
+    if (email && validatePUPEmail(this, document.getElementById('email-error'))) {
+      try {
+        const exists = await checkEmailExists(email);
+        if (exists) {
+          emailExistsError.classList.remove('hidden');
+          this.classList.add('input-error');
+        } else {
+          emailExistsError.classList.add('hidden');
+          this.classList.remove('input-error');
+        }
+      } catch (error) {
+        console.warn('Could not check email existence:', error);
+      }
+    }
+  });
+  
+  // Real-time validation for program input
+  const programInput = document.getElementById('program');
+  const programError = document.getElementById('program-error');
+  
+  programInput.addEventListener('input', function() {
+    validateProgram(this, programError);
+  });
+  
+  // Skills counter
+  function updateSkillsCounter() {
+    const offeredCount = skillsOffered.length;
+    const wantedCount = skillsWanted.length;
+    
+    // Update skills offered counter
+    const offeredLabel = document.querySelector('label[for="skillsOffered"]');
+    offeredLabel.textContent = `Skills You Can Teach/Help With (${offeredCount}/10)`;
+    
+    // Update skills wanted counter  
+    const wantedLabel = document.querySelector('label[for="skillsWanted"]');
+    wantedLabel.textContent = `Skills You Want to Learn (${wantedCount}/10) - Optional`;
+  }
+  
+  // Override the global addSkill function to include counter updates
+  const originalAddSkill = window.addSkill;
+  window.addSkill = function(type, skill) {
+    if (originalAddSkill) {
+      const result = originalAddSkill(type, skill);
+      updateSkillsCounter();
+      return result;
+    }
+  };
+  
+  // Override the global removeSkill function
+  const originalRemoveSkill = window.removeSkill;
+  window.removeSkill = function(type, skill) {
+    if (originalRemoveSkill) {
+      const result = originalRemoveSkill(type, skill);
+      updateSkillsCounter();
+      return result;
+    }
+  };
+  
+  // Initial counter update
+  updateSkillsCounter();
+});
+
+// ========== ENHANCED ERROR HANDLING ==========
+function showFieldError(fieldId, message) {
+  const field = document.getElementById(fieldId);
+  const errorElement = document.getElementById(`${fieldId}-error`);
+  
+  if (field && errorElement) {
+    field.classList.add('input-error');
+    errorElement.textContent = message;
+    errorElement.classList.remove('hidden');
+  }
+}
+
+function clearFieldError(fieldId) {
+  const field = document.getElementById(fieldId);
+  const errorElement = document.getElementById(`${fieldId}-error`);
+  
+  if (field && errorElement) {
+    field.classList.remove('input-error');
+    errorElement.classList.add('hidden');
+  }
+}
+
+function clearAllErrors() {
+  document.querySelectorAll('.error-msg').forEach(el => el.classList.add('hidden'));
+  document.querySelectorAll('input, select').forEach(el => el.classList.remove('input-error'));
+}
+
+// ========== ENHANCED LOADING STATES ==========
+function setButtonLoading(buttonId, isLoading, loadingText = 'Loading...') {
+  const button = document.getElementById(buttonId);
+  if (!button) return;
+  
+  if (isLoading) {
+    button.disabled = true;
+    button.dataset.originalText = button.textContent;
+    button.textContent = loadingText;
+    button.style.opacity = '0.7';
+  } else {
+    button.disabled = false;
+    button.textContent = button.dataset.originalText || 'Submit';
+    button.style.opacity = '1';
+  }
+}
+
+// ========== FORM PERSISTENCE ==========
+function saveFormProgress() {
+  const formData = {
+    firstName: document.getElementById('firstName')?.value || '',
+    lastName: document.getElementById('lastName')?.value || '',
+    email: document.getElementById('email')?.value || '',
+    branch: document.getElementById('branch')?.value || '',
+    program: document.getElementById('program')?.value || '',
+    yearLevel: document.getElementById('yearLevel')?.value || '',
+    skillsOffered: skillsOffered,
+    skillsWanted: skillsWanted,
+    timestamp: new Date().toISOString()
+  };
+  
+  localStorage.setItem('signup_progress', JSON.stringify(formData));
+}
+
+function loadFormProgress() {
+  try {
+    const saved = localStorage.getItem('signup_progress');
+    if (!saved) return false;
+    
+    const formData = JSON.parse(saved);
+    
+    // Check if data is recent (within 1 hour)
+    const savedTime = new Date(formData.timestamp);
+    const hourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    
+    if (savedTime < hourAgo) {
+      localStorage.removeItem('signup_progress');
+      return false;
+    }
+    
+    // Restore form fields
+    document.getElementById('firstName').value = formData.firstName || '';
+    document.getElementById('lastName').value = formData.lastName || '';
+    document.getElementById('email').value = formData.email || '';
+    document.getElementById('branch').value = formData.branch || '';
+    document.getElementById('program').value = formData.program || '';
+    document.getElementById('yearLevel').value = formData.yearLevel || '';
+    
+    // Restore skills
+    skillsOffered.length = 0;
+    skillsWanted.length = 0;
+    skillsOffered.push(...(formData.skillsOffered || []));
+    skillsWanted.push(...(formData.skillsWanted || []));
+    
+    // Rebuild skills UI
+    rebuildSkillsUI();
+    
+    return true;
+    
+  } catch (error) {
+    console.warn('Could not load form progress:', error);
+    localStorage.removeItem('signup_progress');
+    return false;
+  }
+}
+
+function rebuildSkillsUI() {
+  // Rebuild offered skills
+  const offeredContainer = document.getElementById('skillsOfferedList');
+  offeredContainer.innerHTML = '';
+  skillsOffered.forEach(skill => {
+    const skillTag = createSkillTag('offered', skill);
+    offeredContainer.appendChild(skillTag);
+  });
+  
+  // Rebuild wanted skills
+  const wantedContainer = document.getElementById('skillsWantedList');
+  wantedContainer.innerHTML = '';
+  skillsWanted.forEach(skill => {
+    const skillTag = createSkillTag('wanted', skill);
+    wantedContainer.appendChild(skillTag);
+  });
+}
+
+function createSkillTag(type, skill) {
+  const skillTag = document.createElement('div');
+  skillTag.className = 'skill-tag';
+  skillTag.innerHTML = `
+    <span>${skill}</span>
+    <button type="button" onclick="removeSkill('${type}', '${skill}')">&times;</button>
+  `;
+  return skillTag;
+}
+
+function clearFormProgress() {
+  localStorage.removeItem('signup_progress');
+}
+
+// ========== AUTO-SAVE FORM PROGRESS ==========
+document.addEventListener('DOMContentLoaded', function() {
+  // Load saved progress
+  loadFormProgress();
+  
+  // Auto-save on input changes
+  const formElements = ['firstName', 'lastName', 'email', 'branch', 'program', 'yearLevel'];
+  
+  formElements.forEach(elementId => {
+    const element = document.getElementById(elementId);
+    if (element) {
+      element.addEventListener('input', debounce(saveFormProgress, 1000));
+      element.addEventListener('change', saveFormProgress);
+    }
+  });
+});
+
+// Utility function for debouncing
+function debounce(func, wait) {
+  let timeout;
+  return function executedFunction(...args) {
+    const later = () => {
+      clearTimeout(timeout);
+      func(...args);
+    };
+    clearTimeout(timeout);
+    timeout = setTimeout(later, wait);
+  };
+}
+
 
 // ============================
 // INIT: On Dashboard Load
@@ -6034,4 +6966,4 @@ window.getAuthHeaders = getAuthHeaders;
 window.API_BASE_URL = API_BASE_URL;
 
 
-// ========== END OF SCRIPT ========== 
+// ========== END OF SCRIPT ==========

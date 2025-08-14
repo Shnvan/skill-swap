@@ -20,7 +20,11 @@
         </div>
         <div class="stat-card">
             <span class="stat-number" id="rating-score">5.0</span>
-            <span class="stat-label">Rating</span>
+            <span class="stat-label">Average Rating</span>
+        </div>
+        <div class="stat-card">
+            <span class="stat-number" id="user-points">15</span>
+            <span class="stat-label">Current Points</span>
         </div>
     </div>
 
@@ -29,27 +33,18 @@
         <h2 class="section-title">Profile Information</h2>
         
         <form id="profile-form">
-            <div class="form-row">
-                <div class="form-group">
-                    <label for="profile-firstName">First Name *</label>
-                    <input 
-                        type="text" 
-                        id="profile-firstName" 
-                        name="firstName" 
-                        required
-                        placeholder="Enter your first name"
-                    >
-                </div>
-                <div class="form-group">
-                    <label for="profile-lastName">Last Name *</label>
-                    <input 
-                        type="text" 
-                        id="profile-lastName" 
-                        name="lastName" 
-                        required
-                        placeholder="Enter your last name"
-                    >
-                </div>
+            <!-- Basic Information -->
+            <div class="form-group">
+                <label for="profile-fullName">Full Name *</label>
+                <input 
+                    type="text" 
+                    id="profile-fullName" 
+                    name="fullName" 
+                    required
+                    placeholder="Enter your full name"
+                    maxlength="100"
+                >
+                <small class="field-hint">Your complete name (2-100 characters)</small>
             </div>
 
             <div class="form-group">
@@ -59,11 +54,61 @@
                     id="profile-email" 
                     name="email" 
                     readonly
-                    value="user@example.com"
+                    placeholder="Loading..."
                     style="background-color: #f5f5f5; cursor: not-allowed;"
                 >
+                <small class="field-hint">Your PUP webmail address (read-only)</small>
             </div>
 
+            <!-- PUP Academic Information -->
+            <div class="form-row">
+                <div class="form-group">
+                    <label for="profile-branch">PUP Branch *</label>
+                    <select id="profile-branch" name="branch" required>
+                        <option value="">Select your PUP branch</option>
+                        <option value="Manila">Manila</option>
+                        <option value="Taguig">Taguig</option>
+                        <option value="Quezon City">Quezon City</option>
+                        <option value="San Juan">San Juan</option>
+                        <option value="Makati">Makati</option>
+                        <option value="Parañaque">Parañaque</option>
+                        <option value="Lopez">Lopez</option>
+                        <option value="Mulanay">Mulanay</option>
+                        <option value="Ragay">Ragay</option>
+                        <option value="Sariaya">Sariaya</option>
+                        <option value="Sto. Tomas (Batangas)">Sto. Tomas (Batangas)</option>
+                        <option value="Cabiao">Cabiao</option>
+                        <option value="Pulilan">Pulilan</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="profile-yearLevel">Year Level *</label>
+                    <select id="profile-yearLevel" name="yearLevel" required>
+                        <option value="">Select year level</option>
+                        <option value="1st Year">1st Year</option>
+                        <option value="2nd Year">2nd Year</option>
+                        <option value="3rd Year">3rd Year</option>
+                        <option value="4th Year">4th Year</option>
+                        <option value="5th Year">5th Year</option>
+                        <option value="Graduate">Graduate</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="profile-program">Program/Course *</label>
+                <input 
+                    type="text" 
+                    id="profile-program" 
+                    name="program" 
+                    required
+                    placeholder="e.g., BS Computer Science, BS Business Administration"
+                    maxlength="100"
+                >
+                <small class="field-hint">Your degree program (2-100 characters)</small>
+            </div>
+
+            <!-- Legacy Skill Field (for backward compatibility) -->
             <div class="form-group">
                 <label for="profile-skill">Primary Skill/Expertise</label>
                 <select id="profile-skill" name="skill">
@@ -84,6 +129,40 @@
                     <option value="Marketing">Marketing</option>
                     <option value="Other">Other</option>
                 </select>
+                <small class="field-hint">Optional: Your main area of expertise</small>
+            </div>
+
+            <!-- Skills Exchange System -->
+            <div class="skills-section">
+                <h3>Skills Exchange</h3>
+                
+                <div class="form-group">
+                    <label for="skills-offered">Skills You Can Offer *</label>
+                    <div class="skills-input-container">
+                        <input 
+                            type="text" 
+                            id="skills-offered-input" 
+                            placeholder="Type a skill and press Enter..."
+                            maxlength="50"
+                        >
+                        <div class="skills-tags" id="skills-offered-tags"></div>
+                    </div>
+                    <small class="field-hint">Add skills you can help others with (1-10 skills, 2-50 characters each)</small>
+                </div>
+
+                <div class="form-group">
+                    <label for="skills-wanted">Skills You Want to Learn</label>
+                    <div class="skills-input-container">
+                        <input 
+                            type="text" 
+                            id="skills-wanted-input" 
+                            placeholder="Type a skill and press Enter..."
+                            maxlength="50"
+                        >
+                        <div class="skills-tags" id="skills-wanted-tags"></div>
+                    </div>
+                    <small class="field-hint">Add skills you'd like to learn (optional, max 10 skills)</small>
+                </div>
             </div>
 
             <div class="form-group">
@@ -92,13 +171,17 @@
                     id="profile-bio" 
                     name="bio" 
                     placeholder="Tell others about yourself, your skills, and what kind of tasks you're interested in..."
-                    maxlength="500"
+                    maxlength="250"
                 ></textarea>
-                <small style="color: #666; font-size: 0.85rem;">Maximum 500 characters</small>
+                <small class="character-count" id="bio-counter">250 characters remaining</small>
             </div>
 
             <button type="button" class="btn-primary" id="update-profile-btn">
-                Update Profile
+                <span class="btn-text">Update Profile</span>
+                <span class="btn-loading" style="display: none;">
+                    <div class="loading-spinner"></div>
+                    Updating...
+                </span>
             </button>
         </form>
     </div>
@@ -109,15 +192,15 @@
         
         <div class="form-group">
             <label>Account Status</label>
-            <div style="display: flex; align-items: center; gap: 0.5rem; padding: 0.75rem; background: #f0fff4; border-radius: 8px; border: 2px solid #9ae6b4;">
-                <span style="color: #22543d; font-weight: 600;">✅ Active</span>
-                <span style="color: #666; font-size: 0.9rem;">Your account is in good standing</span>
+            <div id="account-status" class="status-active">
+                <span>✅ Active</span>
+                <span>Your account is in good standing</span>
             </div>
         </div>
 
         <div class="form-group">
             <label>Member Since</label>
-            <input type="text" value="January 2025" readonly style="background-color: #f5f5f5;">
+            <input type="text" id="member-since" value="Loading..." readonly style="background-color: #f5f5f5;">
         </div>
 
         <div class="danger-zone">
@@ -125,7 +208,7 @@
             <div class="danger-text">
                 These actions are permanent and cannot be undone. Please proceed with caution.
             </div>
-            <button type="button" class="btn-danger" onclick="showToast('warning', 'Feature Coming Soon', 'Account deletion feature will be implemented soon.')">
+            <button type="button" class="btn-danger" id="deactivate-account-btn">
                 Deactivate Account
             </button>
         </div>
@@ -134,7 +217,7 @@
 
 <style>
     .settings-content {
-        max-width: 800px;
+        max-width: 900px;
         margin: 0 auto;
         background: rgba(255, 255, 255, 0.95);
         border-radius: 20px;
@@ -224,6 +307,96 @@
         resize: vertical;
     }
 
+    .field-hint {
+        display: block;
+        color: #666;
+        font-size: 0.8rem;
+        margin-top: 0.25rem;
+        font-style: italic;
+    }
+
+    .character-count {
+        display: block;
+        color: #666;
+        font-size: 0.85rem;
+        margin-top: 0.25rem;
+        text-align: right;
+    }
+
+    .character-count.warning {
+        color: #e53e3e;
+        font-weight: 600;
+    }
+
+    /* Skills Section Styles */
+    .skills-section {
+        background: #f0f7ff;
+        border-radius: 12px;
+        padding: 1.5rem;
+        margin: 2rem 0;
+        border: 2px solid #bfdbfe;
+    }
+
+    .skills-section h3 {
+        color: #1e40af;
+        margin-bottom: 1rem;
+        font-size: 1.2rem;
+    }
+
+    .skills-input-container {
+        position: relative;
+    }
+
+    .skills-tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.75rem;
+        min-height: 2rem;
+    }
+
+    .skill-tag {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        padding: 0.5rem 0.75rem;
+        border-radius: 20px;
+        font-size: 0.85rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        animation: slideIn 0.3s ease;
+    }
+
+    .skill-tag-remove {
+        background: rgba(255, 255, 255, 0.3);
+        border: none;
+        color: white;
+        border-radius: 50%;
+        width: 20px;
+        height: 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        font-size: 0.7rem;
+        transition: background 0.2s ease;
+    }
+
+    .skill-tag-remove:hover {
+        background: rgba(255, 255, 255, 0.5);
+    }
+
+    @keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
     .btn-primary {
         background: linear-gradient(135deg, #667eea, #764ba2);
         color: white;
@@ -236,9 +409,11 @@
         transition: all 0.3s ease;
         width: 100%;
         margin-top: 1rem;
+        position: relative;
+        overflow: hidden;
     }
 
-    .btn-primary:hover {
+    .btn-primary:hover:not(:disabled) {
         transform: translateY(-2px);
         box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
     }
@@ -251,6 +426,26 @@
         opacity: 0.7;
         cursor: not-allowed;
         transform: none;
+    }
+
+    .btn-loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+    }
+
+    .loading-spinner {
+        width: 20px;
+        height: 20px;
+        border: 2px solid rgba(255, 255, 255, 0.3);
+        border-radius: 50%;
+        border-top-color: white;
+        animation: spin 1s ease-in-out infinite;
+    }
+
+    @keyframes spin {
+        to { transform: rotate(360deg); }
     }
 
     .profile-stats {
@@ -296,6 +491,30 @@
 
     .account-section .section-title::before {
         content: "⚙️";
+    }
+
+    .status-active {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem;
+        background: #f0fff4;
+        border-radius: 8px;
+        border: 2px solid #9ae6b4;
+        color: #22543d;
+        font-weight: 600;
+    }
+
+    .status-inactive {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem;
+        background: #fff5f5;
+        border-radius: 8px;
+        border: 2px solid #fc8181;
+        color: #e53e3e;
+        font-weight: 600;
     }
 
     .danger-zone {
@@ -448,7 +667,7 @@
         }
 
         .profile-stats {
-            grid-template-columns: repeat(3, 1fr);
+            grid-template-columns: repeat(2, 1fr);
         }
 
         .settings-header h1 {
@@ -468,6 +687,10 @@
 </style>
 
 <script>
+    // Global variables for skills management
+    let skillsOffered = [];
+    let skillsWanted = [];
+
     // Toast notification system
     function showToast(type, title, message, duration = 5000) {
         const toastContainer = document.getElementById('toast-container');
@@ -521,23 +744,75 @@
         }, 400);
     }
 
+    // Skills management functions
+    function addSkill(type, skill) {
+        if (!skill || skill.length < 2) {
+            showToast('warning', 'Invalid Skill', 'Skill must be at least 2 characters long.');
+            return false;
+        }
+        
+        if (skill.length > 50) {
+            showToast('warning', 'Skill Too Long', 'Skill must be less than 50 characters.');
+            return false;
+        }
+
+        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+        const maxSkills = 10;
+        
+        if (skillsArray.length >= maxSkills) {
+            showToast('warning', 'Maximum Skills Reached', `You can add maximum ${maxSkills} skills.`);
+            return false;
+        }
+        
+        const skillLower = skill.toLowerCase().trim();
+        if (skillsArray.some(s => s.toLowerCase() === skillLower)) {
+            showToast('warning', 'Duplicate Skill', 'This skill is already added.');
+            return false;
+        }
+        
+        skillsArray.push(skill.trim());
+        renderSkillTags(type);
+        return true;
+    }
+
+    function removeSkill(type, index) {
+        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+        skillsArray.splice(index, 1);
+        renderSkillTags(type);
+    }
+
+    function renderSkillTags(type) {
+        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+        const container = document.getElementById(`skills-${type}-tags`);
+        
+        container.innerHTML = skillsArray.map((skill, index) => `
+            <div class="skill-tag">
+                <span>${skill}</span>
+                <button class="skill-tag-remove" onclick="removeSkill('${type}', ${index})" type="button">×</button>
+            </div>
+        `).join('');
+    }
+
     // Character counter for bio
-    const bioTextarea = document.getElementById('profile-bio');
-    if (bioTextarea) {
-        bioTextarea.addEventListener('input', function() {
-            const remaining = 500 - this.value.length;
-            const counter = this.parentNode.querySelector('small');
-            if (counter) {
+    function setupBioCounter() {
+        const bioTextarea = document.getElementById('profile-bio');
+        const counter = document.getElementById('bio-counter');
+        
+        if (bioTextarea && counter) {
+            bioTextarea.addEventListener('input', function() {
+                const remaining = 250 - this.value.length;
                 counter.textContent = `${remaining} characters remaining`;
-                counter.style.color = remaining < 50 ? '#e53e3e' : '#666';
-            }
-        });
+                counter.classList.toggle('warning', remaining < 50);
+            });
+        }
     }
 
     // Form validation
-    const form = document.getElementById('profile-form');
-    if (form) {
-        const inputs = form.querySelectorAll('input[required]');
+    function setupFormValidation() {
+        const form = document.getElementById('profile-form');
+        if (!form) return;
+        
+        const inputs = form.querySelectorAll('input[required], select[required]');
         
         inputs.forEach(input => {
             input.addEventListener('blur', function() {
@@ -556,8 +831,68 @@
         });
     }
 
-    // Welcome message when page loads
-    setTimeout(() => {
-        showToast('info', 'Settings Loaded', 'Your profile settings are ready for editing.');
-    }, 500);
+    // Skills input handlers
+    function setupSkillsInput() {
+        const offeredInput = document.getElementById('skills-offered-input');
+        const wantedInput = document.getElementById('skills-wanted-input');
+        
+        if (offeredInput) {
+            offeredInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter' && this.value.trim()) {
+                    e.preventDefault();
+                    if (addSkill('offered', this.value.trim())) {
+                        this.value = '';
+                    }
+                }
+            });
+        }
+        
+        if (wantedInput) {
+            wantedInput.addEventListener('keypress', function(e) {
+                if (e.key === 'Enter' && this.value.trim()) {
+                    e.preventDefault();
+                    if (addSkill('wanted', this.value.trim())) {
+                        this.value = '';
+                    }
+                }
+            });
+        }
+    }
+
+    // Load user data and statistics
+    async function loadUserData() {
+        try {
+            // This should be called from your main script.js
+            // loadUserProfile() and loadUserStatistics() functions
+            console.log('Loading user data and statistics...');
+        } catch (error) {
+            console.error('Error loading user data:', error);
+            showToast('error', 'Loading Error', 'Failed to load your profile data.');
+        }
+    }
+
+    // Initialize page
+    document.addEventListener('DOMContentLoaded', function() {
+        setupBioCounter();
+        setupFormValidation();
+        setupSkillsInput();
+        loadUserData();
+        
+        // Welcome message
+        setTimeout(() => {
+            showToast('info', 'Settings Loaded', 'Your profile settings are ready for editing.');
+        }, 500);
+    });
+
+    // Export functions for use in main script.js
+    window.SettingsPage = {
+        showToast,
+        addSkill,
+        removeSkill,
+        renderSkillTags,
+        skillsOffered: () => skillsOffered,
+        skillsWanted: () => skillsWanted,
+        setSkillsOffered: (skills) => { skillsOffered = skills; renderSkillTags('offered'); },
+        setSkillsWanted: (skills) => { skillsWanted = skills; renderSkillTags('wanted'); }
+    };
 </script>
