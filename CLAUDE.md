@@ -62,7 +62,7 @@ backend/api/
     ├── users.py        # User profile management, PUP email validation
     ├── task.py         # Task creation, assignment, completion workflow
     ├── ratings.py      # Rating system, review management, statistics
-    └── reports.py      # Reporting system for tasks and users
+    └── otp.py          # OTP generation and verification
 ```
 
 **Key Backend Patterns:**
@@ -81,7 +81,8 @@ frontend/
 ├── js/
 │   ├── script.js       # Core functionality, API integration, page routing
 │   ├── core.js         # Shared utilities, authentication helpers
-│   └── ratings.js      # Advanced ratings system functionality
+│   ├── ratings.js      # Advanced ratings system functionality
+│   └── task-feed.js    # Task feed specific functionality
 └── pages/              # Dynamically loaded page content
     ├── dashboard-content.html
     ├── task-feed.html

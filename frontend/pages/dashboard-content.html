@@ -1,93 +1,839 @@
-<div class="welcome-box">
-    <h2>Welcome back, Juan! 👋</h2>
+<!-- Professional Executive Dashboard -->
+<div class="executive-dashboard" id="executive-dashboard">
+    
+    <!-- Status Overview Panel -->
+    <div class="status-overview-panel">
+        <div class="welcome-section">
+            <h2 class="executive-greeting">Welcome back, <span id="user-display-name">Professional</span></h2>
+            <p class="status-subtitle">Strategic Skill Exchange Command Center</p>
+        </div>
+        
+        <!-- Critical Alerts Bar -->
+        <div class="alerts-bar" id="critical-alerts">
+            <div class="alert-item pending-ratings" id="pending-ratings-alert" style="display: none;">
+                <i class="fas fa-exclamation-triangle"></i>
+                <span class="alert-text">Outstanding Evaluations Required</span>
+                <span class="alert-count" id="pending-count">0</span>
+            </div>
+            <div class="alert-item skill-matches" id="skill-matches-alert" style="display: none;">
+                <i class="fas fa-handshake"></i>
+                <span class="alert-text">Strategic Opportunities Available</span>
+                <span class="alert-count" id="matches-count">0</span>
+            </div>
+        </div>
+        
+        <!-- Executive KPI Summary -->
+        <div class="kpi-summary" id="executive-kpis">
+            <div class="kpi-item">
+                <div class="kpi-value" id="completion-rate">--</div>
+                <div class="kpi-label">Success Rate</div>
+            </div>
+            <div class="kpi-item">
+                <div class="kpi-value" id="active-projects">--</div>
+                <div class="kpi-label">Active Projects</div>
+            </div>
+            <div class="kpi-item">
+                <div class="kpi-value" id="professional-rating">--</div>
+                <div class="kpi-label">Performance Rating</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 1: Primary Operations -->
+    <div class="dashboard-section primary-operations">
+        <h3 class="section-title">
+            <i class="fas fa-briefcase"></i>
+            Primary Operations
+        </h3>
+        <div class="operation-cards">
+            <div class="operation-card primary" id="create-request">
+                <div class="card-icon">
+                    <i class="fas fa-plus-circle"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Create Request</h4>
+                    <p>Initiate new skill exchange project</p>
+                </div>
+            </div>
+            
+            <div class="operation-card primary" id="discovery-engine">
+                <div class="card-icon">
+                    <i class="fas fa-search"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Discovery Engine</h4>
+                    <p>Advanced opportunity search</p>
+                </div>
+            </div>
+            
+            <div class="operation-card primary" id="opportunity-matching">
+                <div class="card-icon">
+                    <i class="fas fa-handshake"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Strategic Matching</h4>
+                    <p>AI-driven skill alignment</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 2: Project Management Center -->
+    <div class="dashboard-section project-management">
+        <h3 class="section-title">
+            <i class="fas fa-project-diagram"></i>
+            Project Management Center
+        </h3>
+        <div class="project-overview">
+            <div class="project-column">
+                <h4 class="column-header">
+                    <i class="fas fa-rocket"></i>
+                    My Initiated Projects
+                </h4>
+                <div class="project-cards">
+                    <div class="project-card" id="active-initiated-projects">
+                        <div class="project-icon">
+                            <i class="fas fa-play-circle"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Active Projects</div>
+                            <div class="project-count" id="active-posted-count">--</div>
+                            <div class="project-subtitle">Open & In Progress</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="completed-initiated-projects">
+                        <div class="project-icon">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Completed Projects</div>
+                            <div class="project-count" id="completed-posted-count">--</div>
+                            <div class="project-subtitle">Successfully delivered</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="project-administration">
+                        <div class="project-icon">
+                            <i class="fas fa-cog"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Administration</div>
+                            <div class="project-count">Manage</div>
+                            <div class="project-subtitle">Edit & archive projects</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="project-column">
+                <h4 class="column-header">
+                    <i class="fas fa-hands-helping"></i>
+                    My Professional Contributions
+                </h4>
+                <div class="project-cards">
+                    <div class="project-card" id="active-contributions">
+                        <div class="project-icon">
+                            <i class="fas fa-tasks"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Active Engagements</div>
+                            <div class="project-count" id="active-accepted-count">--</div>
+                            <div class="project-subtitle">Currently contributing</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="pending-evaluations">
+                        <div class="project-icon">
+                            <i class="fas fa-star-half-alt"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Pending Evaluations</div>
+                            <div class="project-count" id="pending-evaluations-count">--</div>
+                            <div class="project-subtitle">Awaiting assessment</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="completed-contributions">
+                        <div class="project-icon">
+                            <i class="fas fa-award"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Completed Work</div>
+                            <div class="project-count" id="completed-accepted-count">--</div>
+                            <div class="project-subtitle">Successfully delivered</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 3: Performance Analytics Center -->
+    <div class="dashboard-section performance-analytics">
+        <h3 class="section-title">
+            <i class="fas fa-chart-line"></i>
+            Performance Analytics Center
+        </h3>
+        <div class="analytics-grid">
+            <div class="analytics-card" id="performance-overview">
+                <div class="card-header">
+                    <i class="fas fa-tachometer-alt"></i>
+                    <h4>Performance Overview</h4>
+                </div>
+                <div class="analytics-content">
+                    <div class="metric-row">
+                        <span class="metric-label">Success Rate:</span>
+                        <span class="metric-value" id="success-rate">--</span>
+                    </div>
+                    <div class="metric-row">
+                        <span class="metric-label">Avg. Response Time:</span>
+                        <span class="metric-value" id="response-time">--</span>
+                    </div>
+                    <div class="metric-row">
+                        <span class="metric-label">Completion Rate:</span>
+                        <span class="metric-value" id="completion-percentage">--</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="analytics-card" id="industry-rankings">
+                <div class="card-header">
+                    <i class="fas fa-trophy"></i>
+                    <h4>Industry Rankings</h4>
+                </div>
+                <div class="analytics-content">
+                    <div class="ranking-info">
+                        <div class="rank-position" id="user-rank">--</div>
+                        <div class="rank-label">Current Position</div>
+                    </div>
+                    <div class="leaderboard-preview" id="leaderboard-preview">
+                        <div class="preview-label">Top Performers</div>
+                        <div class="top-performers-list" id="top-performers">Loading...</div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="analytics-card" id="evaluation-management">
+                <div class="card-header">
+                    <i class="fas fa-star"></i>
+                    <h4>Evaluation Management</h4>
+                </div>
+                <div class="analytics-content">
+                    <div class="evaluation-stats">
+                        <div class="eval-stat">
+                            <span class="stat-value" id="avg-rating">--</span>
+                            <span class="stat-label">Average Rating</span>
+                        </div>
+                        <div class="eval-stat">
+                            <span class="stat-value" id="total-reviews">--</span>
+                            <span class="stat-label">Total Reviews</span>
+                        </div>
+                    </div>
+                    <button class="view-ratings-btn" id="view-full-ratings">
+                        <i class="fas fa-external-link-alt"></i>
+                        View Detailed Ratings
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 4: Professional Network -->
+    <div class="dashboard-section professional-network">
+        <h3 class="section-title">
+            <i class="fas fa-users"></i>
+            Professional Network
+        </h3>
+        <div class="network-grid">
+            <div class="network-card" id="professional-directory">
+                <div class="card-icon">
+                    <i class="fas fa-address-book"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Professional Directory</h4>
+                    <p>Search expert network</p>
+                    <button class="network-action-btn">Browse Professionals</button>
+                </div>
+            </div>
+            
+            <div class="network-card" id="exchange-history">
+                <div class="card-icon">
+                    <i class="fas fa-history"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Exchange History</h4>
+                    <p>Track collaboration relationships</p>
+                    <button class="network-action-btn">View History</button>
+                </div>
+            </div>
+            
+            <div class="network-card" id="market-intelligence">
+                <div class="card-icon">
+                    <i class="fas fa-chart-bar"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Market Intelligence</h4>
+                    <p>Community analytics & trends</p>
+                    <button class="network-action-btn">View Insights</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 5: Business Intelligence Suite -->
+    <div class="dashboard-section business-intelligence">
+        <h3 class="section-title">
+            <i class="fas fa-analytics"></i>
+            Business Intelligence Suite
+        </h3>
+        <div class="intelligence-grid">
+            <div class="intelligence-card" id="search-intelligence">
+                <div class="card-header">
+                    <i class="fas fa-search-plus"></i>
+                    <h4>Search Intelligence</h4>
+                </div>
+                <div class="intelligence-content">
+                    <div class="insight-metric">
+                        <span class="metric-label">Popular Skills:</span>
+                        <span class="metric-value" id="trending-skills">Loading...</span>
+                    </div>
+                    <div class="insight-metric">
+                        <span class="metric-label">Search Efficiency:</span>
+                        <span class="metric-value" id="search-efficiency">--</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="intelligence-card" id="account-management">
+                <div class="card-header">
+                    <i class="fas fa-user-cog"></i>
+                    <h4>Account Management</h4>
+                </div>
+                <div class="intelligence-content">
+                    <button class="management-btn" id="profile-settings">
+                        <i class="fas fa-cog"></i>
+                        Profile Settings
+                    </button>
+                    <button class="management-btn" id="export-data">
+                        <i class="fas fa-download"></i>
+                        Export Data
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 
-<!-- POSTER Section -->
-<h3 class="section-header">POSTER FUNCTIONS</h3>
-<div class="quick-actions">
-
-
-        <div class="action-card orange" id="tasks-posted" style="cursor: pointer;">
-            <div class="action-icon">📝</div>
-                <strong>POSTED TASKS</strong>
-                <small>Tasks you have posted</small>
-        </div>
-
-
-        <div class="action-card green" id="my-completed-tasks" style="cursor: pointer;">
-            <div class="action-icon">✅</div>
-                <strong>COMPLETED TASKS</strong>
-                <small>Posted tasks that are completed </small>
-        </div>
-   
-        <div class="action-card blue" id="accepted-posted-task" style="cursor: pointer;">
-        <div class="action-icon">🤝</div>
-            <strong>ACCEPTED TASKS</strong>
-            <small>Posted tasks that are accepted by others</small>
-        </div>
-
-
-    <div class="action-card violet" id="delete-posted-task" style="cursor: pointer;">
-        <div class="action-icon">🗑️</div>
-            <strong>DELETE POSTED TASK</strong>
-            <small>Posted tasks that are deleted</small>
+<!-- Professional Modal System -->
+<div id="professional-modal" class="professional-modal" style="display: none;">
+  <div class="modal-backdrop"></div>
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title" id="modal-title">Professional Dashboard</h3>
+      <button class="modal-close" id="close-professional-modal">
+        <i class="fas fa-times"></i>
+      </button>
     </div>
-</div>
-
-
-<!-- DOER Section -->
-<h3 class="section-header">QUICK ACTIONS</h3>
-<div class="quick-actions">
-
-
-    <div class="action-card blue" id="my-tasks-accepted" style="cursor: pointer;">
-        <div class="action-icon">✍🏻</div>
-        <strong>TO DOs</strong>
-        <small>All of your accepted tasks</small>
+    <div class="modal-content" id="professional-modal-content">
+      <!-- Dynamic content loaded here -->
     </div>
-
-
-    <div class="action-card green" id="browseTasksCard" style="cursor: pointer;">
-        <div class="action-icon">🔍</div>
-        <strong>BROWSE AVAILABLE TASKS</strong>
-        <small>Find tasks you can help with</small>
-    </div>
-
-
-    <div class="action-card violet" id="finished-tasks-btn" style="cursor: pointer;">
-        <div class="action-icon">🎉</div>
-        <strong>FINISHED TASKS</strong>
-        <small>All of your finished tasks</small>
-    </div>
-
-
-    <div class="stat-card">
-        <div class="stat-info">
-            <h3>Trust Score</h3>
-            <p id = trustScore></p>
-        </div>
-        <span class="stat-icon">⭐</span>
-    </div>
-</div>
-
-
-<!-- Popup for Task Completed -->
-<div id="completed-tasks-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 items-center justify-center z-50">
-  <div class="bg-white p-6 rounded-xl w-[90%] max-w-md relative shadow-lg">
-    <button id="close-completed-modal" class="absolute top-2 right-2 text-gray-500 hover:text-black text-xl">✖</button>
-    <!-- Your popup content here -->
   </div>
 </div>
 
+<!-- Professional Styling -->
+<style>
+.executive-dashboard {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 2rem;
+    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
 
-<!-- Popup for My Tasks Accepted -->
-<div id="accepted-tasks-modal" class="modal hidden">
-  <div class="modal-content">
-    <span id="close-modal" class="close-btn">&times;</span>
-    <h2>My Tasks Accepted</h2>
-    <div id="acceptedTasksList" class="space-y-4">
-      <!-- Task cards injected here -->
-    </div>
-  </div>
-</div>
+.status-overview-panel {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 2rem;
+    border-radius: 12px;
+    margin-bottom: 2rem;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+}
+
+.executive-greeting {
+    font-size: 2rem;
+    font-weight: 600;
+    margin: 0 0 0.5rem 0;
+}
+
+.status-subtitle {
+    font-size: 1.1rem;
+    opacity: 0.9;
+    margin-bottom: 1.5rem;
+}
+
+.alerts-bar {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.alert-item {
+    background: rgba(255, 255, 255, 0.15);
+    padding: 0.75rem 1rem;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    backdrop-filter: blur(10px);
+}
+
+.alert-count {
+    background: rgba(255, 255, 255, 0.3);
+    padding: 0.25rem 0.5rem;
+    border-radius: 12px;
+    font-weight: 600;
+    font-size: 0.875rem;
+}
+
+.kpi-summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.kpi-item {
+    background: rgba(255, 255, 255, 0.1);
+    padding: 1rem;
+    border-radius: 8px;
+    text-align: center;
+    backdrop-filter: blur(10px);
+}
+
+.kpi-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin-bottom: 0.25rem;
+}
+
+.kpi-label {
+    font-size: 0.875rem;
+    opacity: 0.9;
+}
+
+.dashboard-section {
+    background: white;
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    border: 1px solid #e2e8f0;
+}
+
+.section-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #1e293b;
+    margin-bottom: 1.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.section-title i {
+    color: #667eea;
+}
+
+.operation-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.operation-card {
+    background: #f8fafc;
+    border: 2px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.operation-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 25px rgba(102, 126, 234, 0.15);
+    border-color: #667eea;
+}
+
+.operation-card.primary {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    border-color: transparent;
+}
+
+.card-icon {
+    font-size: 2rem;
+    margin-bottom: 1rem;
+    color: #667eea;
+}
+
+.operation-card.primary .card-icon {
+    color: white;
+}
+
+.card-content h4 {
+    font-size: 1.125rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+}
+
+.card-content p {
+    font-size: 0.875rem;
+    opacity: 0.8;
+}
+
+.project-overview {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2rem;
+}
+
+.column-header {
+    font-size: 1rem;
+    font-weight: 600;
+    color: #374151;
+    margin-bottom: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 2px solid #e5e7eb;
+}
+
+.project-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.project-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.project-card:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    transform: translateX(4px);
+}
+
+.project-icon {
+    font-size: 1.25rem;
+    color: #667eea;
+    width: 40px;
+    text-align: center;
+}
+
+.project-title {
+    font-weight: 600;
+    color: #1e293b;
+    font-size: 0.875rem;
+}
+
+.project-count {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: #667eea;
+    margin: 0.25rem 0;
+}
+
+.project-subtitle {
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.analytics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.analytics-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.card-header h4 {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #374151;
+    margin: 0;
+}
+
+.card-header i {
+    color: #667eea;
+}
+
+.metric-row {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.metric-label {
+    color: #64748b;
+}
+
+.metric-value {
+    font-weight: 600;
+    color: #1e293b;
+}
+
+.ranking-info {
+    text-align: center;
+    margin-bottom: 1rem;
+}
+
+.rank-position {
+    font-size: 2rem;
+    font-weight: 700;
+    color: #667eea;
+}
+
+.rank-label {
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.evaluation-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.eval-stat {
+    text-align: center;
+}
+
+.stat-value {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: #667eea;
+    display: block;
+}
+
+.stat-label {
+    font-size: 0.75rem;
+    color: #64748b;
+}
+
+.view-ratings-btn {
+    width: 100%;
+    background: #667eea;
+    color: white;
+    border: none;
+    padding: 0.5rem;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    cursor: pointer;
+    transition: background 0.3s ease;
+}
+
+.view-ratings-btn:hover {
+    background: #5a67d8;
+}
+
+.network-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+}
+
+.network-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.network-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+}
+
+.network-action-btn {
+    background: #667eea;
+    color: white;
+    border: none;
+    padding: 0.5rem 1rem;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    cursor: pointer;
+    margin-top: 0.75rem;
+    transition: background 0.3s ease;
+}
+
+.network-action-btn:hover {
+    background: #5a67d8;
+}
+
+.intelligence-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 1rem;
+}
+
+.intelligence-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    padding: 1rem;
+}
+
+.insight-metric {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 0.5rem;
+    font-size: 0.875rem;
+}
+
+.management-btn {
+    width: 100%;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    padding: 0.75rem;
+    border-radius: 6px;
+    font-size: 0.875rem;
+    cursor: pointer;
+    margin-bottom: 0.5rem;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.management-btn:hover {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+}
+
+.professional-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(4px);
+}
+
+.modal-container {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    max-width: 600px;
+    width: 90%;
+    max-height: 80vh;
+    overflow: hidden;
+    position: relative;
+    z-index: 1;
+}
+
+.modal-header {
+    padding: 1.5rem;
+    border-bottom: 1px solid #e2e8f0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.modal-title {
+    font-size: 1.25rem;
+    font-weight: 600;
+    color: #1e293b;
+    margin: 0;
+}
+
+.modal-close {
+    background: none;
+    border: none;
+    font-size: 1.25rem;
+    color: #64748b;
+    cursor: pointer;
+    padding: 0.5rem;
+    border-radius: 6px;
+    transition: all 0.3s ease;
+}
+
+.modal-close:hover {
+    background: #f1f5f9;
+    color: #374151;
+}
+
+/* Responsive Design */
+@media (max-width: 1200px) {
+    .analytics-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .network-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 768px) {
+    .operation-cards {
+        grid-template-columns: 1fr;
+    }
+    
+    .project-overview {
+        grid-template-columns: 1fr;
+    }
+    
+    .kpi-summary {
+        grid-template-columns: 1fr;
+    }
+    
+    .alerts-bar {
+        flex-direction: column;
+    }
+    
+    .intelligence-grid {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
