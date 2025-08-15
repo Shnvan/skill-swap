@@ -18,15 +18,32 @@
   </div>
 
   <div class="form-box">
+    <h3 class="form-section-title">🔄 Skill Exchange Details</h3>
+    <p class="form-note">SkillSwap is a skill exchange platform - specify what you can teach and what you want to learn</p>
+
+    <label for="skill-offered">Skill You Can Offer (Teach) *</label>
+    <input type="text" id="skill-offered" placeholder="e.g., JavaScript Programming, Graphic Design, Math Tutoring" required aria-describedby="skill-offered-help">
+    <p id="skill-offered-help" class="form-note">What skill can you teach to others in exchange?</p>
+
+    <label for="skill-wanted">Skill You Want to Learn *</label>
+    <input type="text" id="skill-wanted" placeholder="e.g., Python Programming, Public Speaking, Data Analysis" required aria-describedby="skill-wanted-help">
+    <p id="skill-wanted-help" class="form-note">What skill do you need help learning?</p>
+
+    <label for="exchange-duration">Time Commitment *</label>
+    <input type="text" id="exchange-duration" placeholder="e.g., 2 hours per week, 1 hour sessions, 3 sessions total" required aria-describedby="exchange-duration-help">
+    <p id="exchange-duration-help" class="form-note">How much time can you commit to teaching and learning?</p>
+  </div>
+
+  <div class="form-box">
     <h3 class="form-section-title">Task Details</h3>
 
-    <label for="task-time">Deadline *</label>
+    <label for="task-time">Deadline</label>
     <input type="datetime-local" id="task-time">
+    <p class="form-note">Optional: When do you need this skill exchange to be completed?</p>
 
-    <label>Location Type *</label>
-    <div class="radio-group">
-      <input type="text" name="location-type" placeholder="e.g., Online, Manila">
-    </div>
+    <label for="task-location">Location *</label>
+    <input type="text" id="task-location" name="location-type" placeholder="e.g., Online, Manila, PUP Campus" required>
+    <p class="form-note">Where will the skill exchange take place?</p>
 
   <div class="form-box">
     <h3 class="form-section-title">Safety Guidelines</h3>

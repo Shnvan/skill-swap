@@ -4,7 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
 
 
-from .routes import auth, users, ratings, task
+from .routes import auth, users, ratings, task, otp
+
 
 
 app = FastAPI(
@@ -44,6 +45,7 @@ app.include_router(auth.router)  # Authentication routes
 app.include_router(users.router)
 app.include_router(ratings.router)
 app.include_router(task.router)
+app.include_router(otp.router)  # OTP verification routes
 
 
 # --------------------

@@ -18,43 +18,48 @@
       border-radius: 8px;
       font-family: 'Courier New', monospace;
     }
-    
+   
     .otp-input:focus {
       border-color: #667eea;
       outline: none;
       box-shadow: 0 0 10px rgba(102, 126, 234, 0.3);
     }
-    
+   
     .otp-input.input-error {
       border-color: #e53e3e;
       background-color: #fed7d7;
     }
-    
+   
     .resend-container {
       text-align: center;
       margin-top: 1rem;
     }
-    
+   
     .resend-btn {
-      background: none;
-      border: none;
-      color: #667eea;
-      text-decoration: underline;
-      cursor: pointer;
-      font-size: 14px;
-      padding: 0.5rem;
+    background: none;
+    border: none;
+    color: #667eea;                  /* primary color */
+    cursor: pointer;
+    font-size: 14px;
+    padding: 0.5rem;
+    transition: color 0.3s ease, transform 0.2s ease;
     }
-    
+   
     .resend-btn:hover {
-      color: #4c51bf;
+    color: #4c51bf;                  /* slightly darker on hover */
+    transform: translateY(-1px);     /* subtle lift effect */
     }
-    
+   
     .resend-btn:disabled {
-      color: #999;
-      cursor: not-allowed;
-      text-decoration: none;
+    color: rgba(255, 255, 255, 0.7);
+    cursor: not-allowed;
+    text-decoration: none;
+    opacity: 0.8;
+    transition: color 0.3s ease, opacity 0.3s ease;
     }
-    
+
+
+   
     .success-message {
       background-color: #c6f6d5;
       color: #22543d;
@@ -64,13 +69,13 @@
       text-align: center;
       display: none;
     }
-    
+   
     .countdown {
       font-size: 12px;
       color: #666;
       margin-top: 0.5rem;
     }
-    
+   
     .verification-info {
       background-color: #e6fffa;
       border: 1px solid #38b2ac;
@@ -79,24 +84,24 @@
       margin: 1rem 0;
       text-align: center;
     }
-    
+   
     .verification-info h4 {
       color: #285e61;
       margin: 0 0 0.5rem 0;
     }
-    
+   
     .verification-info p {
       color: #2d3748;
       font-size: 14px;
       margin: 0;
     }
-    
+   
     .loading-indicator {
       display: none;
       text-align: center;
       margin: 1rem 0;
     }
-    
+   
     .spinner {
       border: 3px solid #f3f3f3;
       border-top: 3px solid #667eea;
@@ -106,7 +111,7 @@
       animation: spin 1s linear infinite;
       margin: 0 auto;
     }
-    
+   
     @keyframes spin {
       0% { transform: rotate(0deg); }
       100% { transform: rotate(360deg); }
@@ -121,10 +126,12 @@
     </div>
   </nav>
 
+
   <main class="login-container fade-in">
     <section class="login-box">
       <h1 class="headline">Verify Your Email</h1>
       <p class="subhead">We sent a 6-digit code to your PUP email</p>
+
 
       <div class="steps">
         <div class="circle completed">1</div>
@@ -134,36 +141,39 @@
         <span class="active-text">Verify</span>
       </div>
 
+
       <div class="verification-info">
         <h4>📧 Check Your Email</h4>
         <p>Enter the 6-digit verification code sent to your PUP email address.</p>
         <p>The code expires in 10 minutes.</p>
       </div>
 
+
       <form class="login-form" id="verification-form">
         <label for="otp-code">Verification Code</label>
-        <input 
-          type="text" 
-          id="otp-code" 
-          name="otp-code" 
+        <input
+          type="text"
+          id="otp-code"
+          name="otp-code"
           placeholder="000000"
           class="otp-input"
           maxlength="6"
           pattern="\d{6}"
           autocomplete="off"
-          required 
+          required
         />
         <small id="otp-error" class="error-msg hidden">Please enter a valid 6-digit code</small>
         <small id="signup-error" class="error-msg hidden"></small>
         <div id="success-message" class="success-message"></div>
-        
+       
         <div class="loading-indicator" id="loading-indicator">
           <div class="spinner"></div>
           <p>Verifying your code...</p>
         </div>
 
+
         <button type="button" id="verify-btn">VERIFY & CONTINUE</button>
-        
+       
         <div class="resend-container">
           <p>Didn't receive the code?</p>
           <button type="button" id="resend-otp-btn" class="resend-btn">Resend Code</button>
@@ -172,6 +182,7 @@
       </form>
     </section>
 
+
     <section class="auth-info-box">
       <h3>Email Verification</h3>
       <p>✅ Secure OTP verification</p>
@@ -179,6 +190,7 @@
       <p>🔒 Your email stays protected</p>
       <p>📱 Check spam folder if needed</p>
     </section>
+
 
     <section class="bottom-links">
       <p><a href="index.html">← Back to Login</a></p>
@@ -191,6 +203,7 @@
     </section>
   </main>
 
+
   <script src="./js/script.js"></script>
   <script>
     // Additional verification page specific functionality
@@ -201,16 +214,18 @@
       let resendCooldown = 0;
       let countdownTimer = null;
 
+
       // Auto-focus OTP input
       if (otpInput) {
         otpInput.focus();
       }
 
+
       // Show which email the code was sent to
       const loginEmail = localStorage.getItem("login_email");
       const signupEmail = localStorage.getItem("signup_email");
       const email = signupEmail || loginEmail;
-      
+     
       if (email) {
         const subhead = document.querySelector(".subhead");
         if (subhead) {
@@ -218,17 +233,18 @@
         }
       }
 
+
       // Resend cooldown timer
       function startResendCooldown(seconds = 60) {
         resendCooldown = seconds;
         resendBtn.disabled = true;
         resendBtn.textContent = `Resend Code (${resendCooldown}s)`;
-        
+       
         countdownTimer = setInterval(() => {
           resendCooldown--;
           resendBtn.textContent = `Resend Code (${resendCooldown}s)`;
           countdownEl.textContent = `You can request a new code in ${resendCooldown} seconds`;
-          
+         
           if (resendCooldown <= 0) {
             clearInterval(countdownTimer);
             resendBtn.disabled = false;
@@ -238,28 +254,30 @@
         }, 1000);
       }
 
+
       // Start initial cooldown
       startResendCooldown(30);
+
 
       // Enhanced OTP input formatting
       if (otpInput) {
         otpInput.addEventListener("input", (e) => {
           // Remove any non-digit characters
           let value = e.target.value.replace(/\D/g, '');
-          
+         
           // Limit to 6 digits
           if (value.length > 6) {
             value = value.substring(0, 6);
           }
-          
+         
           e.target.value = value;
-          
+         
           // Remove error styling when user starts typing
           if (value.length > 0) {
             e.target.classList.remove("input-error");
             document.getElementById("otp-error").classList.add("hidden");
           }
-          
+         
           // Auto-submit when 6 digits are entered
           if (value.length === 6) {
             setTimeout(() => {
@@ -271,6 +289,7 @@
           }
         });
 
+
         // Prevent non-numeric input
         otpInput.addEventListener("keypress", (e) => {
           if (!/\d/.test(e.key) && !['Backspace', 'Delete', 'Tab', 'Escape', 'Enter'].includes(e.key)) {
@@ -278,17 +297,19 @@
           }
         });
 
+
         // Handle paste events
         otpInput.addEventListener("paste", (e) => {
           e.preventDefault();
           const pastedText = (e.clipboardData || window.clipboardData).getData('text');
           const digits = pastedText.replace(/\D/g, '').substring(0, 6);
           otpInput.value = digits;
-          
+         
           // Trigger input event to handle auto-submit
           otpInput.dispatchEvent(new Event('input'));
         });
       }
+
 
       // Update resend button to use new resend cooldown
       if (resendBtn) {
@@ -300,3 +321,4 @@
   </script>
 </body>
 </html>
+

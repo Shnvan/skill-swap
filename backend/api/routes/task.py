@@ -1482,9 +1482,6 @@ async def accept_task(task_id: str, user_id: str = Depends(get_current_user_id))
     
     # Validate user exists and can accept tasks
     await validate_user_exists(user_id, "accept tasks")
-    
-    # ✅ New: Ensure user has at least 3 points to accept a task UPDATE UPDATE UPDATE2
-    await validate_user_has_minimum_points(user_id, 3)
 
     try:
         # Get current open task

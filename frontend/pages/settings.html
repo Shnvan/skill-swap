@@ -8,7 +8,6 @@
         <p>Manage your profile and account preferences</p>
     </div>
 
-
     <!-- Profile Information Section -->
     <div class="profile-section">
         <h2 class="section-title">Profile Information</h2>
@@ -147,6 +146,21 @@
 
             </div>
 
+            <!-- Social Links Section -->
+            <div class="social-links-section">
+                <h3>Social Links & Profiles</h3>
+                <div class="form-group">
+                    <label>Your Social Links</label>
+                    <div class="social-links-container" id="social-links-container">
+                        <!-- Social links will be dynamically added here -->
+                    </div>
+                    <button type="button" class="btn-add-social" id="add-social-link-btn">
+                        <span>➕ Add Social Link</span>
+                    </button>
+                    <small class="field-hint">Add your social media profiles and portfolio links (max 10)</small>
+                </div>
+            </div>
+
             <div class="form-group">
                 <label for="profile-bio">Bio/Description</label>
                 <textarea 
@@ -181,7 +195,6 @@
         </div>
 
         <div class="form-group">
-            <label>Member Since</label>
             <label for="member-since">Member Since</label>
             <input type="text" id="member-since" value="Loading..." readonly style="background-color: #f5f5f5;" aria-label="Member since date">
         </div>
@@ -276,6 +289,7 @@
         font-size: 1rem;
         transition: all 0.3s ease;
         background: white;
+        box-sizing: border-box;
     }
 
     input:focus, textarea:focus, select:focus {
@@ -380,6 +394,126 @@
         }
     }
 
+    /* Social Links Section Styles */
+    .social-links-section {
+        background: #fff4e6;
+        border-radius: 12px;
+        padding: 1.5rem;
+        margin: 2rem 0;
+        border: 2px solid #fed7aa;
+    }
+
+    .social-links-section h3 {
+        color: #ea580c;
+        margin-bottom: 1rem;
+        font-size: 1.2rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .social-links-section h3::before {
+        content: "🔗";
+        font-size: 1.2rem;
+    }
+
+    .social-links-container {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .social-link-item {
+        display: flex;
+        gap: 0.75rem;
+        align-items: flex-start;
+        background: white;
+        padding: 1rem;
+        border-radius: 10px;
+        border: 2px solid #e5e7eb;
+        transition: all 0.3s ease;
+        animation: slideIn 0.3s ease;
+    }
+
+    .social-link-item:hover {
+        border-color: #ea580c;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.1);
+    }
+
+    .social-link-inputs {
+        display: flex;
+        gap: 0.75rem;
+        flex: 1;
+    }
+
+    .social-link-platform {
+        flex: 0 0 150px;
+    }
+
+    .social-link-url {
+        flex: 1;
+    }
+
+    .social-link-platform input,
+    .social-link-url input {
+        margin-bottom: 0;
+        padding: 0.75rem;
+        font-size: 0.9rem;
+    }
+
+    .social-link-platform label,
+    .social-link-url label {
+        font-size: 0.8rem;
+        margin-bottom: 0.25rem;
+        color: #4b5563;
+    }
+
+    .social-link-remove {
+        background: #fee2e2;
+        border: 2px solid #fca5a5;
+        color: #dc2626;
+        padding: 0.5rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        font-size: 0.9rem;
+        height: fit-content;
+        margin-top: 1.25rem;
+    }
+
+    .social-link-remove:hover {
+        background: #fecaca;
+        border-color: #f87171;
+        transform: scale(1.05);
+    }
+
+    .btn-add-social {
+        background: linear-gradient(135deg, #ea580c, #dc2626);
+        color: white;
+        border: none;
+        padding: 0.75rem 1.5rem;
+        border-radius: 10px;
+        font-size: 0.95rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+    }
+
+    .btn-add-social:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 20px rgba(234, 88, 12, 0.3);
+    }
+
+    .btn-add-social:active {
+        transform: translateY(0);
+    }
+
     .btn-primary {
         background: linear-gradient(135deg, #667eea, #764ba2);
         color: white;
@@ -430,7 +564,6 @@
     @keyframes spin {
         to { transform: rotate(360deg); }
     }
-
 
     .account-section {
         background: #fff5f5;
@@ -616,6 +749,19 @@
             grid-template-columns: 1fr;
         }
 
+        .social-link-inputs {
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .social-link-platform {
+            flex: 1;
+        }
+
+        .social-link-remove {
+            margin-top: 0.5rem;
+            align-self: flex-start;
+        }
 
         .settings-header h1 {
             font-size: 2rem;
@@ -634,8 +780,14 @@
 </style>
 
 <script>
+    // Set API base URL if not already set
+    if (typeof window.API_BASE_URL === 'undefined') {
+        window.API_BASE_URL = 'http://127.0.0.1:8000';
+    }
+
     // Global variables for skills management
     let skillsOffered = [];
+    let socialLinks = [];
 
     // Toast notification system
     function showToast(type, title, message, duration = 5000) {
@@ -739,6 +891,115 @@
         `).join('');
     }
 
+    // Social Links Management Functions
+    function addSocialLink() {
+        if (socialLinks.length >= 10) {
+            showToast('warning', 'Maximum Links Reached', 'You can add maximum 10 social links.');
+            return;
+        }
+        
+        socialLinks.push({ platform: '', url: '' });
+        renderSocialLinks();
+        
+        // Focus on the platform input of the newly added link
+        const newInputs = document.querySelectorAll('.social-link-platform input');
+        if (newInputs.length > 0) {
+            newInputs[newInputs.length - 1].focus();
+        }
+    }
+
+    function removeSocialLink(index) {
+        if (index >= 0 && index < socialLinks.length) {
+            socialLinks.splice(index, 1);
+            renderSocialLinks();
+            showToast('info', 'Link Removed', 'Social link has been removed.');
+        }
+    }
+
+    function updateSocialLink(index, field, value) {
+        if (index >= 0 && index < socialLinks.length) {
+            socialLinks[index][field] = value.trim();
+        }
+    }
+
+    function renderSocialLinks() {
+        const container = document.getElementById('social-links-container');
+        
+        if (socialLinks.length === 0) {
+            container.innerHTML = '<p style="color: #666; font-style: italic; text-align: center; padding: 1rem;">No social links added yet. Click "Add Social Link" to get started.</p>';
+            return;
+        }
+        
+        container.innerHTML = socialLinks.map((link, index) => `
+            <div class="social-link-item">
+                <div class="social-link-inputs">
+                    <div class="social-link-platform">
+                        <label>Platform</label>
+                        <input 
+                            type="text" 
+                            placeholder="e.g., LinkedIn, GitHub, Twitter"
+                            value="${link.platform || ''}"
+                            maxlength="50"
+                            onchange="updateSocialLink(${index}, 'platform', this.value)"
+                            onblur="updateSocialLink(${index}, 'platform', this.value)"
+                        >
+                    </div>
+                    <div class="social-link-url">
+                        <label>URL</label>
+                        <input 
+                            type="url" 
+                            placeholder="https://www.example.com/your-profile"
+                            value="${link.url || ''}"
+                            onchange="updateSocialLink(${index}, 'url', this.value)"
+                            onblur="updateSocialLink(${index}, 'url', this.value)"
+                        >
+                    </div>
+                </div>
+                <button 
+                    type="button" 
+                    class="social-link-remove" 
+                    onclick="removeSocialLink(${index})"
+                    title="Remove this social link"
+                >
+                    🗑️ Remove
+                </button>
+            </div>
+        `).join('');
+    }
+
+    function validateSocialLinks() {
+        const errors = [];
+        
+        socialLinks.forEach((link, index) => {
+            const platform = link.platform?.trim();
+            const url = link.url?.trim();
+            
+            if (!platform && !url) {
+                // Empty link - remove it
+                return;
+            }
+            
+            if (!platform) {
+                errors.push(`Social link ${index + 1}: Platform name is required`);
+            } else if (platform.length < 2) {
+                errors.push(`Social link ${index + 1}: Platform name must be at least 2 characters`);
+            }
+            
+            if (!url) {
+                errors.push(`Social link ${index + 1}: URL is required`);
+            } else if (!url.match(/^https?:\/\/.+\..+/)) {
+                errors.push(`Social link ${index + 1}: Please enter a valid URL starting with http:// or https://`);
+            }
+        });
+        
+        // Remove empty links
+        socialLinks = socialLinks.filter(link => 
+            link.platform?.trim() && link.url?.trim()
+        );
+        
+        return errors;
+    }
+
     // Character counter for bio
     function setupBioCounter() {
         const bioTextarea = document.getElementById('profile-bio');
@@ -793,12 +1054,17 @@
         }
     }
 
-    
+    // Social Links input handlers
+    function setupSocialLinksHandlers() {
+        const addBtn = document.getElementById('add-social-link-btn');
+        if (addBtn) {
+            addBtn.addEventListener('click', addSocialLink);
+        }
+    }
+
     // Load user data and statistics
     async function loadUserData() {
         try {
-
-                // ADD THESE LINES HERE:
             console.log('🚀 Starting loadUserData...');
             console.log('🔗 API_BASE_URL:', window.API_BASE_URL);
 
@@ -806,7 +1072,6 @@
             const sessionToken = localStorage.getItem('session_token');
             const userId = localStorage.getItem('user_id');
 
-            // ADD THESE LINES HERE TOO:
             console.log('🔑 Session token exists:', !!sessionToken);
             console.log('👤 User ID:', userId);
                 
@@ -832,22 +1097,20 @@
                 throw new Error('Failed to load profile data');
             }
             
-            // Replace with this enhanced logging:
             const userData = await response.json();
-            console.log('🔍 FULL USER DATA:', userData);
+            console.log('📋 FULL USER DATA:', userData);
             console.log('🏫 Branch value:', userData.branch);
             console.log('📚 Program value:', userData.program);
             console.log('📊 Year level value:', userData.year_level);
             console.log('🎯 Skills offered:', userData.skills_offered);
             console.log('💼 Primary skill:', userData.skill);
+            console.log('🔗 Social links:', userData.social_links);
             
             // Split full_name into firstName and lastName
             const nameParts = userData.full_name.split(' ');
             const firstName = nameParts[0] || '';
             const lastName = nameParts.slice(1).join(' ') || '';
             
-            // Populate form fields
-            // Replace with this enhanced version:
             // Populate form fields
             document.getElementById('profile-firstName').value = firstName;
             document.getElementById('profile-lastName').value = lastName;
@@ -860,10 +1123,10 @@
             const skill = userData.skill || '';
             const bio = userData.bio || '';
 
-            console.log('🔄 Setting branch:', branch);
-            console.log('🔄 Setting year level:', yearLevel);
-            console.log('🔄 Setting program:', program);
-            console.log('🔄 Setting skill:', skill);
+            console.log('📝 Setting branch:', branch);
+            console.log('📝 Setting year level:', yearLevel);
+            console.log('📝 Setting program:', program);
+            console.log('📝 Setting skill:', skill);
 
             document.getElementById('profile-branch').value = branch;
             document.getElementById('profile-yearLevel').value = yearLevel;
@@ -877,13 +1140,20 @@
                 renderSkillTags('offered');
             }
             
+            // Load social links
+            if (userData.social_links && Array.isArray(userData.social_links)) {
+                socialLinks = [...userData.social_links];
+                renderSocialLinks();
+            } else {
+                socialLinks = [];
+                renderSocialLinks();
+            }
             
         } catch (error) {
             console.error('Error loading user data:', error);
             showToast('error', 'Loading Error', 'Failed to load your profile data.');
         }
     }
-    
 
     // Update profile function
     async function updateProfile() {
@@ -916,6 +1186,13 @@
                 return;
             }
             
+            // Validate social links
+            const socialLinkErrors = validateSocialLinks();
+            if (socialLinkErrors.length > 0) {
+                showToast('error', 'Social Links Error', socialLinkErrors[0]);
+                return;
+            }
+            
             // Prepare update data
             const updateData = {
                 full_name: `${firstName} ${lastName}`,
@@ -924,7 +1201,8 @@
                 program: program,
                 skill: skill || null,
                 bio: bio || null,
-                skills_offered: skillsOffered
+                skills_offered: skillsOffered,
+                social_links: socialLinks
             };
             
             const headers = {
@@ -958,6 +1236,7 @@
         setupBioCounter();
         setupFormValidation();
         setupSkillsInput();
+        setupSocialLinksHandlers();
         loadUserData();
         
         // Add update button event listener
@@ -991,11 +1270,23 @@
 
     // Export functions for use in main script.js
     window.SettingsPage = {
-        showToast,
-        addSkill,
-        removeSkill,
-        renderSkillTags,
-        skillsOffered: () => skillsOffered,
-        setSkillsOffered: (skills) => { skillsOffered = skills; renderSkillTags('offered'); }
+        showToast: showToast,
+        addSkill: addSkill,
+        removeSkill: removeSkill,
+        renderSkillTags: renderSkillTags,
+        addSocialLink: addSocialLink,
+        removeSocialLink: removeSocialLink,
+        updateSocialLink: updateSocialLink,
+        renderSocialLinks: renderSocialLinks,
+        skillsOffered: function() { return skillsOffered; },
+        socialLinks: function() { return socialLinks; },
+        setSkillsOffered: function(skills) { 
+            skillsOffered = skills; 
+            renderSkillTags('offered'); 
+        },
+        setSocialLinks: function(links) { 
+            socialLinks = links; 
+            renderSocialLinks(); 
+        }
     };
 </script>

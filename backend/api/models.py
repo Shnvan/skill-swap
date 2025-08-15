@@ -60,9 +60,12 @@ class UserProfile(BaseModel):
     year_level: Optional[YearLevel] = None
     skills_offered: Optional[List[str]] = Field(default_factory=list)
     skills_wanted: Optional[List[str]] = Field(default_factory=list)
+    # Social Links
+    social_links: Optional[List[Dict[str, str]]] = Field(default_factory=list, description="Social media and other profile links")
     
     # ADD THIS MISSING FIELD:
     onboarding_completed: Optional[bool] = False
+    
 
 
 class PublicUser(BaseModel):
@@ -79,7 +82,8 @@ class PublicUser(BaseModel):
     year_level: Optional[YearLevel] = None  # Optional for backward compatibility
     skills_offered: Optional[List[str]] = Field(default_factory=list)  # Optional with empty list default
     skills_wanted: Optional[List[str]] = Field(default_factory=list)  # Optional with empty list default
-
+    # Social Links (for public display)
+    social_links: Optional[List[Dict[str, str]]] = Field(default_factory=list)
 
 # Also update UserUpdate to handle the required fields properly
 class UserUpdate(BaseModel):
@@ -94,7 +98,8 @@ class UserUpdate(BaseModel):
     year_level: Optional[YearLevel] = None
     skills_offered: Optional[List[str]] = None  # Changed from SkillName to str for flexibility
     skills_wanted: Optional[List[str]] = None
-
+    # Social Links
+    social_links: Optional[List[Dict[str, str]]] = None
 
 # ---------- User Statistics ----------
 class TaskStats(BaseModel):

@@ -394,6 +394,58 @@ def validate_pup_specific_fields(data: UserCreate) -> None:
                     detail="Each wanted skill must be less than 50 characters long"
                 )
 
+def validate_social_links(social_links: List[Dict[str, str]]) -> None:
+    """
+    Validate social links array
+    """
+    if len(social_links) > 10:
+        raise HTTPException(
+            status_code=400,
+            detail="Maximum 10 social links allowed"
+        )
+    
+    for i, link in enumerate(social_links):
+        if not isinstance(link, dict):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Social link {i+1} must be an object with 'platform' and 'url' fields"
+            )
+        
+        if 'platform' not in link or 'url' not in link:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Social link {i+1} must have both 'platform' and 'url' fields"
+            )
+        
+        platform = link['platform'].strip()
+        url = link['url'].strip()
+        
+        if not platform or len(platform) < 2:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Social link {i+1}: Platform name must be at least 2 characters long"
+            )
+        
+        if len(platform) > 50:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Social link {i+1}: Platform name must be less than 50 characters long"
+            )
+        
+        if not url:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Social link {i+1}: URL cannot be empty"
+            )
+        
+        # Basic URL validation
+        url_pattern = r'^https?://.+\..+'
+        if not re.match(url_pattern, url):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Social link {i+1}: URL must be a valid URL starting with http:// or https://"
+            )
+
 # ================================
 # STATISTICS CALCULATION FUNCTIONS
 # ================================
@@ -810,6 +862,8 @@ async def get_own_profile(user_id: str = Depends(get_current_user_id)):
             is_active=user_data.get("is_active", True),
             profile_image=user_data.get("profile_image"),
             points=user_data.get("points", 15),
+            # In the UserProfile construction, add:
+            social_links=user_data.get("social_links", []),
             
             # FIXED: Properly extract PUP fields with safe fallbacks
             branch=user_data.get("branch"),  # Will be None if not present
@@ -943,6 +997,13 @@ async def update_profile(
             update_parts.append("skill = :skill, skill_lc = :skill_lc")
             expression_values[":skill"] = skill_clean
             expression_values[":skill_lc"] = skill_clean.lower()
+
+        # Handle social links update
+        if update_data.social_links is not None:
+            if update_data.social_links:  # If not empty
+                validate_social_links(update_data.social_links)
+            update_parts.append("social_links = :social_links")
+            expression_values[":social_links"] = update_data.social_links
         
         if update_data.bio is not None:
             bio_clean = update_data.bio.strip() if update_data.bio else ""
@@ -1007,6 +1068,8 @@ async def update_profile(
             is_active=updated_user.get("is_active", True),
             profile_image=updated_user.get("profile_image"),
             points=updated_user.get("points", 15),
+            # In the UserProfile return statement, add this line:
+            social_links=updated_user.get("social_links", []),
             
             # NEW: Include PUP fields
             branch=updated_user.get("branch"),
@@ -1167,6 +1230,8 @@ async def create_user(user_data: UserCreate):
             "is_active": True,
             "profile_image": None,
             "points": 15,
+             # In the item dictionary, add:
+            "social_links": [],  # Initialize as empty array
             
             # NEW: PUP-specific fields
             "branch": user_data.branch,
@@ -1197,6 +1262,8 @@ async def create_user(user_data: UserCreate):
             is_active=item["is_active"],
             profile_image=item["profile_image"],
             points=item["points"],
+            # In the UserProfile return statement, add:
+            social_links=item["social_links"],
             
             # NEW: Include in response
             branch=item["branch"],
@@ -1249,6 +1316,8 @@ async def get_user_by_id(
             skill=user_data.get("skill"),
             bio=user_data.get("bio"),
             points=user_data.get("points", 15),
+            # In the PublicUser construction, add:
+            social_links=user_data.get("social_links", []),
             
             # NEW: Include PUP-specific fields for better user matching
             branch=user_data.get("branch"),

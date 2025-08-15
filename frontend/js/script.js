@@ -957,191 +957,305 @@ document.addEventListener("DOMContentLoaded", async () => {
   const resendBtn = document.getElementById("resend-otp-btn");
 
   // === LOGIN FLOW: index.html -> verification.html ===
+  // OTP NEW
   if (loginBtn) {
-    loginBtn.addEventListener("click", async () => {
-      const email = emailInput.value.trim();
-      
-      // Validate email format
-      if (!validatePUPEmail(emailInput, emailError)) {
-        return;
+  loginBtn.addEventListener("click", async () => {
+    const email = emailInput.value.trim();
+
+
+    // Validate email format
+    if (!validatePUPEmail(emailInput, emailError)) {
+      return;
+    }
+
+
+    // Show loading state
+    const originalText = loginBtn.textContent;
+    loginBtn.textContent = "Sending OTP...";
+    loginBtn.disabled = true;
+
+
+    try {
+      // Send OTP to email
+      const otpResponse = await fetch(`${API_BASE_URL}/send-otp`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({ email })
+      });
+
+
+      if (!otpResponse.ok) {
+        const errData = await otpResponse.json();
+        throw new Error(errData.detail || "Unable to send OTP.");
       }
 
-      // Show loading state
-      const originalText = loginBtn.textContent;
-      loginBtn.textContent = "Sending OTP...";
-      loginBtn.disabled = true;
 
-      try {
-        // Check if user exists by attempting to send OTP
-        await sendOTP(email);
-        
-        // Success - redirect to verification
-        showToast('success', 'OTP Sent!', 'Check your PUP email for the verification code.');
-        setTimeout(() => {
-          goToVerification();
-        }, 1500);
+      console.log("📩 OTP sent successfully.");
 
-      } catch (error) {
-        console.error("Send OTP failed:", error);
-        
-        // Show appropriate error message
-        if (error.message.includes("not found") || error.message.includes("Account not found")) {
-          emailInput.classList.add("input-error");
-          emailExistsError.classList.remove("hidden");
-          emailExistsError.textContent = "Account not found! Please sign up first.";
-        } else if (error.message.includes("deactivated")) {
-          emailInput.classList.add("input-error");
-          emailExistsError.classList.remove("hidden");
-          emailExistsError.textContent = "Account is deactivated. Please contact support.";
-        } else {
-          showToast('error', 'Failed to Send OTP', error.message || 'Unable to send verification code.');
-        }
-      } finally {
-        // Reset button state
-        loginBtn.textContent = originalText;
-        loginBtn.disabled = false;
+
+      // Store email for verification page
+      localStorage.setItem("login_email", email);
+
+
+      // Success - redirect to verification
+      showToast('success', 'OTP Sent!', 'Check your PUP email for the verification code.');
+      setTimeout(() => {
+        goToVerification();
+      }, 1500);
+
+
+    } catch (error) {
+      console.error("Send OTP failed:", error);
+
+
+      // Show appropriate error message
+      if (error.message.includes("not found") || error.message.includes("Account not found")) {
+        emailInput.classList.add("input-error");
+        emailExistsError.classList.remove("hidden");
+        emailExistsError.textContent = "Account not found! Please sign up first.";
+      } else if (error.message.includes("deactivated")) {
+        emailInput.classList.add("input-error");
+        emailExistsError.classList.remove("hidden");
+        emailExistsError.textContent = "Account is deactivated. Please contact support.";
+      } else if (error.message.includes("Invalid PUP email")) {
+        emailInput.classList.add("input-error");
+        emailExistsError.classList.remove("hidden");
+        emailExistsError.textContent = "Please use your @iskolarngbayan.pup.edu.ph email.";
+      } else {
+        showToast('error', 'Failed to Send OTP', error.message || 'Unable to send verification code.');
       }
-    });
-  }
+    } finally {
+      // Reset button state
+      loginBtn.textContent = originalText;
+      loginBtn.disabled = false;
+    }
+  });
+}
+
 
   // === VERIFICATION FLOW: verification.html -> dashboard.html ===
+  // OTP NEW
   if (verifyBtn) {
-    const errorBox = document.getElementById("signup-error");
-    const otpError = document.getElementById("otp-error");
-    const otpInput = document.getElementById("otp-code");
-    const loadingIndicator = document.getElementById("loading-indicator");
+  const errorBox = document.getElementById("signup-error");
+  const otpError = document.getElementById("otp-error");
+  const otpInput = document.getElementById("otp-code");
+  const loadingIndicator = document.getElementById("loading-indicator");
 
-    verifyBtn.addEventListener("click", async () => {
-      const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
-      const otpCode = otpInput ? otpInput.value.trim() : "";
-      
-      // Check if email exists in storage
-      if (!email) {
-        if (errorBox) {
-          errorBox.textContent = "❌ Session expired. Please start again.";
-          errorBox.classList.remove("hidden");
-        }
-        setTimeout(() => {
-          window.location.href = "index.html";
-        }, 2000);
-        return;
+
+  verifyBtn.addEventListener("click", async () => {
+    const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
+    const otpCode = otpInput ? otpInput.value.trim() : "";
+
+
+    // Check if email exists in storage
+    if (!email) {
+      if (errorBox) {
+        errorBox.textContent = "❌ Session expired. Please start again.";
+        errorBox.classList.remove("hidden");
+      }
+      setTimeout(() => {
+        window.location.href = "index.html";
+      }, 2000);
+      return;
+    }
+
+
+    // Validate OTP format
+    if (!otpCode || otpCode.length !== 6 || !/^\d{6}$/.test(otpCode)) {
+      if (otpInput) otpInput.classList.add("input-error");
+      if (otpError) {
+        otpError.textContent = "Please enter a valid 6-digit code";
+        otpError.classList.remove("hidden");
+      }
+      return;
+    }
+
+
+    // Show loading state
+    const originalText = verifyBtn.textContent;
+    verifyBtn.textContent = "Verifying...";
+    verifyBtn.disabled = true;
+    if (loadingIndicator) loadingIndicator.style.display = "block";
+
+
+    try {
+      // Call backend OTP verification endpoint
+      const response = await fetch(`${API_BASE_URL}/verify-otp`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({ email, otp: otpCode })
+      });
+
+
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.detail || "OTP verification failed.");
       }
 
-      // Validate OTP format (6 digits for demo)
-      if (!otpCode || otpCode.length !== 6 || !/^\d{6}$/.test(otpCode)) {
-        if (otpInput) otpInput.classList.add("input-error");
-        if (otpError) {
-          otpError.textContent = "Please enter a valid 6-digit code";
-          otpError.classList.remove("hidden");
-        }
-        return;
-      }
 
-      // Show loading state
-      const originalText = verifyBtn.textContent;
-      verifyBtn.textContent = "Verifying...";
-      verifyBtn.disabled = true;
-      
-      if (loadingIndicator) loadingIndicator.style.display = "block";
+      const result = await response.json();
+      console.log("✅ OTP verified:", result);
 
-      try {
-        // For demo purposes, accept any 6-digit code and proceed with login
-        console.log(`🔐 Demo verification: ${otpCode} for email: ${email}`);
-        
-        // Actually login the user
-        await loginWithEmail(email);
-        
-        // Clear temporary storage
-        localStorage.removeItem("login_email");
-        localStorage.removeItem("signup_email");
-        localStorage.removeItem("signup_full_name");
-        
-        showToast('success', 'Verification Successful!', 'Welcome! Redirecting to dashboard...');
-        setTimeout(() => {
-          goToDashboard();
-        }, 1500);
-        
-      } catch (error) {
-        console.error("Verification failed:", error);
-        if (errorBox) {
-          errorBox.textContent = `❌ Verification failed: ${error.message}`;
-          errorBox.classList.remove("hidden");
-        }
-      } finally {
-        // Reset button state
-        verifyBtn.textContent = originalText;
-        verifyBtn.disabled = false;
-        if (loadingIndicator) loadingIndicator.style.display = "none";
+
+      // Proceed with actual login
+      await loginWithEmail(email);
+
+
+      // Clear temporary storage
+      localStorage.removeItem("login_email");
+      localStorage.removeItem("signup_email");
+      localStorage.removeItem("signup_full_name");
+
+
+      showToast('success', 'Verification Successful!', 'Welcome! Redirecting to dashboard...');
+      setTimeout(() => {
+        goToDashboard();
+      }, 1500);
+
+
+    } catch (error) {
+      console.error("Verification failed:", error);
+      if (errorBox) {
+        errorBox.textContent = `❌ Verification failed: ${error.message}`;
+        errorBox.classList.remove("hidden");
       }
-    });
-  }
+    } finally {
+      // Reset button state
+      verifyBtn.textContent = originalText;
+      verifyBtn.disabled = false;
+      if (loadingIndicator) loadingIndicator.style.display = "none";
+    }
+  });
+}
 
   // === RESEND OTP FUNCTIONALITY ===
+  // OTP NEW
   if (resendBtn) {
-    resendBtn.addEventListener("click", async () => {
-      const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
-      
-      if (!email) {
-        showToast('error', 'Session Expired', 'Please start the login process again.');
-        setTimeout(() => {
-          window.location.href = "index.html";
-        }, 1500);
-        return;
+  resendBtn.addEventListener("click", async () => {
+    const email = localStorage.getItem("login_email") || localStorage.getItem("signup_email");
+
+
+    if (!email) {
+      showToast('error', 'Session Expired', 'Please start the login process again.');
+      setTimeout(() => {
+        window.location.href = "index.html";
+      }, 1500);
+      return;
+    }
+
+
+    const originalText = resendBtn.textContent;
+    resendBtn.textContent = "Sending...";
+    resendBtn.disabled = true;
+
+
+    try {
+      // Call backend resend OTP endpoint
+      const response = await fetch(`${API_BASE_URL}/resend-otp`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({ email })
+      });
+
+
+      if (!response.ok) {
+        const errData = await response.json();
+        throw new Error(errData.detail || "Failed to resend OTP.");
       }
 
-      const originalText = resendBtn.textContent;
-      resendBtn.textContent = "Sending...";
-      resendBtn.disabled = true;
 
-      try {
-        await sendOTP(email);
-        showToast('success', 'OTP Resent!', 'A new verification code has been sent to your email.');
-      } catch (error) {
-        console.error("Resend OTP failed:", error);
-        showToast('error', 'Resend Failed', error.message || 'Failed to resend verification code.');
-      } finally {
-        // The verification page script will handle the cooldown timer
-        setTimeout(() => {
+      showToast('success', 'OTP Resent!', 'A new verification code has been sent to your email.');
+      console.log("📩 OTP resent successfully.");
+
+
+      // Optional: Start cooldown timer here if you want users to wait before clicking again
+      // For example, 30-second cooldown:
+      let cooldown = 60;
+      resendBtn.textContent = `Resend (${cooldown}s)`;
+      const timer = setInterval(() => {
+        cooldown--;
+        if (cooldown <= 0) {
+          clearInterval(timer);
           resendBtn.textContent = originalText;
           resendBtn.disabled = false;
-        }, 1000);
-      }
-    });
-  }
+        } else {
+          resendBtn.textContent = `Resend (${cooldown}s)`;
+        }
+      }, 1000);
+
+
+    } catch (error) {
+      console.error("Resend OTP failed:", error);
+      showToast('error', 'Resend Failed', error.message || 'Failed to resend verification code.');
+      resendBtn.textContent = originalText;
+      resendBtn.disabled = false;
+    }
+  });
+}
+
 
 // === ENHANCED SIGNUP ===
+// === ENHANCED SIGNUP WITH OTP ===
 if (signupBtn) {
   signupBtn.addEventListener("click", async () => {
     // Clear previous errors
     clearAllErrors();
     
-    // Validate the entire form including PUP fields
-    if (!validateSignupForm()) {
+    // Get all form elements
+    const firstName = document.getElementById("firstName");
+    const lastName = document.getElementById("lastName");
+    const branch = document.getElementById("branch");
+    const program = document.getElementById("program");
+    const yearLevel = document.getElementById("yearLevel");
+    const fnameError = document.getElementById("fname-error");
+    const lnameError = document.getElementById("lname-error");
+    const cb1 = document.getElementById("checkbox1");
+    const cb2 = document.getElementById("checkbox2");
+    const checkboxError = document.getElementById("checkbox-error");
+    const emailExistsError = document.getElementById("email-exists");
+
+    // Comprehensive validation including both basic and PUP fields
+    const valid =
+      validatePUPEmail(emailInput, emailError) &&
+      validateName(firstName, fnameError) &&
+      validateName(lastName, lnameError) &&
+      validateCheckboxes(cb1, cb2, checkboxError) &&
+      validateSignupForm(); // This should validate PUP-specific fields
+
+    if (!valid) {
       showToast('error', 'Validation Error', 'Please fill in all required fields correctly.');
       return;
     }
 
     const email = emailInput.value.trim();
-    const firstName = document.getElementById("firstName").value.trim();
-    const lastName = document.getElementById("lastName").value.trim();
-    const branch = document.getElementById("branch").value;
-    const program = document.getElementById("program").value.trim();
-    const yearLevel = document.getElementById("yearLevel").value;
-    
+    const firstNameVal = firstName.value.trim();
+    const lastNameVal = lastName.value.trim();
+    const branchVal = branch ? branch.value : '';
+    const programVal = program ? program.value.trim() : '';
+    const yearLevelVal = yearLevel ? yearLevel.value : '';
+
     // Show loading state
     const originalText = signupBtn.textContent;
     signupBtn.textContent = "Creating Account...";
     signupBtn.disabled = true;
 
     try {
-      // Check if user already exists
+      // First check if user already exists
       const existingUser = await fetch(`${API_BASE_URL}/users/by-email/${encodeURIComponent(email)}`, {
         headers: getAuthHeaders()
       });
-      
+
       if (existingUser.ok) {
         emailInput.classList.add("input-error");
-        const emailExistsError = document.getElementById("email-exists");
         if (emailExistsError) {
           emailExistsError.classList.remove("hidden");
           emailExistsError.textContent = "Account already exists! Please login instead.";
@@ -1150,37 +1264,66 @@ if (signupBtn) {
       }
 
       // Create new user with ALL required fields
-      const fullName = `${firstName} ${lastName}`;
+      const fullName = `${firstNameVal} ${lastNameVal}`;
       
-      const newUserData = { 
-        full_name: fullName, 
-        email: email, 
-        skill: "Student",  // Default skill
-        branch: branch,
-        program: program,
-        year_level: yearLevel,
-        skills_offered: skillsOffered || [],  // Ensure it's not undefined
-        skills_wanted: skillsWanted || []     // Optional but provide empty array
+      const newUserData = {
+        full_name: fullName,
+        email: email,
+        skill: "Student", // Default skill
+        branch: branchVal,
+        program: programVal,
+        year_level: yearLevelVal,
+        skills_offered: skillsOffered || [], // Ensure it's not undefined
+        skills_wanted: skillsWanted || []    // Optional but provide empty array
       };
 
       console.log("Creating user with data:", newUserData);
-      
+
       const newUser = await apiRequest("/users/", {
         method: "POST",
         body: JSON.stringify(newUserData)
       });
 
       console.log("✅ User created successfully:", newUser);
-      
-      // Store signup info temporarily
-      localStorage.setItem("signup_email", email);
-      localStorage.setItem("signup_full_name", fullName);
-      
-      showToast('success', 'Account Created!', 'Please check your email for verification.');
-      setTimeout(() => {
-        goToVerification();
-      }, 1500);
-      
+
+      // Send OTP via Gmail endpoint
+      try {
+        const otpResponse = await fetch(`${API_BASE_URL}/send-otp`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json"
+          },
+          body: JSON.stringify({ email })
+        });
+
+        if (!otpResponse.ok) {
+          const errData = await otpResponse.json();
+          throw new Error(errData.detail || "Failed to send OTP.");
+        }
+
+        console.log("📩 OTP sent successfully.");
+        
+        // Store signup info temporarily
+        localStorage.setItem("signup_email", email);
+        localStorage.setItem("signup_full_name", fullName);
+        localStorage.setItem("signup_branch", branchVal);
+        localStorage.setItem("signup_program", programVal);
+        localStorage.setItem("signup_year_level", yearLevelVal);
+
+        showToast('success', 'Account Created!', 'Please check your email for verification.');
+        setTimeout(() => {
+          goToVerification();
+        }, 1500);
+
+      } catch (otpError) {
+        console.error("❌ Failed to send OTP:", otpError);
+        showToast('error', 'OTP Failed', otpError.message || 'Could not send OTP. Please try again.');
+        // Note: User is already created, but OTP failed
+        // You might want to handle this scenario differently
+        return;
+      }
+
     } catch (error) {
       console.error("Signup failed:", error);
       showToast('error', 'Signup Failed', error.message || 'Failed to create account.');
@@ -1249,6 +1392,8 @@ if (signupBtn) {
               if (typeof initializeSearch === 'function') {
                 initializeSearch();
               }
+              // Load skill matches for personalized recommendations
+              loadSkillMatches();
             }, 100);
           }
           if (page === "settings.html") {
@@ -1427,10 +1572,164 @@ if (signupBtn) {
     }
   });
 
+// ========== SKILL MATCHING SYSTEM ==========
+async function loadSkillMatches() {
+  try {
+    const response = await apiRequest('/tasks/skill-matches', {
+      method: 'GET'
+    });
+    
+    if (response.matches && response.matches.length > 0) {
+      displaySkillMatchesSuggestion(response.matches);
+    }
+  } catch (error) {
+    console.log('Skill matches not available:', error.message);
+  }
+}
+
+function displaySkillMatchesSuggestion(matches) {
+  // Only show if we're on the task feed page
+  const taskFeedContainer = document.querySelector('.task-feed-container');
+  if (!taskFeedContainer) return;
+  
+  // Remove existing suggestion if present
+  const existingSuggestion = document.getElementById('skill-matches-suggestion');
+  if (existingSuggestion) {
+    existingSuggestion.remove();
+  }
+  
+  // Create skill matches suggestion banner
+  const suggestionHTML = `
+    <div id="skill-matches-suggestion" class="skill-matches-banner">
+      <div class="skill-matches-content">
+        <h3>🎯 Skill Matches Found!</h3>
+        <p>We found ${matches.length} skill exchange${matches.length > 1 ? 's' : ''} that match your profile.</p>
+        <div class="skill-matches-preview">
+          ${matches.slice(0, 3).map(match => `
+            <div class="skill-match-item">
+              <strong>${match.poster_name}</strong> offers <span class="skill-offer">${match.skill_offered}</span>
+              ${match.mutual_match ? '<span class="mutual-badge">🔄 Mutual Match!</span>' : ''}
+            </div>
+          `).join('')}
+        </div>
+        <button class="view-all-matches-btn" onclick="showAllSkillMatches()">View All Matches</button>
+        <button class="close-suggestion-btn" onclick="closeSkillMatchesSuggestion()">&times;</button>
+      </div>
+    </div>
+  `;
+  
+  // Insert after the search section
+  const searchSection = document.querySelector('.search-section');
+  if (searchSection) {
+    searchSection.insertAdjacentHTML('afterend', suggestionHTML);
+  }
+}
+
+function closeSkillMatchesSuggestion() {
+  const suggestion = document.getElementById('skill-matches-suggestion');
+  if (suggestion) {
+    suggestion.remove();
+  }
+}
+
+function showAllSkillMatches() {
+  // Implementation for showing all skill matches in a modal
+  console.log('Show all skill matches - to be implemented');
+}
+
+// ========== REAL-TIME FORM VALIDATION ==========
+function addRealTimeValidation() {
+  const skillOfferedInput = document.getElementById('skill-offered');
+  const skillWantedInput = document.getElementById('skill-wanted');
+  const exchangeDurationInput = document.getElementById('exchange-duration');
+
+  if (skillOfferedInput && skillWantedInput) {
+    // Validate that skills are different
+    const validateSkillDifference = () => {
+      const offered = skillOfferedInput.value.trim().toLowerCase();
+      const wanted = skillWantedInput.value.trim().toLowerCase();
+      
+      if (offered && wanted && offered === wanted) {
+        addFieldError(skillWantedInput, 'Cannot be the same as skill offered');
+      } else {
+        removeFieldError(skillWantedInput);
+      }
+    };
+
+    skillOfferedInput.addEventListener('input', validateSkillDifference);
+    skillWantedInput.addEventListener('input', validateSkillDifference);
+  }
+
+  // Validate minimum length requirements
+  if (skillOfferedInput) {
+    skillOfferedInput.addEventListener('input', () => {
+      const value = skillOfferedInput.value.trim();
+      if (value.length > 0 && value.length < 2) {
+        addFieldError(skillOfferedInput, 'Must be at least 2 characters');
+      } else {
+        removeFieldError(skillOfferedInput);
+      }
+    });
+  }
+
+  if (skillWantedInput) {
+    skillWantedInput.addEventListener('input', () => {
+      const value = skillWantedInput.value.trim();
+      if (value.length > 0 && value.length < 2) {
+        addFieldError(skillWantedInput, 'Must be at least 2 characters');
+      } else {
+        removeFieldError(skillWantedInput);
+      }
+    });
+  }
+
+  if (exchangeDurationInput) {
+    exchangeDurationInput.addEventListener('input', () => {
+      const value = exchangeDurationInput.value.trim();
+      if (value.length > 0 && value.length < 1) {
+        addFieldError(exchangeDurationInput, 'Please specify time commitment');
+      } else {
+        removeFieldError(exchangeDurationInput);
+      }
+    });
+  }
+}
+
+function addFieldError(inputElement, message) {
+  removeFieldError(inputElement); // Remove existing error first
+  
+  const errorDiv = document.createElement('div');
+  errorDiv.className = 'field-error';
+  errorDiv.textContent = message;
+  errorDiv.style.cssText = `
+    color: #dc2626;
+    font-size: 0.8rem;
+    margin-top: 0.25rem;
+    padding: 0.25rem;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 4px;
+  `;
+  
+  inputElement.parentNode.insertBefore(errorDiv, inputElement.nextSibling);
+  inputElement.style.borderColor = '#dc2626';
+}
+
+function removeFieldError(inputElement) {
+  const existingError = inputElement.parentNode.querySelector('.field-error');
+  if (existingError) {
+    existingError.remove();
+  }
+  inputElement.style.borderColor = '';
+}
+
 // ========== POST TASK ==========
 function attachPostTaskEvents() {
   const postTaskBtn = document.getElementById("post-task-btn");
   if (!postTaskBtn) return;
+
+  // Add real-time validation for skill exchange fields
+  addRealTimeValidation();
 
   postTaskBtn.addEventListener("click", async () => {
     if (!isLoggedIn()) {
@@ -1442,12 +1741,29 @@ function attachPostTaskEvents() {
     const taskTitle = document.getElementById("task-title").value.trim();
     const taskDescription = document.getElementById("task-desc").value.trim();
     const taskTime = document.getElementById("task-time").value;
-    const taskLocation = document.querySelector("input[name='location-type']")?.value.trim();
+    const taskLocation = document.getElementById("task-location")?.value.trim();
     const taskTagsinput = document.getElementById("task-tags").value.trim();
+    
+    // Get skill exchange fields (MANDATORY)
+    const skillOffered = document.getElementById("skill-offered")?.value.trim();
+    const skillWanted = document.getElementById("skill-wanted")?.value.trim();
+    const exchangeDuration = document.getElementById("exchange-duration")?.value.trim();
 
-    // Input validation
-    if (!taskTitle || !taskDescription || !taskTime || !taskLocation) {
+    // Enhanced input validation for skill exchange
+    if (!taskTitle || !taskDescription || !taskLocation) {
       showToast('error', 'Validation Error', 'Please fill in all required fields.');
+      return;
+    }
+    
+    // Validate skill exchange fields (required by backend)
+    if (!skillOffered || !skillWanted || !exchangeDuration) {
+      showToast('error', 'Skill Exchange Required', 'Please fill in all skill exchange fields - this is a skill trading platform.');
+      return;
+    }
+    
+    // Validate skills are different
+    if (skillOffered.toLowerCase() === skillWanted.toLowerCase()) {
+      showToast('error', 'Invalid Skill Exchange', 'You cannot offer and request the same skill. Please choose different skills.');
       return;
     }
 
@@ -1457,13 +1773,18 @@ function attachPostTaskEvents() {
       return;
     }
 
-    // Construct the task object to send to the backend
+    // Construct the task object to send to the backend (matching TaskCreate model)
     const task = {
       title: taskTitle,
-      tags: taskTags,
       description: taskDescription,
-      deadline: taskTime,
-      location: taskLocation
+      tags: taskTags,
+      location: taskLocation,
+      time: taskTime || null, // Optional deadline
+      // MANDATORY Skill Exchange Fields
+      task_type: "skill_exchange", // All tasks are skill exchanges
+      skill_offered: skillOffered,
+      skill_wanted: skillWanted,
+      exchange_duration: exchangeDuration
     };
 
     console.log("Posting task:", task);
@@ -1479,15 +1800,20 @@ function attachPostTaskEvents() {
         body: JSON.stringify(task)
       });
 
-      showToast('success', 'Task Posted!', 'Your task has been posted successfully.');
-      console.log("✅ Task posted:", result);
+      // Display success with updated points information
+      const pointsMessage = result.new_points !== undefined ? ` You now have ${result.new_points} points.` : '';
+      showToast('success', 'Skill Exchange Posted!', `Your skill exchange has been posted successfully. You're offering ${skillOffered} and want to learn ${skillWanted}.${pointsMessage}`);
+      console.log("✅ Skill exchange posted:", result);
       
-      // Clear form
+      // Clear form including new skill exchange fields
       document.getElementById("task-title").value = "";
       document.getElementById("task-desc").value = "";
       document.getElementById("task-time").value = "";
-      document.querySelector("input[name='location-type']").value = "";
+      document.getElementById("task-location").value = "";
       document.getElementById("task-tags").value = "";
+      document.getElementById("skill-offered").value = "";
+      document.getElementById("skill-wanted").value = "";
+      document.getElementById("exchange-duration").value = "";
       
     } catch (err) {
       console.error("❌ Task posting failed:", err);
@@ -1745,6 +2071,124 @@ async function deactivateUserAccount() {
     throw error;
   }
 }
+
+
+// ============================
+// USER SIDEBAR FUNCTIONALITY
+// ============================
+
+
+// NEW FOR AVATAR CIRCLE
+const avatar = document.getElementById('avatar-circle');
+const sidebar = document.getElementById('profile-sidebar');
+const overlay = document.getElementById('overlay');
+const closeBtn = document.getElementById('close-sidebar');
+const logoutBtn = document.getElementById('logout-btn');
+
+
+// User info elements
+const sidebarAvatar = document.getElementById('sidebar-avatar');
+const fullNameEl = document.getElementById('user-fullname');
+const skillEl = document.getElementById('user-skill');
+const bioEl = document.getElementById('user-bio');
+
+
+// Get user_id from localStorage
+const user_id = localStorage.getItem('user_id');
+
+
+// Function to get initials
+function getInitials(name) {
+    return name.split(' ').map(n => n[0]).join('').toUpperCase();
+}
+
+
+// Fetch current user info using /me endpoint
+async function loadUserProfile() {
+    try {
+        if (!user_id) throw new Error("No user_id found in localStorage");
+
+
+        const res = await fetch(`${API_BASE_URL}/users/me`, {
+            method: 'GET',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-user-id': user_id
+            }
+        });
+
+
+        if (!res.ok) throw new Error('Failed to fetch user info');
+
+
+        const data = await res.json();
+
+
+        fullNameEl.textContent = data.full_name || 'Unknown';
+        skillEl.textContent = data.skill || 'No skill listed';
+        bioEl.textContent = data.bio || 'No bio available';
+
+
+        const initials = getInitials(data.full_name || '??');
+        avatar.textContent = initials;
+        sidebarAvatar.textContent = initials;
+
+
+    } catch (err) {
+        console.error(err);
+        avatar.textContent = '??';
+        sidebarAvatar.textContent = '??';
+        fullNameEl.textContent = 'Unknown';
+        skillEl.textContent = '';
+        bioEl.textContent = '';
+    }
+}
+
+
+// Open sidebar
+function openSidebar() {
+    sidebar.classList.add('open');
+    overlay.classList.add('active');
+}
+
+
+// Close sidebar
+function closeSidebar() {
+    sidebar.classList.remove('open');
+    overlay.classList.remove('active');
+}
+
+
+// Logout
+async function logout() {
+    try {
+        const sessionToken = localStorage.getItem('session_token');
+        await fetch(`${API_BASE_URL}/logout`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x_session_token': sessionToken
+            }
+        });
+        localStorage.clear();
+        window.location.href = './index.html'; // redirect to login
+    } catch (err) {
+        console.error('Logout failed:', err);
+    }
+}
+
+
+// Events
+avatar.addEventListener('click', openSidebar);
+closeBtn.addEventListener('click', closeSidebar);
+overlay.addEventListener('click', closeSidebar);
+logoutBtn.addEventListener('click', logout);
+
+
+// Initial load
+loadUserProfile();
+
+
 
 // ========== UTILITY FUNCTIONS ==========
 function setButtonLoadingState(button, isLoading) {
@@ -2173,29 +2617,40 @@ async function loadTaskFeed(searchParams = null) {
 // Enhanced Professional Task Card Design - MODIFIED FOURTH LAYOUT
 // Left-side details with tags, side-by-side buttons, rearranged right elements
 function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
+  // Professional SVG Icons
+  const icons = {
+    location: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+    clock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>`,
+    calendar: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+    user: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+    exchange: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+    graduation: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+    book: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+    eye: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`,
+    flag: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg>`,
+    tag: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`
+  };
+
   const searchClass = isSearchResult ? 'search-result' : '';
   const highlightTitle = isSearchResult ? highlightSearchTerms(task.title, currentSearchQuery) : task.title;
   const highlightDescription = isSearchResult ? highlightSearchTerms(task.description, currentSearchQuery) : task.description;
   
-  // Limit description to 85 characters for the new left-side layout
-  const maxDescLength = 85;
+  // Truncate description to 15 words for left section
   let displayDescription = highlightDescription || 'No description provided';
-  if (displayDescription.length > maxDescLength) {
-    const truncated = displayDescription.substring(0, maxDescLength);
-    const lastSpace = truncated.lastIndexOf(' ');
-    displayDescription = (lastSpace > maxDescLength * 0.7 ? truncated.substring(0, lastSpace) : truncated) + '...';
+  const words = displayDescription.split(' ');
+  if (words.length > 15) {
+    displayDescription = words.slice(0, 15).join(' ') + '...';
   }
   
-  // Limit tags to 3 for the new layout
+  // Limit tags to 3 with proper overflow handling
   const maxTags = 3;
   const tagsArray = task.tags || [];
   const tagsHTML = tagsArray.slice(0, maxTags).map(tag => 
-    `<span class="task-tag-v4-left">${isSearchResult ? highlightSearchTerms(tag, currentSearchQuery) : tag}</span>`
+    `<span class="task-tag-new">${icons.tag}${isSearchResult ? highlightSearchTerms(tag, currentSearchQuery) : tag}</span>`
   ).join('');
   
-  // Show "+X more" if there are more tags
   const extraTagsCount = tagsArray.length - maxTags;
-  const extraTagsHTML = extraTagsCount > 0 ? `<span class="extra-tags-v4-left">+${extraTagsCount}</span>` : '';
+  const extraTagsHTML = extraTagsCount > 0 ? `<span class="extra-tags-new">+${extraTagsCount} more</span>` : '';
   
   // Enhanced time formatting
   let timeDisplay = 'No deadline';
@@ -2222,10 +2677,10 @@ function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
     }
   }
   
-  // Enhanced location display
+  // Enhanced location display with truncation
   let locationDisplay = task.location || 'Remote Work';
-  if (locationDisplay.length > 20) {
-    locationDisplay = locationDisplay.substring(0, 17) + '...';
+  if (locationDisplay.length > 18) {
+    locationDisplay = locationDisplay.substring(0, 15) + '...';
   }
   if (isSearchResult) {
     locationDisplay = highlightSearchTerms(locationDisplay, currentSearchQuery);
@@ -2249,87 +2704,153 @@ function createEnhancedTaskCard(task, isSearchResult = false, index = 0) {
   // Animation delay
   const animationDelay = Math.min(index * 80, 600);
   
-  // Generate view count and post time
-  const viewCount = task.view_count || Math.floor(Math.random() * 50) + 1;
-  const postTime = task.created_at ? 
-    getRelativeTime(new Date(task.created_at)) : 
-    getRelativeTime(new Date(Date.now() - Math.floor(Math.random() * 86400000 * 7)));
-  
-  // Format posted time with "Posted" prefix
-  const postedTimeDisplay = `Posted ${postTime}`;
-  
-  // Limit poster name
-  let posterName = task.posterDetails?.fullName || 'Unknown User';
-  if (posterName.length > 18) {
-    posterName = posterName.substring(0, 15) + '...';
+  // Limit poster name with proper truncation
+  let posterName = task.poster_details?.full_name || task.posterDetails?.fullName || 'Unknown User';
+  if (posterName.length > 16) {
+    posterName = posterName.substring(0, 13) + '...';
   }
+
+  // Get poster initials for avatar
+  const initials = posterName.split(' ').map(name => name.charAt(0)).join('').substring(0, 2).toUpperCase();
+  
+  // Program and year info (mock data)
+  const program = task.poster_details?.program || 'Computer Science';
+  const year = task.poster_details?.year || '3rd Year';
+  let programYear = `${program}, ${year}`;
+  if (programYear.length > 22) {
+    programYear = programYear.substring(0, 19) + '...';
+  }
+
+  // Enhanced status indicator system
+  const status = task.status || 'open';
+  const statusConfig = {
+    'open': { label: 'OPEN', class: 'status-open', icon: '🟢' },
+    'accepted': { label: 'ACCEPTED', class: 'status-accepted', icon: '🟡' },
+    'completed': { label: 'COMPLETED', class: 'status-completed', icon: '✅' },
+    'pending_completion': { label: 'PENDING', class: 'status-pending', icon: '🟠' }
+  };
+  const currentStatus = statusConfig[status] || statusConfig['open'];
+
+  // Skill exchange data with truncation
+  let skillOffered = task.skill_offered || 'Not specified';
+  let skillWanted = task.skill_wanted || 'Not specified';
+  if (skillOffered.length > 20) skillOffered = skillOffered.substring(0, 17) + '...';
+  if (skillWanted.length > 20) skillWanted = skillWanted.substring(0, 17) + '...';
   
   return `
-    <div class="task-card-v4-modified enhanced-card ${searchClass} ${priorityClass}" style="animation-delay: ${animationDelay}ms;">
-      <!-- Priority Color Bar - Left Edge (KEPT) -->
-      <div class="task-priority-bar-v4-modified"></div>
+    <div class="task-card-new enhanced-card ${searchClass} ${priorityClass}" 
+         style="animation-delay: ${animationDelay}ms;"
+         data-task-id="${task.task_id}"
+         data-status="${status}">
       
-      <!-- MODIFIED LAYOUT: Left details with tags, Right panel rearranged -->
-      <div class="task-card-container-v4-modified">
+      <!-- Priority Color Bar - Left Edge (KEPT) -->
+      <div class="task-priority-bar-new"></div>
+      
+      <!-- Status Badge - Top Right Corner -->
+      <div class="task-status-badge-new ${currentStatus.class}">
+        <span class="status-icon">${currentStatus.icon}</span>
+        <span class="status-text">${currentStatus.label}</span>
+      </div>
+      
+      <!-- NEW 3-COLUMN LAYOUT -->
+      <div class="task-card-container-new">
         
-        <!-- LEFT SIDE: All details + Tags (near left, not corner) -->
-        <div class="task-left-section-v4-modified">
-          <!-- Title and Relevance -->
-          <div class="title-section-v4-modified">
-            <h3 class="task-title-v4-modified">${highlightTitle}</h3>
+        <!-- LEFT SECTION: Task Details (33%) -->
+        <div class="task-left-section-new">
+          <!-- Title -->
+          <div class="title-section-new">
+            <h3 class="task-title-new">${highlightTitle}</h3>
             ${isSearchResult && task._relevance_score ? 
-              `<span class="relevance-badge-v4-modified">${Math.round(task._relevance_score * 100)}% match</span>` : ''
+              `<span class="relevance-badge-new">${Math.round(task._relevance_score * 100)}% match</span>` : ''
             }
           </div>
           
           <!-- Description -->
-          <div class="description-section-v4-modified">
-            <p class="task-description-v4-modified">${displayDescription}</p>
+          <div class="description-section-new">
+            <p class="task-description-new">${displayDescription}</p>
           </div>
           
-          <!-- Tags (Near left, not corner) -->
-          <div class="tags-section-v4-modified">
-            <div class="task-tags-v4-modified">
+          <!-- Tags -->
+          <div class="tags-section-new">
+            <div class="task-tags-new">
               ${tagsHTML}
               ${extraTagsHTML}
             </div>
           </div>
           
-          <!-- Details Grid on Left -->
-          <div class="details-grid-v4-modified">
-            <div class="detail-item-v4-modified">
-              <span class="detail-icon-v4-modified">📍</span>
-              <span class="detail-label-v4-modified">Location:</span>
-              <span class="detail-value-v4-modified">${locationDisplay}</span>
+          <!-- Location -->
+          <div class="detail-item-new">
+            <span class="detail-icon-new">${icons.location}</span>
+            <span class="detail-value-new">${locationDisplay}</span>
+          </div>
+          
+          <!-- Deadline -->
+          <div class="detail-item-new">
+            <span class="detail-icon-new">${icons.clock}</span>
+            <span class="detail-value-new ${timeClass}">${timeDisplay}</span>
+          </div>
+        </div>
+        
+        <!-- MIDDLE SECTION: Skill Exchange (33%) -->
+        <div class="task-middle-section-new">
+          <div class="skill-exchange-header-new">
+            <span class="exchange-icon">${icons.exchange}</span>
+            <span class="exchange-title">Skill Exchange</span>
+          </div>
+          
+          <div class="skill-exchange-content-new">
+            <div class="skill-item-new">
+              <div class="skill-type-new offers">
+                <span class="skill-icon">${icons.graduation}</span>
+                <span class="skill-label">Offers:</span>
+              </div>
+              <span class="skill-value-new">${skillOffered}</span>
             </div>
-            <div class="detail-item-v4-modified">
-              <span class="detail-icon-v4-modified">⏰</span>
-              <span class="detail-label-v4-modified">Deadline:</span>
-              <span class="detail-value-v4-modified ${timeClass}">${timeDisplay}</span>
+            
+            <div class="skill-exchange-arrow-new">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M7 16l-4-4 4-4M17 8l4 4-4 4"/>
+                <line x1="21" y1="12" x2="3" y2="12"/>
+              </svg>
             </div>
-            <div class="detail-item-v4-modified">
-              <span class="detail-icon-v4-modified">👤</span>
-              <span class="detail-label-v4-modified">Posted by:</span>
-              <span class="detail-value-v4-modified">${posterName}</span>
+            
+            <div class="skill-item-new">
+              <div class="skill-type-new wants">
+                <span class="skill-icon">${icons.book}</span>
+                <span class="skill-label">Seeking:</span>
+              </div>
+              <span class="skill-value-new">${skillWanted}</span>
             </div>
           </div>
         </div>
         
-        <!-- RIGHT SIDE: Posted Time, Side-by-side Action Buttons -->
-        <div class="task-right-section-v4-modified">
-          
-          <!-- Posted Time -->
-          <div class="posted-section-v4-modified">
-            <span class="posted-text-v4-modified">${postedTimeDisplay}</span>
+        <!-- RIGHT SECTION: User Info & Actions (33%) -->
+        <div class="task-right-section-new">
+          <!-- Poster Profile -->
+          <div class="poster-profile-new">
+            <div class="poster-avatar-new">
+              <span class="avatar-initials">${initials}</span>
+            </div>
+            <div class="poster-info-new">
+              <div class="poster-name-new">${posterName}</div>
+              <div class="poster-program-new">${programYear}</div>
+            </div>
           </div>
           
-          <!-- SIDE-BY-SIDE ACTION BUTTONS (MODIFIED) -->
-          <div class="task-actions-v4-modified">
-            <button class="btn-primary-v4-modified view-details-btn" 
-                    data-task='${JSON.stringify(task)}' 
-                    data-poster-name='${task.posterDetails?.fullName || 'Unknown User'}'
-                    data-poster-email='${task.posterDetails?.email || 'No email'}'>
+          <!-- Action Buttons -->
+          <div class="task-actions-new">
+            <button class="btn-primary-new view-details-btn" 
+                    data-task='${JSON.stringify(task).replace(/'/g, '&apos;')}' 
+                    data-poster-name='${(task.poster_details?.full_name || task.posterDetails?.fullName || 'Unknown User').replace(/'/g, '&apos;')}'
+                    data-poster-email='${(task.poster_details?.email || task.posterDetails?.email || 'No email').replace(/'/g, '&apos;')}'>
+              <span class="btn-icon">${icons.eye}</span>
               View Details
+            </button>
+            <button class="btn-secondary-new report-btn" 
+                    data-task-id='${task.task_id}' 
+                    data-user-id='${task.posted_by}'>
+              <span class="btn-icon">${icons.flag}</span>
+              Report
             </button>
           </div>
         </div>
@@ -2483,18 +3004,18 @@ function getTimeStatus(deadline) {
 
 // Enhanced event listener setup
 function setupTaskEventListeners() {
-  // View Details listeners
+  // View Details listeners - support both old and new classes
   document.querySelectorAll(".view-details-btn").forEach((btn) => {
     btn.addEventListener("click", handleViewDetails);
   });
   
-  // Report listeners
+  // Report listeners - support both old and new classes
   document.querySelectorAll(".report-btn").forEach((btn) => {
     btn.addEventListener("click", handleReportTask);
   });
   
-  // Add hover effects
-  document.querySelectorAll(".task-card").forEach((card) => {
+  // Add hover effects for both old and new task cards
+  document.querySelectorAll(".task-card, .task-card-new").forEach((card) => {
     card.addEventListener("mouseenter", () => {
       card.style.transform = "translateY(-2px)";
       card.style.boxShadow = "0 4px 12px rgba(0, 0, 0, 0.1)";
@@ -2508,6 +3029,7 @@ function setupTaskEventListeners() {
 }
 
 // Handle view details (keep your original logic)
+// Enhanced View Details Handler with Professional Design and Proper Alignment
 function handleViewDetails(e) {
   const btn = e.target;
   console.log("👀 View Details clicked.");
@@ -2535,77 +3057,441 @@ function handleViewDetails(e) {
     return;
   }
 
-  // Enhanced modal content with better design
+  // Get poster initials with better formatting
+  const initials = posterName
+    .split(' ')
+    .map(name => name.charAt(0))
+    .join('')
+    .substring(0, 2)
+    .toUpperCase();
+  
+  // Format the deadline properly with enhanced formatting
+  const formattedDeadline = formatTaskDeadline(task.time || task.deadline);
+  const relativeTime = formatRelativeTime(task.timestamp);
+  
+  // Enhanced modal content with professional design
   contentBox.innerHTML = `
-    <button class="close-popup" aria-label="Close popup">×</button>
-    <div class="modal-header" style="margin-bottom: 20px;">
-      <h2 style="margin: 0 0 12px 0; color: #1f2937; font-size: 24px; font-weight: 600;">${highlightSearchTerms(task.title, currentSearchQuery)}</h2>
-      <div class="tags" style="display: flex; flex-wrap: wrap; gap: 8px;">
-        ${task.tags.map(tag => `<span class="tag" style="background: #6366f1; color: white; padding: 6px 12px; border-radius: 20px; font-size: 12px; font-weight: 500;">${highlightSearchTerms(tag, currentSearchQuery)}</span>`).join("")}
-      </div>
-    </div>
-    
-    <div class="modal-content" style="margin-bottom: 24px;">
-      <div style="margin-bottom: 16px;">
-        <strong style="color: #374151;">Description:</strong>
-        <p style="margin: 4px 0 0 0; color: #4b5563; line-height: 1.6;">${highlightSearchTerms(task.description, currentSearchQuery)}</p>
+    <div class="enhanced-modal">
+      <!-- Close Button -->
+      <button class="close-popup" aria-label="Close popup">×</button>
+      
+      <!-- Modal Header with Gradient -->
+      <div class="modal-header-enhanced">
+        <!-- Status Badge -->
+        <div class="status-badge-modal ${task.status || 'open'}">
+          <span class="status-dot"></span>
+          ${(task.status || 'open').toUpperCase()}
+        </div>
+        
+        <!-- Task Title -->
+        <h2 class="modal-title">${highlightSearchTerms(task.title, currentSearchQuery)}</h2>
+        
+        <!-- Task ID -->
+        <div class="task-id-display">Task ID: ${taskId.substring(0, 12)}...</div>
+        
+        <!-- Tags -->
+        <div class="modal-tags">
+          ${(task.tags || []).map(tag => 
+            `<span class="modal-tag">${highlightSearchTerms(tag, currentSearchQuery)}</span>`
+          ).join('')}
+        </div>
       </div>
       
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-bottom: 16px;">
-        <div>
-          <strong style="color: #374151;">Location:</strong>
-          <p style="margin: 4px 0 0 0; color: #4b5563;">${highlightSearchTerms(task.location || 'Not specified', currentSearchQuery)}</p>
-        </div>
-        <div>
-          <strong style="color: #374151;">Deadline:</strong>
-          <p style="margin: 4px 0 0 0; color: #4b5563;">${formatDeadline(task.deadline || task.time)}</p>
-        </div>
+      <!-- Tab Navigation with Icons -->
+      <div class="tab-navigation">
+        <button class="tab-btn active" data-tab="overview">Overview</button>
+        <button class="tab-btn" data-tab="skill-exchange">Skill Exchange</button>
+        <button class="tab-btn" data-tab="details">Details</button>
+        <button class="tab-btn" data-tab="contact">Contact</button>
       </div>
       
-      <div style="background: #f9fafb; padding: 16px; border-radius: 8px;">
-        <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
-          <div style="width: 40px; height: 40px; background: #6366f1; color: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: 600;">
-            ${posterName.split(' ').map(n => n[0]).join('').substring(0, 2)}
+      <!-- Tab Content -->
+      <div class="tab-content-container">
+        
+        <!-- Overview Tab -->
+        <div class="tab-content active" id="overview-tab">
+          <div class="overview-section">
+            <h3 class="section-title">Description</h3>
+            <div class="description-content">
+              <p>${highlightSearchTerms(task.description || 'No description provided.', currentSearchQuery)}</p>
+            </div>
+            
+            <div class="quick-info-grid">
+              <div class="info-item">
+                <div class="info-icon">📍</div>
+                <div class="info-content">
+                  <span class="info-label">Location</span>
+                  <span class="info-value">${highlightSearchTerms(task.location || 'Online', currentSearchQuery)}</span>
+                </div>
+              </div>
+              
+              <div class="info-item">
+                <div class="info-icon">📅</div>
+                <div class="info-content">
+                  <span class="info-label">Preferred Start</span>
+                  <span class="info-value">${formattedDeadline}</span>
+                </div>
+              </div>
+            </div>
           </div>
-          <div>
-            <div style="font-weight: 600; color: #1f2937;">${posterName}</div>
-            <div style="font-size: 14px; color: #6b7280;">${posterEmail}</div>
+        </div>
+        
+        <!-- Skill Exchange Tab -->
+        <div class="tab-content" id="skill-exchange-tab">
+          <div class="skill-exchange-section">
+            <div class="skills-container">
+              <div class="skill-box teach-skill">
+                <div class="skill-header">
+                  <div class="skill-icon">🎓</div>
+                  <div>
+                    <div class="skill-title">They Can Teach</div>
+                  </div>
+                </div>
+                <div class="skill-name">${task.skill_offered || 'Not specified'}</div>
+              </div>
+              
+              <div class="exchange-arrow">⇄</div>
+              
+              <div class="skill-box learn-skill">
+                <div class="skill-header">
+                  <div class="skill-icon">📚</div>
+                  <div>
+                    <div class="skill-title">They Want to Learn</div>
+                  </div>
+                </div>
+                <div class="skill-name">${task.skill_wanted || 'Not specified'}</div>
+              </div>
+            </div>
+            
+            <div class="time-commitment-section">
+              <div class="commitment-icon">⏰</div>
+              <div class="commitment-content">
+                <span class="commitment-label">Time Commitment</span>
+                <span class="commitment-value">${task.exchange_duration || '2 hours each'}</span>
+              </div>
+            </div>
           </div>
         </div>
+        
+        <!-- Details Tab -->
+        <div class="tab-content" id="details-tab">
+          <div class="details-section">
+            <div class="detail-row">
+              <span class="detail-label">Task Type</span>
+              <span class="detail-value">Skill Exchange</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Posted</span>
+              <span class="detail-value">${relativeTime}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Location</span>
+              <span class="detail-value">${task.location || 'Online/Remote'}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Preferred Start</span>
+              <span class="detail-value">${formattedDeadline}</span>
+            </div>
+            <div class="detail-row">
+              <span class="detail-label">Status</span>
+              <span class="detail-value status-${task.status || 'open'}">${(task.status || 'Open').toUpperCase()}</span>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Contact Tab -->
+        <div class="tab-content" id="contact-tab">
+          <div class="contact-section">
+            <div class="poster-profile-enhanced">
+              <div class="poster-avatar-large">
+                <span class="avatar-initials-large">${initials}</span>
+              </div>
+              <div class="poster-info-enhanced">
+                <div class="poster-name-large">${posterName}</div>
+                <div class="poster-email">${posterEmail}</div>
+                <div class="poster-role">🔴 Task Creator</div>
+              </div>
+            </div>
+            
+            <div class="communication-guidelines">
+              <h4 class="guidelines-title">Communication Guidelines</h4>
+              <ul class="guidelines-list">
+                <li>Always communicate through the platform initially</li>
+                <li>Meet in public spaces for in-person skill exchanges</li>
+                <li>Be clear about expectations and timeline</li>
+                <li>Report any inappropriate behavior immediately</li>
+                <li>Respect each other's time and commitments</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        
       </div>
       
-      ${isSearchMode && task._relevance_score ? 
-        `<div style="margin-top: 12px; padding: 8px 12px; background: #ecfdf5; border-radius: 6px; font-size: 14px;">
-          <strong style="color: #065f46;">Match Score:</strong> 
-          <span style="color: #047857;">${task._relevance_score.toFixed(1)}/10 (${Math.round(task._relevance_score * 10)}% relevance)</span>
-        </div>` : ''
-      }
-    </div>
-    
-    <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 12px; padding-top: 20px; border-top: 1px solid #e5e7eb;">
-      <button class="btn-blue accept-task-btn" data-task-id="${taskId}" 
-              style="background: #6366f1; color: white; border: none; padding: 10px 24px; border-radius: 6px; cursor: pointer; font-weight: 500;">
-        Accept Task
-      </button>
+      <!-- Modal Actions -->
+      <div class="modal-actions-enhanced">
+        <button class="btn-secondary-modal close-btn">
+          ✕ Close
+        </button>
+        <button class="btn-primary-modal accept-task-btn" data-task-id="${taskId}">
+          ✓ Accept This Exchange
+        </button>
+      </div>
     </div>
   `;
-  /* Close button tanggal
-  <button class="btn-secondary" onclick="document.getElementById('popup-modal').classList.add('hidden')" 
-              style="background: #f3f4f6; color: #374151; border: 1px solid #d1d5db; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-weight: 500;">
-        Close
-      </button>*/
-      
-  // Accept task button handler
+
+  // Add enhanced tab switching functionality
+  setupEnhancedTabSwitching(contentBox);
+  
+  // Enhanced accept task button handler
   const acceptBtn = contentBox.querySelector(".accept-task-btn");
   if (acceptBtn) {
     acceptBtn.addEventListener("click", async (e) => {
-      const buttonTaskId = e.target.getAttribute('data-task-id');
-      await acceptTask(buttonTaskId);
+      // Add loading state
+      const originalText = e.target.innerHTML;
+      e.target.innerHTML = '⏳ Processing...';
+      e.target.disabled = true;
+      
+      try {
+        const buttonTaskId = e.target.getAttribute('data-task-id');
+        await acceptTask(buttonTaskId);
+      } catch (error) {
+        console.error("Error accepting task:", error);
+        showToast('error', 'Error', 'Failed to accept task. Please try again.');
+        // Restore button state
+        e.target.innerHTML = originalText;
+        e.target.disabled = false;
+      }
     });
   }
 
+  // Enhanced close button handlers with multiple ways to close
+  const closeBtn = contentBox.querySelector(".close-btn");
+  const closePopupBtn = contentBox.querySelector(".close-popup");
+  
+  const closeModal = () => {
+    popup.classList.add("hidden");
+    // Remove any body scroll lock if implemented
+    document.body.style.overflow = '';
+  };
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", closeModal);
+  }
+  
+  if (closePopupBtn) {
+    closePopupBtn.addEventListener("click", closeModal);
+  }
+
+  // Close on escape key
+  const handleEscapeKey = (e) => {
+    if (e.key === 'Escape') {
+      closeModal();
+      document.removeEventListener('keydown', handleEscapeKey);
+    }
+  };
+  
+  document.addEventListener('keydown', handleEscapeKey);
+
+  // Close on backdrop click
+  popup.addEventListener('click', (e) => {
+    if (e.target === popup) {
+      closeModal();
+    }
+  });
+
+  // Prevent body scroll when modal is open
+  document.body.style.overflow = 'hidden';
+  
+  // Show modal with animation
   popup.classList.remove("hidden");
 }
+
+// Enhanced tab switching functionality with smooth animations
+function setupEnhancedTabSwitching(container) {
+  const tabButtons = container.querySelectorAll('.tab-btn');
+  const tabContents = container.querySelectorAll('.tab-content');
+  
+  tabButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      const targetTab = button.dataset.tab;
+      
+      // Add click animation
+      button.style.transform = 'scale(0.95)';
+      setTimeout(() => {
+        button.style.transform = '';
+      }, 150);
+      
+      // Remove active class from all buttons and contents
+      tabButtons.forEach(btn => btn.classList.remove('active'));
+      tabContents.forEach(content => {
+        content.classList.remove('active');
+        content.style.opacity = '0';
+      });
+      
+      // Add active class to clicked button
+      button.classList.add('active');
+      
+      // Show target content with fade animation
+      const targetContent = container.querySelector(`#${targetTab}-tab`);
+      if (targetContent) {
+        setTimeout(() => {
+          targetContent.classList.add('active');
+          targetContent.style.opacity = '1';
+        }, 100);
+      }
+    });
+  });
+}
+
+// Enhanced helper function to format deadline with better formatting
+function formatTaskDeadline(deadline) {
+  if (!deadline) return 'No specific date';
+  
+  try {
+    const date = new Date(deadline);
+    const now = new Date();
+    const diffTime = date - now;
+    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    
+    // Format options
+    const options = { 
+      weekday: 'long',
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric'
+    };
+    
+    const formattedDate = date.toLocaleDateString('en-US', options);
+    
+    // Add relative time context
+    if (diffDays === 0) return `Today - ${formattedDate}`;
+    if (diffDays === 1) return `Tomorrow - ${formattedDate}`;
+    if (diffDays === -1) return `Yesterday - ${formattedDate}`;
+    if (diffDays > 0 && diffDays <= 7) return `In ${diffDays} days - ${formattedDate}`;
+    if (diffDays < 0 && diffDays >= -7) return `${Math.abs(diffDays)} days ago - ${formattedDate}`;
+    
+    return formattedDate;
+  } catch (error) {
+    console.error("Date formatting error:", error);
+    return 'Invalid date';
+  }
+}
+
+// Enhanced helper function to format relative time with better precision
+function formatRelativeTime(timestamp) {
+  if (!timestamp) return 'Unknown';
+  
+  try {
+    const date = new Date(timestamp);
+    const now = new Date();
+    const diffInSeconds = Math.floor((now - date) / 1000);
+    const diffInMinutes = Math.floor(diffInSeconds / 60);
+    const diffInHours = Math.floor(diffInMinutes / 60);
+    const diffInDays = Math.floor(diffInHours / 24);
+    const diffInWeeks = Math.floor(diffInDays / 7);
+    const diffInMonths = Math.floor(diffInDays / 30);
+    
+    // More precise relative time formatting
+    if (diffInSeconds < 30) return 'Just now';
+    if (diffInSeconds < 60) return `${diffInSeconds} seconds ago`;
+    if (diffInMinutes === 1) return '1 minute ago';
+    if (diffInMinutes < 60) return `${diffInMinutes} minutes ago`;
+    if (diffInHours === 1) return '1 hour ago';
+    if (diffInHours < 24) return `${diffInHours} hours ago`;
+    if (diffInDays === 1) return '1 day ago';
+    if (diffInDays < 7) return `${diffInDays} days ago`;
+    if (diffInWeeks === 1) return '1 week ago';
+    if (diffInWeeks < 4) return `${diffInWeeks} weeks ago`;
+    if (diffInMonths === 1) return '1 month ago';
+    if (diffInMonths < 12) return `${diffInMonths} months ago`;
+    
+    // For older dates, show formatted date
+    return date.toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric'
+    });
+  } catch (error) {
+    console.error("Relative time formatting error:", error);
+    return 'Unknown time';
+  }
+}
+
+// Enhanced highlight search terms function with better styling
+function highlightSearchTerms(text, searchQuery) {
+  if (!searchQuery || !text) return text;
+  
+  const regex = new RegExp(`(${searchQuery})`, 'gi');
+  return text.replace(regex, '<mark style="background: linear-gradient(135deg, #fef3c7, #fde68a); padding: 2px 4px; border-radius: 4px; font-weight: 600;">$1</mark>');
+}
+
+// Enhanced toast notification function (if not already implemented)
+function showToast(type, title, message) {
+  // Create toast container if it doesn't exist
+  let toastContainer = document.querySelector('.toast-container');
+  if (!toastContainer) {
+    toastContainer = document.createElement('div');
+    toastContainer.className = 'toast-container';
+    toastContainer.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      z-index: 10000;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    `;
+    document.body.appendChild(toastContainer);
+  }
+  
+  // Create toast element
+  const toast = document.createElement('div');
+  const bgColor = type === 'error' ? '#fee2e2' : type === 'success' ? '#dcfce7' : '#fef3c7';
+  const textColor = type === 'error' ? '#dc2626' : type === 'success' ? '#16a34a' : '#d97706';
+  const icon = type === 'error' ? '❌' : type === 'success' ? '✅' : 'ℹ️';
+  
+  toast.style.cssText = `
+    background: ${bgColor};
+    color: ${textColor};
+    padding: 16px 20px;
+    border-radius: 12px;
+    border: 2px solid ${textColor}33;
+    min-width: 300px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.15);
+    transform: translateX(100%);
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  `;
+  
+  toast.innerHTML = `
+    <div style="display: flex; align-items: center; gap: 12px;">
+      <span style="font-size: 20px;">${icon}</span>
+      <div>
+        <div style="font-weight: 700; font-size: 14px; margin-bottom: 4px;">${title}</div>
+        <div style="font-size: 13px; opacity: 0.8;">${message}</div>
+      </div>
+    </div>
+  `;
+  
+  toastContainer.appendChild(toast);
+  
+  // Animate in
+  setTimeout(() => {
+    toast.style.transform = 'translateX(0)';
+  }, 100);
+  
+  // Auto remove after 5 seconds
+  setTimeout(() => {
+    toast.style.transform = 'translateX(100%)';
+    setTimeout(() => {
+      if (toast.parentNode) {
+        toast.parentNode.removeChild(toast);
+      }
+    }, 300);
+  }, 5000);
+}
+
 
 // Handle report task
 function handleReportTask(e) {
@@ -6976,13 +7862,20 @@ function loadFormProgress() {
       return false;
     }
     
-    // Restore form fields
-    document.getElementById('firstName').value = formData.firstName || '';
-    document.getElementById('lastName').value = formData.lastName || '';
-    document.getElementById('email').value = formData.email || '';
-    document.getElementById('branch').value = formData.branch || '';
-    document.getElementById('program').value = formData.program || '';
-    document.getElementById('yearLevel').value = formData.yearLevel || '';
+    // Restore form fields - only if they exist (prevent null errors)
+    const firstName = document.getElementById('firstName');
+    const lastName = document.getElementById('lastName');
+    const email = document.getElementById('email');
+    const branch = document.getElementById('branch');
+    const program = document.getElementById('program');
+    const yearLevel = document.getElementById('yearLevel');
+    
+    if (firstName) firstName.value = formData.firstName || '';
+    if (lastName) lastName.value = formData.lastName || '';
+    if (email) email.value = formData.email || '';
+    if (branch) branch.value = formData.branch || '';
+    if (program) program.value = formData.program || '';
+    if (yearLevel) yearLevel.value = formData.yearLevel || '';
     
     // Restore skills
     skillsOffered.length = 0;
@@ -7102,5 +7995,422 @@ initDashboardMyCompletedTasks(); // initial run
 window.getAuthHeaders = getAuthHeaders;
 window.API_BASE_URL_URL = API_BASE_URL_URL;
 
+
+// ========== TASK DETAILS MODAL FUNCTIONALITY ==========
+
+// Global variable to store current task data
+let currentModalTask = null;
+
+// Initialize modal functionality
+function initializeTaskDetailsModal() {
+  const modal = document.getElementById('task-details-modal');
+  if (!modal) return;
+
+  // Prevent multiple initialization
+  if (modal.hasAttribute('data-initialized')) return;
+  modal.setAttribute('data-initialized', 'true');
+
+  // Add event listeners for modal controls
+  setupModalEventListeners();
+  
+  // Add event listeners for View Details buttons (event delegation)
+  document.addEventListener('click', handleViewDetailsClick);
+  
+  // Add keyboard navigation
+  document.addEventListener('keydown', handleModalKeydown);
+}
+
+// Setup all modal event listeners
+function setupModalEventListeners() {
+  const modal = document.getElementById('task-details-modal');
+  
+  // Close button handlers
+  const closeBtn = modal.querySelector('.modal-close-btn');
+  const closeFooterBtn = modal.querySelector('#modal-close-footer');
+  const backdrop = modal.querySelector('.modal-backdrop');
+  
+  if (closeBtn) closeBtn.addEventListener('click', closeTaskDetailsModal);
+  if (closeFooterBtn) closeFooterBtn.addEventListener('click', closeTaskDetailsModal);
+  if (backdrop) backdrop.addEventListener('click', closeTaskDetailsModal);
+  
+  // Tab navigation
+  const tabButtons = modal.querySelectorAll('.modal-tab-btn');
+  tabButtons.forEach(btn => {
+    btn.addEventListener('click', (e) => switchModalTab(e.target.dataset.tab));
+  });
+  
+  // Accept button
+  const acceptBtn = modal.querySelector('#modal-accept-btn');
+  if (acceptBtn) acceptBtn.addEventListener('click', handleAcceptTask);
+}
+
+// Handle View Details button clicks
+function handleViewDetailsClick(event) {
+  if (event.target.classList.contains('view-details-btn')) {
+    event.preventDefault();
+    event.stopPropagation();
+    
+    try {
+      const taskData = JSON.parse(event.target.dataset.task);
+      const posterName = event.target.dataset.posterName || 'Unknown User';
+      const posterEmail = event.target.dataset.posterEmail || 'No email';
+      
+      // Enhance task data with poster info
+      taskData.posterName = posterName;
+      taskData.posterEmail = posterEmail;
+      
+      openTaskDetailsModal(taskData);
+    } catch (error) {
+      console.error('Error opening task details modal:', error);
+      showToast('error', 'Error', 'Unable to load task details. Please try again.');
+    }
+  }
+}
+
+// Open the task details modal
+function openTaskDetailsModal(task) {
+  currentModalTask = task;
+  
+  const modal = document.getElementById('task-details-modal');
+  if (!modal) {
+    console.error('Task details modal not found');
+    return;
+  }
+  
+  // Populate modal with task data
+  populateModalData(task);
+  
+  // Show modal with animation
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden'; // Prevent background scrolling
+  
+  // Set initial tab
+  switchModalTab('overview');
+  
+  // Focus management for accessibility
+  setTimeout(() => {
+    const firstTab = modal.querySelector('.modal-tab-btn');
+    if (firstTab) firstTab.focus();
+  }, 100);
+}
+
+// Close the modal
+function closeTaskDetailsModal() {
+  const modal = document.getElementById('task-details-modal');
+  if (!modal) return;
+  
+  modal.classList.add('hidden');
+  document.body.style.overflow = ''; // Restore scrolling
+  currentModalTask = null;
+}
+
+// Switch between modal tabs
+function switchModalTab(tabName) {
+  const modal = document.getElementById('task-details-modal');
+  if (!modal) return;
+  
+  // Update tab buttons
+  const tabButtons = modal.querySelectorAll('.modal-tab-btn');
+  const tabContents = modal.querySelectorAll('.modal-tab-content');
+  
+  tabButtons.forEach(btn => {
+    const isActive = btn.dataset.tab === tabName;
+    btn.classList.toggle('active', isActive);
+    btn.setAttribute('aria-selected', isActive.toString());
+  });
+  
+  // Update tab content
+  tabContents.forEach(content => {
+    content.classList.toggle('active', content.id === `${tabName}-tab`);
+  });
+}
+
+// Populate modal with task data
+function populateModalData(task) {
+  try {
+    // Header
+    document.getElementById('modal-title').textContent = task.title || 'Untitled Task';
+    
+    // Status badge
+    const status = task.status || 'open';
+    const statusConfig = {
+      'open': { label: 'OPEN', class: 'status-open', icon: '🟢' },
+      'accepted': { label: 'ACCEPTED', class: 'status-accepted', icon: '🟡' },
+      'completed': { label: 'COMPLETED', class: 'status-completed', icon: '✅' },
+      'pending_completion': { label: 'PENDING', class: 'status-pending', icon: '🟠' }
+    };
+    const currentStatus = statusConfig[status] || statusConfig['open'];
+    
+    const statusBadge = document.querySelector('.modal-task-status-badge');
+    if (statusBadge) {
+      statusBadge.className = `modal-task-status-badge ${currentStatus.class}`;
+      statusBadge.querySelector('.modal-status-icon').textContent = currentStatus.icon;
+      statusBadge.querySelector('.modal-status-text').textContent = currentStatus.label;
+    }
+    
+    // Overview Tab
+    const descriptionEl = document.querySelector('.task-full-description');
+    if (descriptionEl) {
+      descriptionEl.textContent = task.description || 'No description provided.';
+    }
+    
+    document.getElementById('modal-location').textContent = task.location || 'Remote/Online';
+    document.getElementById('modal-start-date').textContent = formatStartDate(task.time);
+    document.getElementById('modal-deadline').innerHTML = formatDeadline(task.time);
+    
+    // Tags
+    const tagsContainer = document.getElementById('modal-tags');
+    if (tagsContainer && task.tags) {
+      tagsContainer.innerHTML = task.tags.map(tag => 
+        `<span class="modal-tag">${tag}</span>`
+      ).join('');
+    }
+    
+    // Skill Exchange Tab
+    document.getElementById('modal-skill-offered').textContent = task.skill_offered || 'Not specified';
+    document.getElementById('modal-skill-wanted').textContent = task.skill_wanted || 'Not specified';
+    document.getElementById('modal-exchange-duration').textContent = task.exchange_duration || 'Not specified';
+    
+    // Details Tab
+    document.getElementById('modal-task-id').textContent = task.task_id || 'Unknown';
+    document.getElementById('modal-task-status').textContent = currentStatus.label;
+    document.getElementById('modal-created-date').textContent = formatDate(task.timestamp);
+    document.getElementById('modal-updated-date').textContent = formatDate(task.updated_at || task.timestamp);
+    document.getElementById('modal-task-type').textContent = task.task_type === 'skill_exchange' ? 'Skill Exchange' : 'Help Request';
+    
+    // Contact Tab
+    const posterName = task.poster_details?.full_name || task.posterName || 'Unknown User';
+    const posterEmail = task.poster_details?.email || task.posterEmail || 'No email provided';
+    
+    document.getElementById('modal-poster-name').textContent = posterName;
+    document.getElementById('modal-poster-email').textContent = posterEmail;
+    
+    // Generate initials for avatar
+    const initials = generateInitials(posterName);
+    document.getElementById('modal-poster-initials').textContent = initials;
+    
+    // Update Accept button state
+    updateAcceptButtonState(task);
+    
+  } catch (error) {
+    console.error('Error populating modal data:', error);
+    showToast('error', 'Error', 'Failed to load all task details.');
+  }
+}
+
+// Helper functions for data formatting
+function formatStartDate(dateString) {
+  if (!dateString) return 'Flexible';
+  try {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      weekday: 'long', 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return 'Invalid date';
+  }
+}
+
+function formatDeadline(dateString) {
+  if (!dateString) return 'No deadline';
+  try {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffDays = Math.ceil((date - now) / (1000 * 60 * 60 * 24));
+    
+    let urgencyClass = '';
+    if (diffDays < 0) urgencyClass = 'overdue';
+    else if (diffDays <= 1) urgencyClass = 'urgent';
+    else if (diffDays <= 3) urgencyClass = 'soon';
+    
+    const formattedDate = date.toLocaleDateString('en-US', { 
+      month: 'short', 
+      day: 'numeric',
+      year: 'numeric'
+    });
+    
+    return `<span class="deadline-${urgencyClass}">${formattedDate}</span>`;
+  } catch {
+    return 'Invalid date';
+  }
+}
+
+function formatDate(dateString) {
+  if (!dateString) return 'Unknown';
+  try {
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'short', 
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return 'Invalid date';
+  }
+}
+
+function generateInitials(name) {
+  if (!name || name === 'Unknown User') return 'UN';
+  return name.split(' ')
+    .map(word => word.charAt(0))
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+}
+
+// Update Accept button based on task status and user eligibility
+function updateAcceptButtonState(task) {
+  const acceptBtn = document.getElementById('modal-accept-btn');
+  if (!acceptBtn) return;
+  
+  const currentUserId = getUserId();
+  const isOwner = task.posted_by === currentUserId;
+  const status = task.status || 'open';
+  
+  if (isOwner) {
+    acceptBtn.textContent = 'You Created This Task';
+    acceptBtn.disabled = true;
+    acceptBtn.classList.add('disabled');
+  } else if (status === 'accepted') {
+    acceptBtn.textContent = 'Already Accepted';
+    acceptBtn.disabled = true;
+    acceptBtn.classList.add('disabled');
+  } else if (status === 'completed') {
+    acceptBtn.textContent = 'Task Completed';
+    acceptBtn.disabled = true;
+    acceptBtn.classList.add('disabled');
+  } else if (status === 'open') {
+    acceptBtn.textContent = 'Accept This Exchange';
+    acceptBtn.disabled = false;
+    acceptBtn.classList.remove('disabled');
+  } else {
+    acceptBtn.textContent = 'Not Available';
+    acceptBtn.disabled = true;
+    acceptBtn.classList.add('disabled');
+  }
+}
+
+// Handle task acceptance
+async function handleAcceptTask() {
+  if (!currentModalTask) return;
+  
+  const acceptBtn = document.getElementById('modal-accept-btn');
+  if (!acceptBtn || acceptBtn.disabled) return;
+  
+  try {
+    acceptBtn.disabled = true;
+    acceptBtn.textContent = 'Accepting...';
+    
+    const response = await apiRequest(`/tasks/${currentModalTask.task_id}/accept`, {
+      method: 'POST'
+    });
+    
+    showToast('success', 'Success!', 'Task accepted successfully. You can now start working on it.');
+    
+    // Update modal data
+    currentModalTask.status = 'accepted';
+    currentModalTask.accepted_by = getUserId();
+    currentModalTask.accepted_at = new Date().toISOString();
+    
+    // Refresh modal display
+    populateModalData(currentModalTask);
+    
+    // Close modal after a short delay
+    setTimeout(() => {
+      closeTaskDetailsModal();
+      // Refresh task feed if we're on that page
+      if (typeof loadTaskFeed === 'function') {
+        loadTaskFeed();
+      }
+    }, 1500);
+    
+  } catch (error) {
+    console.error('Error accepting task:', error);
+    showToast('error', 'Error', error.message || 'Failed to accept task. Please try again.');
+    
+    // Reset button
+    acceptBtn.disabled = false;
+    updateAcceptButtonState(currentModalTask);
+  }
+}
+
+// Keyboard navigation for modal
+function handleModalKeydown(event) {
+  const modal = document.getElementById('task-details-modal');
+  if (!modal || modal.classList.contains('hidden')) return;
+  
+  switch (event.key) {
+    case 'Escape':
+      event.preventDefault();
+      closeTaskDetailsModal();
+      break;
+      
+    case 'Tab':
+      // Keep focus within modal
+      trapTabFocus(event, modal);
+      break;
+      
+    case 'ArrowLeft':
+    case 'ArrowRight':
+      // Navigate between tabs
+      if (event.target.classList.contains('modal-tab-btn')) {
+        event.preventDefault();
+        navigateModalTabs(event.key === 'ArrowRight' ? 1 : -1);
+      }
+      break;
+  }
+}
+
+// Tab focus trapping for accessibility
+function trapTabFocus(event, modal) {
+  const focusableElements = modal.querySelectorAll(
+    'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+  );
+  const firstElement = focusableElements[0];
+  const lastElement = focusableElements[focusableElements.length - 1];
+  
+  if (event.shiftKey && event.target === firstElement) {
+    event.preventDefault();
+    lastElement.focus();
+  } else if (!event.shiftKey && event.target === lastElement) {
+    event.preventDefault();
+    firstElement.focus();
+  }
+}
+
+// Navigate between tabs using keyboard
+function navigateModalTabs(direction) {
+  const tabs = document.querySelectorAll('.modal-tab-btn');
+  const currentIndex = Array.from(tabs).findIndex(tab => tab.classList.contains('active'));
+  
+  if (currentIndex === -1) return;
+  
+  const newIndex = (currentIndex + direction + tabs.length) % tabs.length;
+  const newTab = tabs[newIndex];
+  
+  if (newTab) {
+    switchModalTab(newTab.dataset.tab);
+    newTab.focus();
+  }
+}
+
+// Initialize modal when DOM is ready
+document.addEventListener('DOMContentLoaded', () => {
+  initializeTaskDetailsModal();
+});
+
+// Also initialize when this script loads (for dynamic page loading)
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initializeTaskDetailsModal);
+} else {
+  initializeTaskDetailsModal();
+}
 
 // ========== END OF SCRIPT ==========
