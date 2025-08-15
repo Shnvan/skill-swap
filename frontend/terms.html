@@ -1,0 +1,406 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Terms of Service & Privacy Policy</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root{
+      --bg1:#f7f8ff;
+      --bg2:#ffffff;
+      --ink:#0f172a;
+      --muted:#475569;
+      --brand:#6d5dfc;
+      --brand-2:#a78bfa;
+      --ring:rgba(109,93,252,.35);
+      --border:#e5e7eb;
+      --shadow:0 10px 30px rgba(2,6,23,.08), 0 6px 12px rgba(2,6,23,.06);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;
+      color:var(--ink);
+      background: radial-gradient(1200px 800px at 10% 5%, #eef2ff 0%, #ffffff 55%) fixed;
+    }
+
+
+    /* Layout */
+    .page{
+      min-height:100dvh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:24px;
+    }
+    .card{
+      width:min(950px, 100%);
+      background:var(--bg2);
+      border:1px solid var(--border);
+      border-radius:18px;
+      box-shadow:var(--shadow);
+      overflow:hidden;
+      display:flex;
+      flex-direction:column;
+    }
+
+
+    /* Top Bar */
+    .topbar{
+      position:relative;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:16px 56px;
+      background:
+        linear-gradient(180deg, rgba(109,93,252,.08), transparent);
+      border-bottom:1px solid var(--border);
+    }
+    .title{
+      font-weight:700;
+      font-size:clamp(18px,2.4vw,22px);
+      letter-spacing:.2px;
+    }
+    .subtitle{
+      margin-top:4px;
+      font-size:13px;
+      color:var(--muted);
+      text-align:center;
+    }
+
+
+    /* Back/Close button (top-left) */
+    .back{
+      position:absolute;
+      left:16px;
+      top:50%;
+      transform:translateY(-50%);
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:10px 14px;
+      border-radius:12px;
+      background:#ffffff;
+      border:1px solid var(--border);
+      cursor:pointer;
+      text-decoration:none;
+      font-weight:600;
+      box-shadow:0 2px 10px rgba(2,6,23,.06);
+      transition:transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+      user-select:none;
+    }
+    .back:hover{
+      transform:translateY(-50%) translateY(-1px);
+      border-color:#d1d5db;
+      box-shadow:0 8px 18px rgba(109,93,252,.15);
+    }
+    .back:active{ transform:translateY(-50%) translateY(0) scale(.99); }
+    .back .chev{font-size:16px; line-height:1}
+
+
+    /* Content area */
+    .content{
+      display:grid;
+      grid-template-columns: 260px 1fr;
+      gap:0;
+      min-height:60vh;
+    }
+    @media (max-width: 880px){
+      .content{ grid-template-columns: 1fr; }
+      .toc{ position:static; border-right:none; border-bottom:1px solid var(--border); }
+    }
+
+
+    /* TOC (sticky) */
+    .toc{
+      position:sticky;
+      top:0;
+      align-self:start;
+      padding:20px;
+      border-right:1px solid var(--border);
+      background:linear-gradient(180deg, #fff, #fff);
+    }
+    .toc h3{
+      margin:6px 0 14px;
+      font-size:14px;
+      text-transform:uppercase;
+      letter-spacing:.12em;
+      color:var(--muted);
+    }
+    .toc a{
+      display:block;
+      padding:10px 12px;
+      margin:4px 0;
+      border-radius:10px;
+      text-decoration:none;
+      color:var(--ink);
+      font-weight:600;
+      border:1px solid transparent;
+      transition:background .15s ease, border-color .2s ease, box-shadow .2s ease;
+    }
+    .toc a:hover{
+      background:#fafafa;
+      border-color:#eee;
+      box-shadow:0 6px 14px rgba(109,93,252,.08);
+    }
+    .toc a.active{
+      border-color:var(--ring);
+      box-shadow:0 8px 20px var(--ring);
+      background:linear-gradient(180deg, rgba(167,139,250,.08), #fff);
+    }
+
+
+    /* Docs */
+    .docs{
+      padding:28px;
+      overflow:auto;
+      max-height:70vh;
+      scroll-behavior:smooth;
+    }
+    .section{
+      padding:18px 6px 28px;
+      border-bottom:1px dashed #eaeaea;
+    }
+    .section:last-child{ border-bottom:none; }
+    .section h2{
+      margin:0 0 10px;
+      font-size:clamp(20px, 2.6vw, 26px);
+    }
+    .meta{
+      font-size:12px;
+      color:var(--muted);
+      margin-bottom:10px;
+    }
+    .section p, .section li{
+      color:#1f2937;
+      line-height:1.7;
+      font-size:15px;
+    }
+    .callout{
+      border:1px solid #e9e9ff;
+      background:linear-gradient(180deg, #ffffff, #fafaff);
+      border-radius:12px;
+      padding:14px 16px;
+      margin:12px 0 18px;
+    }
+
+
+    /* Footer CTA */
+    .cta{
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:12px;
+      padding:18px;
+      border-top:1px solid var(--border);
+      background:linear-gradient(180deg, #fff, #fafbff);
+    }
+    .btn{
+      appearance:none;
+      border:1px solid var(--border);
+      background:#fff;
+      padding:12px 16px;
+      border-radius:12px;
+      font-weight:700;
+      cursor:pointer;
+      box-shadow:0 4px 14px rgba(2,6,23,.06);
+      transition:transform .15s ease, box-shadow .2s ease, border-color .2s ease;
+    }
+    .btn:hover{
+      transform:translateY(-1px);
+      border-color:#d1d5db;
+      box-shadow:0 10px 24px rgba(109,93,252,.18);
+    }
+    .btn.primary{
+      background:linear-gradient(135deg, var(--brand), var(--brand-2));
+      color:white;
+      border-color:transparent;
+      box-shadow:0 10px 24px rgba(109,93,252,.35);
+    }
+    .btn.primary:hover{ box-shadow:0 14px 30px rgba(109,93,252,.45); }
+
+
+    .kbd{
+      font-size:12px;
+      border:1px solid #dfe3f0;
+      background:#fff;
+      border-radius:6px;
+      padding:2px 6px;
+      box-shadow:inset 0 -1px 0 #f0f3ff;
+    }
+
+
+    /* Link look inside text */
+    .link{
+      color:var(--brand);
+      font-weight:600;
+      text-decoration:none;
+      border-bottom:1px dashed rgba(109,93,252,.4);
+    }
+    .link:hover{
+      text-shadow:0 6px 16px rgba(109,93,252,.35);
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="card" role="document" aria-labelledby="page-title">
+      <div class="topbar">
+        <button class="back" type="button" id="backBtn" aria-label="Go back">
+          <span class="chev">←</span> Back
+        </button>
+        <div>
+          <div class="title" id="page-title">Terms of Service & Privacy Policy</div>
+          <div class="subtitle">Read this carefully. Press <span class="kbd">Esc</span> or click Back to return.</div>
+        </div>
+      </div>
+
+
+      <div class="content">
+        <!-- TOC -->
+        <nav class="toc" aria-label="Contents">
+          <h3>Contents</h3>
+          <a href="#tos" data-target="#tos">Terms of Service</a>
+          <a href="#privacy" data-target="#privacy">Privacy Policy</a>
+          <a href="#contact" data-target="#contact">Contact & Updates</a>
+        </nav>
+
+
+        <!-- Main docs -->
+        <main class="docs" id="docScrollArea">
+          <section class="section" id="tos">
+            <div class="meta">Last updated: August 15, 2025</div>
+            <h2>Terms of Service</h2>
+            <div class="callout">
+              By using this service, you agree to these Terms. If you don’t agree, please don’t use the service.
+            </div>
+            <p><strong>1) Eligibility.</strong> You must be able to form a binding contract and comply with applicable laws.</p>
+            <p><strong>2) Your Account.</strong> You’re responsible for safeguarding your account and all activity under it.</p>
+            <p><strong>3) Acceptable Use.</strong> Don’t abuse, spam, attack, or reverse engineer the service. Follow all policies.</p>
+            <p><strong>4) Content.</strong> You retain rights to your content. You grant us the limited rights needed to operate the service.</p>
+            <p><strong>5) Service Changes.</strong> We may improve or change features. We’ll try to notify you of material changes.</p>
+            <p><strong>6) Termination.</strong> We can suspend or terminate accounts for violations or risks to the platform.</p>
+            <p><strong>7) Disclaimers.</strong> Service is provided “as is.” We don’t guarantee uninterrupted or error‑free operation.</p>
+            <p><strong>8) Liability.</strong> To the extent allowed by law, we’re not liable for indirect or consequential damages.</p>
+            <p><strong>9) Disputes.</strong> Governed by applicable local laws. Venue and jurisdiction as defined by operator’s location.</p>
+            <p><strong>10) Changes to Terms.</strong> We’ll post updates here. Continued use means you accept the updated Terms.</p>
+          </section>
+
+
+          <section class="section" id="privacy">
+            <div class="meta">Last updated: August 15, 2025</div>
+            <h2>Privacy Policy</h2>
+            <div class="callout">
+              We respect your privacy and only collect data necessary to run and improve the service.
+            </div>
+            <p><strong>Data We Collect.</strong> Account info (e.g., email), usage logs, device info, and content you submit.</p>
+            <p><strong>How We Use Data.</strong> To provide features, secure the platform, troubleshoot, and improve performance.</p>
+            <p><strong>Sharing.</strong> We don’t sell personal data. We may share with vendors or as required by law.</p>
+            <p><strong>Security.</strong> We use reasonable safeguards but no system is perfectly secure.</p>
+            <p><strong>Your Choices.</strong> You can access, correct, or delete your info where legally permitted.</p>
+            <p><strong>Cookies.</strong> We use essential cookies and similar technologies to keep things running.</p>
+            <p><strong>Retention.</strong> We keep data only as long as needed for the purposes above or as required by law.</p>
+            <p><strong>Children.</strong> The service is not directed to children under the applicable age threshold.</p>
+          </section>
+
+
+          <section class="section" id="contact">
+            <h2>Contact & Updates</h2>
+            <p>Questions? Reach out at <a class="link" href="mailto:support@example.com">pupskillswap@gmail.com</a>.</p>
+          </section>
+        </main>
+      </div>
+
+
+      <div class="cta">
+        <button class="btn" type="button" id="scrollTopBtn" title="Back to top">Back to Top</button>
+        <button class="btn primary" type="button" id="agreeAndBackBtn" title="Return">Close & Go Back</button>
+      </div>
+    </div>
+  </div>
+
+
+  <script>
+    // --- Back/Close helpers ---
+    function navigateBack() {
+      // Best-effort return to where the user came from.
+      if (window.history && window.history.length > 1) {
+        window.history.back();
+      } else if (document.referrer) {
+        window.location.href = document.referrer;
+      } else {
+        // As a last resort, try closing (works if script-opened), else redirect to root.
+        window.close();
+        setTimeout(() => { window.location.href = '/'; }, 250);
+      }
+    }
+
+
+    document.getElementById('backBtn').addEventListener('click', navigateBack);
+    document.getElementById('agreeAndBackBtn').addEventListener('click', navigateBack);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') navigateBack();
+    });
+
+
+    // --- Smooth scroll + active TOC highlighting ---
+    const tocLinks = Array.from(document.querySelectorAll('.toc a'));
+    const scrollArea = document.getElementById('docScrollArea');
+
+
+    function setActive(id) {
+      tocLinks.forEach(a => a.classList.toggle('active', a.getAttribute('href') === '#' + id));
+    }
+
+
+    // Scroll handler for active state
+    const sections = Array.from(document.querySelectorAll('.section'));
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) setActive(entry.target.id);
+      });
+    }, { root: scrollArea, threshold: 0.6 });
+
+
+    sections.forEach(sec => observer.observe(sec));
+
+
+    // TOC click -> smooth scroll
+    tocLinks.forEach(a => {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const target = document.querySelector(a.getAttribute('href'));
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        history.replaceState(null, '', a.getAttribute('href'));
+      });
+    });
+
+
+    // If opened with hash (#tos or #privacy), scroll there on load
+    window.addEventListener('load', () => {
+      const hash = window.location.hash || '#tos';
+      const target = document.querySelector(hash);
+      if (target) {
+        // Delay ensures layout is ready before scrolling
+        setTimeout(() => target.scrollIntoView({ behavior: 'instant', block: 'start' }), 30);
+        setActive(hash.replace('#', ''));
+      }
+    });
+
+
+    // Back to Top
+    document.getElementById('scrollTopBtn').addEventListener('click', () => {
+      document.querySelector('.docs').scrollTo({ top: 0, behavior: 'smooth' });
+      history.replaceState(null, '', '#tos');
+      setActive('tos');
+    });
+  </script>
+</body>
+</html>
+
+
+

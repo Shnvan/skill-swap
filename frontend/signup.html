@@ -107,14 +107,42 @@
         <!-- Agreement Section -->
         <div class="form-section">
           <div class="checkboxes">
-            <label><input type="checkbox" id="checkbox1" required /> I agree to the <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a></label>
-            <label><input type="checkbox" id="checkbox2" required /> I confirm that I am a current PUP student with a valid PUP Webmail account</label>
-            <label><input type="checkbox" id="checkbox3" required /> I understand that SkillSwap is for educational skill exchange and mutual learning</label>
-          </div>
+  <label>
+    <input type="checkbox" id="checkbox1" required />
+    <span>
+      I agree to the
+      <a href="terms.html#tos" rel="noopener">Terms of Service</a>
+      and
+      <a href="terms.html#privacy" rel="noopener">Privacy Policy</a>
+    </span>
+  </label>
+
+
+  <label>
+    <input type="checkbox" id="checkbox2" required />
+    <span>
+      I confirm that I am a current PUP student with a valid PUP Webmail account
+    </span>
+  </label>
+
+
+  <label>
+    <input type="checkbox" id="checkbox3" required />
+    <span>
+      I understand that SkillSwap is for educational skill exchange and mutual learning
+    </span>
+  </label>
+</div>
+
+
+
+
+
+
           <small id="checkbox-error" class="error-msg hidden">Please check all boxes to continue</small>
         </div>
 
-        <button type="button" id="signup-btn">Create Account & Verify Email</button>
+        <button type="button" id="signup-btn">Send Verification Code</button>
       </form>
     </section>
 
@@ -395,47 +423,50 @@
       
       try {
         submitButton.disabled = true;
-        submitButton.textContent = 'Creating Account...';
+        submitButton.textContent = 'Sending Code...';
 
+        const email = document.getElementById('email').value.trim();
+
+        // Store the form data for later use after OTP verification
         const formData = {
           full_name: `${document.getElementById('firstName').value.trim()} ${document.getElementById('lastName').value.trim()}`,
-          email: document.getElementById('email').value.trim(),
+          email: email,
           branch: document.getElementById('branch').value,
           program: document.getElementById('program').value.trim(),
           year_level: document.getElementById('yearLevel').value,
           skills_offered: signupSkillsOffered
         };
 
-        console.log('Submitting form data:', formData);
+        console.log('Storing signup data for later:', formData);
+        localStorage.setItem('signup_form_data', JSON.stringify(formData));
 
-        const response = await fetch(`${API_BASE_URL}/users/`, {
+        // Send OTP for email verification
+        const otpResponse = await fetch(`${API_BASE_URL}/send-otp`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(formData)
+          body: JSON.stringify({ email: email })
         });
 
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.detail || 'Failed to create account');
+        if (!otpResponse.ok) {
+          const errorData = await otpResponse.json();
+          throw new Error(errorData.detail || 'Failed to send verification code');
         }
 
-        const userData = await response.json();
+        // Store email for verification step
+        localStorage.setItem('signup_email', email);
+        localStorage.setItem('verification_mode', 'signup');
         
-        // Store user info for verification step
-        localStorage.setItem('signup_email', formData.email);
-        localStorage.setItem('user_id', userData.id);
-        
-        showToast('success', 'Account Created!', 'Redirecting to verification...');
+        showToast('success', 'Verification Code Sent!', 'Check your PUP email for the code.');
         
         setTimeout(() => {
           goToVerification();
         }, 1500);
 
       } catch (error) {
-        console.error('Signup error:', error);
-        showToast('error', 'Signup Failed', error.message || 'Please try again');
+        console.error('Signup OTP error:', error);
+        showToast('error', 'Failed to Send Code', error.message || 'Please try again');
         
         submitButton.disabled = false;
         submitButton.textContent = originalText;

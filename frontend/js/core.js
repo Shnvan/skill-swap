@@ -1,9 +1,8 @@
 // ========== MISSING CORE FUNCTIONS FOR RATINGS SYSTEM ==========
 // Add these functions to your main script.js file
 
-// API Configuration
-const API_BASE_URL = "http://127.0.0.1:8000"; // Adjust this to your actual API URL
-window.API_BASE_URL = API_BASE_URL;
+// API Configuration - Use global API URL set by main script.js
+const API_BASE_URL = window.API_BASE_URL || "http://127.0.0.1:8000"; // Use global API URL with fallback
 
 // ========== AUTHENTICATION FUNCTIONS ==========
 

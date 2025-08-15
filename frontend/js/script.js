@@ -1,6 +1,5 @@
 // ========== CONFIGURATION ==========
 const API_BASE_URL = "http://127.0.0.1:8000";
-const API_BASE_URL_URL = "http://127.0.0.1:8000"; // Keep for backward compatibility
 
 // Make API_BASE_URL available globally for settings.html
 window.API_BASE_URL = API_BASE_URL;
@@ -229,7 +228,7 @@ async function logout() {
 // ========== API HELPERS ==========
 async function apiRequest(endpoint, options = {}) {
   try {
-    const url = `${API_BASE_URL_URL}${endpoint}`;
+    const url = `${API_BASE_URL}${endpoint}`;
     const response = await fetch(url, {
       ...options,
       headers: {
@@ -264,7 +263,7 @@ async function sendOTP(email) {
     console.log(`📧 Sending OTP to email: ${email}`);
     
     // Check if user exists first
-    const response = await fetch(`${API_BASE_URL_URL}/auth/login`, {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -294,7 +293,7 @@ async function loginWithEmail(email) {
   try {
     console.log(`🔐 Attempting login with email: ${email}`);
     
-    const response = await fetch(`${API_BASE_URL_URL}/auth/login`, {
+    const response = await fetch(`${API_BASE_URL}/auth/login`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json"
@@ -621,7 +620,6 @@ function showToast(type, title, message) {
 // ========== ENHANCED USER PROFILE FUNCTIONS ==========
 async function loadUserProfile() {
   try {
-    const API_BASE_URL = "http://127.0.0.1:8000";
     
     // Get authentication headers
     const sessionToken = getSessionToken();
@@ -711,7 +709,6 @@ async function loadUserProfile() {
 
 async function updateUserProfile(formData) {
   try {
-    const API_BASE_URL = "http://127.0.0.1:8000";
     
     const updateData = {};
     
@@ -1103,17 +1100,58 @@ document.addEventListener("DOMContentLoaded", async () => {
       console.log("✅ OTP verified:", result);
 
 
-      // Proceed with actual login
-      await loginWithEmail(email);
-
+      // Check verification mode to determine next step
+      const verificationMode = localStorage.getItem("verification_mode");
+      
+      if (verificationMode === 'signup') {
+        // Handle signup flow - create account after OTP verification
+        console.log('📝 OTP verified for signup, creating account...');
+        
+        const signupFormData = localStorage.getItem("signup_form_data");
+        if (!signupFormData) {
+          throw new Error("Signup data not found. Please start signup again.");
+        }
+        
+        const formData = JSON.parse(signupFormData);
+        console.log('Creating account with data:', formData);
+        
+        const createResponse = await fetch(`${API_BASE_URL}/users/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(formData)
+        });
+        
+        if (!createResponse.ok) {
+          const errorData = await createResponse.json();
+          throw new Error(errorData.detail || 'Failed to create account after verification');
+        }
+        
+        const userData = await createResponse.json();
+        console.log('✅ Account created successfully:', userData);
+        
+        // After successful account creation, perform proper login to establish session
+        console.log('🔐 Logging in with new account...');
+        await loginWithEmail(email);
+        
+        // Clear signup data
+        localStorage.removeItem("signup_form_data");
+        localStorage.removeItem("verification_mode");
+        
+        showToast('success', 'Account Created Successfully!', 'Welcome to SkillSwap! Redirecting...');
+      } else {
+        // Handle login flow
+        console.log('🔐 OTP verified for login, proceeding with authentication...');
+        await loginWithEmail(email);
+        showToast('success', 'Login Successful!', 'Welcome back! Redirecting to dashboard...');
+      }
 
       // Clear temporary storage
       localStorage.removeItem("login_email");
       localStorage.removeItem("signup_email");
       localStorage.removeItem("signup_full_name");
 
-
-      showToast('success', 'Verification Successful!', 'Welcome! Redirecting to dashboard...');
       setTimeout(() => {
         goToDashboard();
       }, 1500);
@@ -1350,6 +1388,24 @@ if (signupBtn) {
   if (mainContainer) {
     function loadPage(page) {
       console.log(`📄 Loading page: ${page}`);
+      
+      // Show loading indicator for settings page
+      if (page === "settings.html") {
+        mainContainer.innerHTML = `
+          <div style="
+            display: flex; 
+            flex-direction: column; 
+            align-items: center; 
+            justify-content: center; 
+            padding: 3rem; 
+            color: #667eea;
+          ">
+            <div class="loading-spinner" style="margin-bottom: 1rem;"></div>
+            <h3>⚙️ Loading Settings...</h3>
+            <p style="color: #888;">Preparing your profile settings</p>
+          </div>
+        `;
+      }
       
       fetch(`pages/${page}`)
         .then((res) => {
@@ -1830,22 +1886,37 @@ function attachPostTaskEvents() {
 function attachProfileEvents() {
   console.log("🔧 Attaching profile events...");
   
-  // Check if we're on a page that has its own profile loading (like settings.html)
-  const hasOwnProfileLoader = document.querySelector('script') && 
-                              document.querySelector('script').textContent && 
-                              document.querySelector('script').textContent.includes('loadUserData');
+  // Check if we're on settings page specifically
+  const isSettingsPage = window.location.hash.includes('settings') || 
+                         document.getElementById('profile-form') || 
+                         document.querySelector('[data-page="settings.html"].active');
   
-  if (hasOwnProfileLoader) {
-    console.log("📋 Page has its own profile loader, skipping script.js profile loading");
-    console.log("✅ Profile events attached successfully (delegated to page)");
+  if (isSettingsPage) {
+    console.log("⚙️ Detected settings page, checking for page-specific loading...");
+    
+    // Wait a bit for settings script to execute, then check if it has its own loader
+    setTimeout(() => {
+      const hasOwnProfileLoader = document.querySelector('script') && 
+                                  document.querySelector('script').textContent && 
+                                  document.querySelector('script').textContent.includes('loadUserData');
+      
+      if (hasOwnProfileLoader && window.SettingsPage) {
+        console.log("📋 Settings page has its own profile loader and SettingsPage is available");
+        console.log("✅ Profile events attached successfully (delegated to settings page)");
+      } else {
+        console.log("⚠️ Settings page detected but no proper loader found, using fallback");
+        loadUserProfile();
+        loadUserStatistics();
+      }
+    }, 200); // Give settings script time to execute
+    
     return;
   }
   
-  // Only load if no page-specific loader exists
+  // For other pages, load normally
   loadUserProfile();
   loadUserStatistics();
 
-  // Rest of the existing code...
   console.log("✅ Profile events attached successfully");
 }
 
@@ -1856,7 +1927,7 @@ async function loadUserProfile() {
   
   try {
     if (!isLoggedIn()) {
-      SettingsPage.showToast('error', 'Authentication Required', 'Please log in to view your profile.');
+      showToast('error', 'Authentication Required', 'Please log in to view your profile.');
       return;
     }
 
@@ -1864,7 +1935,7 @@ async function loadUserProfile() {
     
     if (!response.ok) {
       if (response.status === 401) {
-        SettingsPage.showToast('error', 'Session Expired', 'Please log in again.');
+        showToast('error', 'Session Expired', 'Please log in again.');
         logout();
         return;
       }
@@ -1884,7 +1955,7 @@ async function loadUserProfile() {
     
   } catch (error) {
     console.error("Error loading profile:", error);
-    SettingsPage.showToast('error', 'Loading Failed', 'Unable to load your profile data. Please refresh the page.');
+    showToast('error', 'Loading Failed', 'Unable to load your profile data. Please refresh the page.');
   }
 }
 
@@ -3069,6 +3140,18 @@ function handleViewDetails(e) {
   const formattedDeadline = formatTaskDeadline(task.time || task.deadline);
   const relativeTime = formatRelativeTime(task.timestamp);
   
+  // Professional SVG Icons
+  const icons = {
+    location: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+    clock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>`,
+    calendar: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+    user: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+    graduation: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+    book: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+    close: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+    check: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20,6 9,17 4,12"/></svg>`
+  };
+  
   // Enhanced modal content with professional design
   contentBox.innerHTML = `
     <div class="enhanced-modal">
@@ -3118,7 +3201,7 @@ function handleViewDetails(e) {
             
             <div class="quick-info-grid">
               <div class="info-item">
-                <div class="info-icon">📍</div>
+                <div class="info-icon">${icons.location}</div>
                 <div class="info-content">
                   <span class="info-label">Location</span>
                   <span class="info-value">${highlightSearchTerms(task.location || 'Online', currentSearchQuery)}</span>
@@ -3126,7 +3209,7 @@ function handleViewDetails(e) {
               </div>
               
               <div class="info-item">
-                <div class="info-icon">📅</div>
+                <div class="info-icon">${icons.calendar}</div>
                 <div class="info-content">
                   <span class="info-label">Preferred Start</span>
                   <span class="info-value">${formattedDeadline}</span>
@@ -3142,7 +3225,7 @@ function handleViewDetails(e) {
             <div class="skills-container">
               <div class="skill-box teach-skill">
                 <div class="skill-header">
-                  <div class="skill-icon">🎓</div>
+                  <div class="skill-icon">${icons.graduation}</div>
                   <div>
                     <div class="skill-title">They Can Teach</div>
                   </div>
@@ -3154,7 +3237,7 @@ function handleViewDetails(e) {
               
               <div class="skill-box learn-skill">
                 <div class="skill-header">
-                  <div class="skill-icon">📚</div>
+                  <div class="skill-icon">${icons.book}</div>
                   <div>
                     <div class="skill-title">They Want to Learn</div>
                   </div>
@@ -3164,7 +3247,7 @@ function handleViewDetails(e) {
             </div>
             
             <div class="time-commitment-section">
-              <div class="commitment-icon">⏰</div>
+              <div class="commitment-icon">${icons.clock}</div>
               <div class="commitment-content">
                 <span class="commitment-label">Time Commitment</span>
                 <span class="commitment-value">${task.exchange_duration || '2 hours each'}</span>
@@ -3209,7 +3292,7 @@ function handleViewDetails(e) {
               <div class="poster-info-enhanced">
                 <div class="poster-name-large">${posterName}</div>
                 <div class="poster-email">${posterEmail}</div>
-                <div class="poster-role">🔴 Task Creator</div>
+                <div class="poster-role">${icons.user} Task Creator</div>
               </div>
             </div>
             
@@ -3231,10 +3314,10 @@ function handleViewDetails(e) {
       <!-- Modal Actions -->
       <div class="modal-actions-enhanced">
         <button class="btn-secondary-modal close-btn">
-          ✕ Close
+          ${icons.close} Close
         </button>
         <button class="btn-primary-modal accept-task-btn" data-task-id="${taskId}">
-          ✓ Accept This Exchange
+          ${icons.check} Accept This Exchange
         </button>
       </div>
     </div>
@@ -5852,7 +5935,7 @@ function debugAuth() {
   console.log("Debug Auth Info:");
   console.log("- Session Token:", getSessionToken() ? "Present" : "Missing");
   console.log("- User ID:", getUserId() || "Missing");
-  console.log("- API Base URL:", window.API_BASE_URL_URL || "Not set");
+  console.log("- API Base URL:", window.API_BASE_URL || "Not set");
 }
 
 async function debugLoadCompletedTasks() {
@@ -7381,7 +7464,7 @@ function validateSkillsOffered(skillsArray, errorElement) {
 // ========== ENHANCED EMAIL CHECKING ==========
 async function checkEmailExists(email) {
   try {
-    const response = await fetch(`${API_BASE_URL_URL}/users/by-email/${encodeURIComponent(email)}`, {
+    const response = await fetch(`${API_BASE_URL}/users/by-email/${encodeURIComponent(email)}`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json'
@@ -7410,7 +7493,7 @@ async function createUserAccount(userData) {
   try {
     console.log('Creating user account with data:', userData);
     
-    const response = await fetch(`${API_BASE_URL_URL}/users/`, {
+    const response = await fetch(`${API_BASE_URL}/users/`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -7993,7 +8076,6 @@ initDashboardMyCompletedTasks(); // initial run
 // ========== GLOBAL FUNCTIONS FOR RATINGS INTEGRATION ==========
 // Make authentication functions available globally for ratings page
 window.getAuthHeaders = getAuthHeaders;
-window.API_BASE_URL_URL = API_BASE_URL_URL;
 
 
 // ========== TASK DETAILS MODAL FUNCTIONALITY ==========
