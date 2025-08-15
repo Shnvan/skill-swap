@@ -153,6 +153,9 @@ class RatingOut(RatingBase):
     flagged_by: Optional[str] = None
     flagged_at: Optional[str] = None
     new_points: Optional[int] = None
+    # NEW FIELDS FOR MUTUAL RATING SYSTEM
+    points_awarded: Optional[int] = 0
+    mutual_rating_completed: Optional[bool] = False
 
 
 # ---------- Task ----------

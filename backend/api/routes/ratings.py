@@ -1,31 +1,167 @@
 from fastapi import APIRouter, HTTPException, Depends, Query
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Tuple
 from uuid import uuid4
 from datetime import datetime
 import logging
 import base64
 import json
 from decimal import Decimal
+from collections import Counter
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
-
 
 from api.db import rating_table, user_table, task_table
 from api.routes.auth import get_current_user_id
 from api.models import RatingCreate, RatingOut
 
-
 # Configure logging
 logger = logging.getLogger(__name__)
 
-
 router = APIRouter(prefix="/ratings", tags=["Ratings"])
 
+# ================================
+# BUSINESS LOGIC: MUTUAL RATING SYSTEM
+# ================================
+
+class MutualRatingSystem:
+    """
+    Business Logic for Mutual Rating System:
+    
+    1. Both the task poster and task doer MUST rate each other
+    2. Ratings are locked until both users provide ratings
+    3. Points are only awarded after BOTH ratings are completed
+    4. Points awarded = rating value (1-5 stars = 1-5 points)
+    5. Prevents gaming by requiring mutual completion
+    """
+    
+    @staticmethod
+    def get_rating_participants(task: Dict) -> Tuple[str, str]:
+        """
+        Get the two users who should rate each other for a completed task
+        Returns: (poster_id, doer_id)
+        """
+        poster_id = task.get("posted_by")
+        doer_id = task.get("accepted_by") or task.get("doer") or task.get("completed_by")
+        
+        if not poster_id or not doer_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot determine rating participants. Task missing poster or doer information."
+            )
+        
+        if poster_id == doer_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Cannot rate: poster and doer are the same person."
+            )
+            
+        return poster_id, doer_id
+    
+    @staticmethod
+    def check_mutual_rating_status(task_id: str, poster_id: str, doer_id: str) -> Dict[str, Any]:
+        """
+        Check the mutual rating status for a task
+        Returns status of both required ratings
+        """
+        try:
+            # Check if poster has rated doer
+            poster_to_doer = rating_table.scan(
+                FilterExpression=(
+                    Attr("task_id").eq(task_id) &
+                    Attr("from_user_id").eq(poster_id) &
+                    Attr("to_user_id").eq(doer_id)
+                ),
+                Limit=1
+            )
+            
+            # Check if doer has rated poster
+            doer_to_poster = rating_table.scan(
+                FilterExpression=(
+                    Attr("task_id").eq(task_id) &
+                    Attr("from_user_id").eq(doer_id) &
+                    Attr("to_user_id").eq(poster_id)
+                ),
+                Limit=1
+            )
+            
+            poster_rated = len(poster_to_doer.get("Items", [])) > 0
+            doer_rated = len(doer_to_poster.get("Items", [])) > 0
+            both_rated = poster_rated and doer_rated
+            
+            return {
+                "poster_rated_doer": poster_rated,
+                "doer_rated_poster": doer_rated,
+                "both_completed": both_rated,
+                "poster_rating": poster_to_doer.get("Items", [{}])[0] if poster_rated else None,
+                "doer_rating": doer_to_poster.get("Items", [{}])[0] if doer_rated else None
+            }
+            
+        except Exception as e:
+            logger.error(f"Error checking mutual rating status: {str(e)}")
+            return {
+                "poster_rated_doer": False,
+                "doer_rated_poster": False,
+                "both_completed": False,
+                "poster_rating": None,
+                "doer_rating": None
+            }
+    
+    @staticmethod
+    def award_points_after_mutual_rating(poster_id: str, doer_id: str, poster_rating: Dict, doer_rating: Dict) -> Dict[str, int]:
+        """
+        Award points to both users after mutual rating is completed
+        Points awarded = rating value (1-5 stars = 1-5 points)
+        """
+        try:
+            poster_points_earned = doer_rating["rating"]  # Poster gets points from doer's rating
+            doer_points_earned = poster_rating["rating"]   # Doer gets points from poster's rating
+            
+            # Update poster's points
+            poster_user = user_table.get_item(Key={"id": poster_id}).get("Item")
+            if poster_user:
+                current_poster_points = Decimal(poster_user.get("points", 0))
+                new_poster_points = current_poster_points + Decimal(poster_points_earned)
+                
+                user_table.update_item(
+                    Key={"id": poster_id},
+                    UpdateExpression="SET points = :new_points",
+                    ExpressionAttributeValues={":new_points": new_poster_points}
+                )
+                logger.info(f"Awarded {poster_points_earned} points to poster {poster_id}. New balance: {new_poster_points}")
+            
+            # Update doer's points
+            doer_user = user_table.get_item(Key={"id": doer_id}).get("Item")
+            if doer_user:
+                current_doer_points = Decimal(doer_user.get("points", 0))
+                new_doer_points = current_doer_points + Decimal(doer_points_earned)
+                
+                user_table.update_item(
+                    Key={"id": doer_id},
+                    UpdateExpression="SET points = :new_points",
+                    ExpressionAttributeValues={":new_points": new_doer_points}
+                )
+                logger.info(f"Awarded {doer_points_earned} points to doer {doer_id}. New balance: {new_doer_points}")
+            
+            return {
+                "poster_points_awarded": poster_points_earned,
+                "doer_points_awarded": doer_points_earned,
+                "poster_new_balance": int(new_poster_points) if poster_user else 0,
+                "doer_new_balance": int(new_doer_points) if doer_user else 0
+            }
+            
+        except Exception as e:
+            logger.error(f"Error awarding mutual rating points: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail="Failed to award points after mutual rating completion."
+            )
+
+# Global instance
+mutual_rating = MutualRatingSystem()
 
 # ================================
 # ENHANCED HELPER FUNCTIONS 
 # ================================
-
 
 def encode_pagination_token(last_key: Dict) -> str:
     """Encode DynamoDB LastEvaluatedKey as base64 token"""
@@ -38,7 +174,6 @@ def encode_pagination_token(last_key: Dict) -> str:
             detail="Failed to generate pagination token. Please try again."
         )
 
-
 def decode_pagination_token(token: str) -> Dict:
     """Decode base64 pagination token to DynamoDB key"""
     try:
@@ -50,21 +185,8 @@ def decode_pagination_token(token: str) -> Dict:
             detail="Invalid pagination token format. Please use a valid token or start without pagination."
         )
 
-
 async def validate_user_exists(user_id: str, context: str = "perform this action") -> bool:
-    """
-    Validate that a user exists and is active
-   
-    Args:
-        user_id: The user ID to validate
-        context: Context for the error message
-   
-    Returns:
-        bool: True if user exists and is active
-       
-    Raises:
-        HTTPException: If user doesn't exist or is inactive
-    """
+    """Validate that a user exists and is active"""
     if not user_id or not user_id.strip():
         raise HTTPException(
             status_code=400,
@@ -101,55 +223,10 @@ async def validate_user_exists(user_id: str, context: str = "perform this action
             detail="Unable to verify user account. Please try again later."
         )
 
-
-def get_full_task_history(task_id: str) -> List[Dict]:
-    """Get all non-deleted status entries for a task - SYNCED WITH task.py"""
-    if not task_id or not task_id.strip():
-        return []
-       
-    try:
-        response = task_table.query(
-            KeyConditionExpression=Key('task_id').eq(task_id.strip()),
-            FilterExpression=Attr('deleted').not_exists(),
-            ScanIndexForward=True  # Get chronological order
-        )
-       
-        return response.get('Items', [])
-       
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error getting task history for {task_id}: {error_code}")
-        return []
-    except Exception as e:
-        logger.error(f"Unexpected error getting task history for {task_id}: {str(e)}")
-        return []
-
-
-def build_complete_task_data(task_history: List[Dict]) -> Dict:
-    """
-    Return the most recent snapshot of the task from its history - SYNCED WITH task.py
-    """
-    if not task_history:
-        return {}
-
-
-    # Sort by timestamp descending and return the most recent entry
-    latest = sorted(task_history, key=lambda x: x.get("updated_at", x.get("timestamp", "")), reverse=True)[0]
-   
-    # Ensure optional fields are at least present
-    latest.setdefault("accepted_by", None)
-    latest.setdefault("accepted_at", None)
-    latest.setdefault("completed_by", None)
-    latest.setdefault("completed_at", None)
-
-
-    return latest
-
-
 def get_latest_task_status(task_id: str) -> Optional[Dict]:
     """Get the most recent non-deleted status of a task - SYNCED WITH task.py"""
-    task_id = task_id.strip() #UPDATE UPDATE UPDATE2
-
+    if not task_id or not task_id.strip():
+        return None
 
     try:
         response = task_table.query(
@@ -158,15 +235,12 @@ def get_latest_task_status(task_id: str) -> Optional[Dict]:
         )
         items = response.get('Items', [])
 
-
         if not items:
             return None
-
 
         # Sort by updated_at descending to get the latest status
         items.sort(key=lambda x: x.get("updated_at", ""), reverse=True)
         return items[0]
-
 
     except ClientError as e:
         logger.error(f"DynamoDB error getting latest status for task {task_id}: {e.response['Error']['Code']}")
@@ -175,11 +249,9 @@ def get_latest_task_status(task_id: str) -> Optional[Dict]:
         logger.error(f"Unexpected error getting latest status for task {task_id}: {str(e)}")
         return None
 
-
-async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: str) -> Dict:
+async def validate_task_for_rating(task_id: str, from_user_id: str, to_user_id: str) -> Dict:
     """
-    UPDATED: Validate that a task exists, is completed, and the users are involved
-    Now uses the same logic as task.py for getting latest task status
+    UPDATED: Validate that a task exists, is completed, and users are involved in mutual rating
     """
     if not task_id or not task_id.strip():
         raise HTTPException(
@@ -188,20 +260,13 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
         )
    
     try:
-        # UPDATED: Use the same logic as task.py to get latest task status
         task = get_latest_task_status(task_id.strip())
        
         if not task:
-            # Try getting complete task history as fallback
-            task_history = get_full_task_history(task_id.strip())
-            if task_history:
-                task = build_complete_task_data(task_history)
-           
-            if not task:
-                raise HTTPException(
-                    status_code=404,
-                    detail=f"Task with ID '{task_id}' does not exist or has been deleted."
-                )
+            raise HTTPException(
+                status_code=404,
+                detail=f"Task with ID '{task_id}' does not exist or has been deleted."
+            )
        
         # Check if task is completed
         if task.get("status") != "completed":
@@ -211,39 +276,46 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
                 detail=f"You can only rate completed tasks. This task is currently '{current_status}'. Please wait until the task is completed before rating."
             )
        
-        # Validate user involvement in the task
-        posted_by = task.get("posted_by")
-        completed_by = task.get("completed_by")
-        accepted_by = task.get("accepted_by")
+        # Get the rating participants
+        poster_id, doer_id = mutual_rating.get_rating_participants(task)
+        
+        logger.info(f"Task {task_id} - Poster: {poster_id}, Doer: {doer_id}")
+        logger.info(f"Rating request - From: {from_user_id}, To: {to_user_id}")
        
-        logger.info(f"Task validation - Task ID: {task_id}, Posted by: {posted_by}, Accepted by: {accepted_by}, Completed by: {completed_by}")
-        logger.info(f"Rating validation - From: {from_user_id}, To: {to_user_id}")
-       
-        # Get all users involved in the task
-        involved_users = set(filter(None, [posted_by, completed_by, accepted_by]))
-       
-        # Check if the rating user was involved in the task
-        if from_user_id not in involved_users:
+        # Validate that the rating user is one of the participants
+        if from_user_id not in [poster_id, doer_id]:
             raise HTTPException(
                 status_code=403,
-                detail=f"You can only rate users you have worked with on completed tasks. You were not involved in this task. Task participants: {', '.join(involved_users) if involved_users else 'None found'}"
+                detail=f"You can only rate users you have worked with on completed tasks. You were not involved in this task. Task participants: {poster_id} (poster), {doer_id} (doer)"
             )
        
-        # Validate the rated user was involved
-        if to_user_id not in involved_users:
+        # Validate the rated user is the other participant
+        if to_user_id not in [poster_id, doer_id]:
             raise HTTPException(
                 status_code=400,
-                detail=f"You can only rate users who were involved in this task. User '{to_user_id}' was not involved in this task. Task participants: {', '.join(involved_users) if involved_users else 'None found'}"
+                detail=f"You can only rate users who were involved in this task. User '{to_user_id}' was not involved in this task. Task participants: {poster_id} (poster), {doer_id} (doer)"
             )
-       
-        # Prevent self-rating (additional check)
+        
+        # Ensure they're rating each other (not themselves)
         if from_user_id == to_user_id:
             raise HTTPException(
                 status_code=400,
                 detail="You cannot rate yourself."
             )
+        
+        # Validate proper mutual rating direction
+        valid_combinations = [
+            (poster_id, doer_id),  # Poster rating doer
+            (doer_id, poster_id)   # Doer rating poster
+        ]
+        
+        if (from_user_id, to_user_id) not in valid_combinations:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid rating direction. Poster ({poster_id}) and doer ({doer_id}) must rate each other."
+            )
        
-        logger.info(f"Task validation successful for rating from {from_user_id} to {to_user_id} on task {task_id}")
+        logger.info(f"Task validation successful for mutual rating from {from_user_id} to {to_user_id} on task {task_id}")
         return task
        
     except HTTPException:
@@ -262,166 +334,78 @@ async def validate_task_completed(task_id: str, from_user_id: str, to_user_id: s
             detail="An unexpected error occurred while validating the task. Please try again later."
         )
 
+# ================================
+# TASK COMPLETION INTEGRATION HELPER
+# ================================
 
-async def check_existing_rating(from_user_id: str, to_user_id: str, task_id: str) -> bool:
+def update_task_status_helper(task_id: str, old_status: str, new_status: str, additional_data: Dict = None) -> Dict:
     """
-    Check if a rating already exists for this combination
-   
-    Args:
-        from_user_id: The user giving the rating
-        to_user_id: The user receiving the rating  
-        task_id: The task identifier
-       
-    Returns:
-        bool: True if rating already exists
+    Helper function to update task status - avoids circular import
+    This is a simplified version that should be replaced with proper task service integration
     """
     try:
-        response = rating_table.scan(
-            FilterExpression=(
-                Attr("from_user_id").eq(from_user_id) &
-                Attr("to_user_id").eq(to_user_id) &
-                Attr("task_id").eq(task_id)
-            ),
-            Limit=1
-        )
-       
-        existing_count = len(response.get("Items", []))
-        if existing_count > 0:
-            logger.info(f"Found existing rating from {from_user_id} to {to_user_id} for task {task_id}")
-       
-        return existing_count > 0
-       
+        current_time = datetime.utcnow().isoformat()
+        
+        # Get the current task
+        task = get_latest_task_status(task_id)
+        if not task:
+            raise HTTPException(status_code=404, detail="Task not found")
+        
+        # Create new status entry
+        new_item = task.copy()  # Copy all existing data
+        new_item.update({
+            "status": new_status,
+            "updated_at": current_time,
+            "version": task.get("version", 1) + 1
+        })
+        
+        # Apply additional data if provided
+        if additional_data:
+            new_item.update({k: v for k, v in additional_data.items() if v is not None})
+        
+        # Put new item
+        task_table.put_item(Item=new_item)
+        logger.info(f"Updated task status: {task_id} -> {new_status}")
+        
+        return new_item
+        
     except Exception as e:
-        logger.error(f"Error checking existing rating: {str(e)}")
-        return False
-
-
-def validate_rating_input(payload: RatingCreate) -> None:
-    """
-    Comprehensive validation of rating input data
-   
-    Args:
-        payload: The rating data to validate
-       
-    Raises:
-        HTTPException: If validation fails
-    """
-    # Rating value validation
-    if not isinstance(payload.rating, int) or payload.rating < 1 or payload.rating > 5:
+        logger.error(f"Error updating task status: {str(e)}")
         raise HTTPException(
-            status_code=400,
-            detail="Rating must be an integer between 1 and 5."
+            status_code=500,
+            detail="Error updating task status. Please try again."
         )
-   
-    # Comment validation
-    if payload.comment is not None:
-        if not isinstance(payload.comment, str):
-            raise HTTPException(
-                status_code=400,
-                detail="Comment must be a string."
-            )
-       
-        comment_stripped = payload.comment.strip()
-        if len(comment_stripped) > 500:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Comment is too long. Maximum 500 characters allowed. Current length: {len(comment_stripped)}"
-            )
-       
-        if len(comment_stripped) > 0 and len(comment_stripped) < 3:
-            raise HTTPException(
-                status_code=400,
-                detail="Comment must be at least 3 characters long if provided."
-            )
-   
-    # User ID validation
-    if not payload.to_user_id or not payload.to_user_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Target user ID (to_user_id) cannot be empty."
-        )
-   
-    if not payload.task_id or not payload.task_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Task ID cannot be empty."
-        )
-   
-async def check_existing_rating(from_user_id: str, to_user_id: str, task_id: str) -> bool:
-    """
-    Check if a rating already exists for this combination
-   
-    Args:
-        from_user_id: The user giving the rating
-        to_user_id: The user receiving the rating  
-        task_id: The task identifier
-       
-    Returns:
-        bool: True if rating already exists
-    """
-    try:
-        response = rating_table.scan(
-            FilterExpression=(
-                Attr("from_user_id").eq(from_user_id) &
-                Attr("to_user_id").eq(to_user_id) &
-                Attr("task_id").eq(task_id)
-            ),
-            Limit=1
-        )
-       
-        return len(response.get("Items", [])) > 0
-       
-    except Exception as e:
-        logger.error(f"Error checking existing rating: {str(e)}")
-        return False
-
 
 # ================================
 # ENHANCED API ENDPOINTS
 # ================================
-###UPDATE UPDATE UPDATE2
-#CREATE RATING
-@router.post("/", response_model=RatingOut)
+
+@router.post("/", response_model=Dict[str, Any])
 async def create_rating(
     payload: RatingCreate,
     user_id: str = Depends(get_current_user_id)
 ):
     """
-    Create a new rating with comprehensive validation
+    Create a new rating with mutual rating system
     
     Business Rules:
-    - Only rate users you've worked with on completed tasks
-    - Cannot rate yourself
-    - Cannot rate the same user twice for the same task
+    - Both poster and doer must rate each other
+    - Points are only awarded after BOTH ratings are completed
+    - Points awarded = rating value (1-5 stars = 1-5 points)
     """
+    
+    # Validate users exist
     await validate_user_exists(user_id, "rate someone")
     await validate_user_exists(payload.to_user_id, "be rated")
 
     if user_id == payload.to_user_id:
         raise HTTPException(status_code=400, detail="You cannot rate yourself.")
 
-    # ✅ Retrieve the task using query (not get_item)
-    response = task_table.query(
-        KeyConditionExpression=Key("task_id").eq(payload.task_id)
-    )
-    items = response.get("Items", [])
-    if not items:
-        raise HTTPException(status_code=404, detail="Task not found.")
+    # Validate task and get participants
+    task = await validate_task_for_rating(payload.task_id, user_id, payload.to_user_id)
+    poster_id, doer_id = mutual_rating.get_rating_participants(task)
 
-    task = items[0]
-
-    # ✅ Validation: Ensure the user rating is the poster
-    if task.get("posted_by") != user_id:
-        raise HTTPException(status_code=403, detail="You can only rate tasks you've posted.")
-
-    # ✅ Validation: Ensure task has been accepted (not pending)
-    if task.get("status") != "accepted":
-        raise HTTPException(
-            status_code=400,
-            detail=f"You can only rate completed tasks. This task is currently '{task.get('status')}'. Please wait until the task is completed before rating."
-        )
-
-    # ✅ Check if rating already exists for same task and to_user_id
+    # Check if rating already exists
     existing = rating_table.scan(
         FilterExpression=(
             Attr("from_user_id").eq(user_id) &
@@ -432,7 +416,7 @@ async def create_rating(
     if existing.get("Items"):
         raise HTTPException(status_code=400, detail="You have already rated this user for this task.")
 
-    # ✅ Create the rating
+    # Create the rating
     rating_item = {
         "rating_id": str(uuid4()),
         "from_user_id": user_id,
@@ -440,58 +424,232 @@ async def create_rating(
         "task_id": payload.task_id,
         "rating": payload.rating,
         "comment": payload.comment,
-        "timestamp": datetime.utcnow().isoformat()
+        "timestamp": datetime.utcnow().isoformat(),
+        "points_awarded": 0,  # Points awarded after mutual completion
+        "mutual_rating_completed": False
     }
 
     try:
         rating_table.put_item(Item=rating_item)
+        logger.info(f"Rating created: {user_id} -> {payload.to_user_id} for task {payload.task_id}")
 
-        # 🎯 Add points to rated user UPDATE UPDATE UPDATE2
-        rated_user = user_table.get_item(Key={"id": payload.to_user_id}).get("Item")
-        if rated_user: #UPDATE UPDATE UPDATE2
-            current_points = Decimal(rated_user.get("points", 0))
-            new_points = current_points + Decimal(payload.rating)
+        # Check if this completes mutual rating
+        rating_status = mutual_rating.check_mutual_rating_status(
+            payload.task_id, poster_id, doer_id
+        )
 
-            user_table.update_item(
-                Key={"id": payload.to_user_id},
-                UpdateExpression="SET points = :new_points",
-                ExpressionAttributeValues={":new_points": Decimal(new_points)}
+        response_data = {
+            **rating_item,
+            "mutual_status": rating_status,
+            "message": "Rating submitted successfully"
+        }
+
+        # If both users have now rated each other, award points
+        if rating_status["both_completed"]:
+            # Get both ratings
+            poster_rating = rating_status["poster_rating"]
+            doer_rating = rating_status["doer_rating"]
+            
+            # Award points to both users
+            points_result = mutual_rating.award_points_after_mutual_rating(
+                poster_id, doer_id, poster_rating, doer_rating
             )
-            logger.info(f"Awarded {payload.rating} points to user {payload.to_user_id}. New balance: {new_points}")
+            
+            # Update both rating records to mark mutual completion
+            for rating_id in [poster_rating["rating_id"], doer_rating["rating_id"]]:
+                rating_table.update_item(
+                    Key={"rating_id": rating_id},
+                    UpdateExpression="SET mutual_rating_completed = :true, points_awarded = :points",
+                    ExpressionAttributeValues={
+                        ":true": True,
+                        ":points": poster_rating["rating"] if rating_id == poster_rating["rating_id"] else doer_rating["rating"]
+                    }
+                )
+            
+            response_data.update({
+                "mutual_rating_completed": True,
+                "points_awarded": points_result,
+                "message": "🎉 Mutual rating completed! Points have been awarded to both users."
+            })
+            
+            logger.info(f"Mutual rating completed for task {payload.task_id}. Points awarded: {points_result}")
         else:
-            logger.warning(f"Rated user not found for ID: {payload.to_user_id}")
+            waiting_for = "doer" if not rating_status["doer_rated_poster"] and user_id == poster_id else "poster"
+            response_data["message"] = f"Rating submitted! Waiting for the {waiting_for} to rate you back before points are awarded."
+
+        return response_data
 
     except Exception as e:
-        print("Error saving rating:", e)
+        logger.error(f"Error creating rating: {str(e)}")
         raise HTTPException(status_code=500, detail="Database error while creating rating.")
 
-    # ✅ Mark the task as completed
+@router.get("/mutual-status/{task_id}", response_model=Dict[str, Any])
+async def get_mutual_rating_status(
+    task_id: str,
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Get the mutual rating status for a specific task
+    Shows what ratings are pending/completed
+    """
+    await validate_user_exists(user_id, "check rating status")
+    
     try:
-         # Update task status locally
-   # Set final completed status + required fields UPDATE UPDATE UPDATE2
-        task["status"] = "completed"
-        task["completed_by"] = user_id                 # Poster (rating the task)
-        task["completed_at"] = datetime.utcnow().isoformat()
-
-        # Optional safety: ensure doer field is set
-        task["doer"] = task.get("accepted_by")
-
-        # Save updated completed task
-        task_table.put_item(Item=task)
-
-        # Delete old "accepted" version (same task_id but status='accepted')
-        task_table.delete_item(Key={"task_id": payload.task_id, "status": "accepted"})
+        task = get_latest_task_status(task_id.strip())
+        
+        if not task:
+            raise HTTPException(status_code=404, detail="Task not found.")
+        
+        if task.get("status") != "completed":
+            raise HTTPException(
+                status_code=400,
+                detail="Can only check rating status for completed tasks."
+            )
+        
+        poster_id, doer_id = mutual_rating.get_rating_participants(task)
+        
+        # Ensure user is involved in the task
+        if user_id not in [poster_id, doer_id]:
+            raise HTTPException(
+                status_code=403,
+                detail="You can only check rating status for tasks you were involved in."
+            )
+        
+        rating_status = mutual_rating.check_mutual_rating_status(task_id, poster_id, doer_id)
+        
+        # Add user-friendly information
+        user_role = "poster" if user_id == poster_id else "doer"
+        other_user_id = doer_id if user_id == poster_id else poster_id
+        other_role = "doer" if user_id == poster_id else "poster"
+        
+        # Get other user's name
+        other_user = user_table.get_item(Key={"id": other_user_id}).get("Item", {})
+        other_user_name = other_user.get("full_name", "Unknown User")
+        
+        user_has_rated = (user_id == poster_id and rating_status["poster_rated_doer"]) or \
+                        (user_id == doer_id and rating_status["doer_rated_poster"])
+        other_has_rated = (user_id == poster_id and rating_status["doer_rated_poster"]) or \
+                         (user_id == doer_id and rating_status["poster_rated_doer"])
+        
+        return {
+            "task_id": task_id,
+            "task_title": task.get("title", ""),
+            "your_role": user_role,
+            "other_user": {
+                "id": other_user_id,
+                "name": other_user_name,
+                "role": other_role
+            },
+            "rating_status": {
+                "you_rated_them": user_has_rated,
+                "they_rated_you": other_has_rated,
+                "mutual_completed": rating_status["both_completed"]
+            },
+            "your_rating": rating_status["poster_rating"] if user_id == poster_id else rating_status["doer_rating"],
+            "their_rating": rating_status["doer_rating"] if user_id == poster_id else rating_status["poster_rating"],
+            "next_action": "Wait for them to rate you" if user_has_rated and not other_has_rated 
+                          else "Rate them to complete mutual rating" if not user_has_rated 
+                          else "Mutual rating completed! 🎉" if rating_status["both_completed"]
+                          else "Unknown status"
+        }
+        
+    except HTTPException:
+        raise
     except Exception as e:
-        print("Error updating task status:", e)
-        # Optional: rollback rating creation if needed
-        raise HTTPException(status_code=500, detail="Task status update failed after rating.")
+        logger.error(f"Error getting mutual rating status: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Error retrieving rating status. Please try again."
+        )
 
-    return {
-    **rating_item,
-    "new_points": new_points  # 👈 Inject updated points UPDATE UPDATE UPDATE
-    }
+@router.get("/pending", response_model=Dict[str, Any])
+async def get_pending_ratings(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(10, ge=1, le=100, description="Number of pending ratings to return")
+):
+    """
+    Get tasks that require rating from the current user
+    Shows tasks where mutual rating is incomplete
+    """
+    await validate_user_exists(user_id, "view pending ratings")
+    
+    try:
+        # Get all completed tasks where user was involved
+        filter_expr = (
+            Attr("status").eq("completed") &
+            (Attr("posted_by").eq(user_id) | Attr("accepted_by").eq(user_id) | Attr("doer").eq(user_id)) &
+            Attr("deleted").not_exists()
+        )
+        
+        response = task_table.scan(FilterExpression=filter_expr, Limit=limit * 2)  # Get more to filter
+        completed_tasks = response.get("Items", [])
+        
+        pending_ratings = []
+        
+        for task in completed_tasks:
+            try:
+                poster_id, doer_id = mutual_rating.get_rating_participants(task)
+                
+                # Skip if user is not a participant
+                if user_id not in [poster_id, doer_id]:
+                    continue
+                
+                rating_status = mutual_rating.check_mutual_rating_status(
+                    task["task_id"], poster_id, doer_id
+                )
+                
+                # Check if user still needs to rate
+                user_needs_to_rate = False
+                if user_id == poster_id and not rating_status["poster_rated_doer"]:
+                    user_needs_to_rate = True
+                elif user_id == doer_id and not rating_status["doer_rated_poster"]:
+                    user_needs_to_rate = True
+                
+                if user_needs_to_rate:
+                    other_user_id = doer_id if user_id == poster_id else poster_id
+                    other_user = user_table.get_item(Key={"id": other_user_id}).get("Item", {})
+                    
+                    pending_ratings.append({
+                        "task_id": task["task_id"],
+                        "task_title": task.get("title", ""),
+                        "completed_at": task.get("completed_at"),
+                        "other_user": {
+                            "id": other_user_id,
+                            "name": other_user.get("full_name", "Unknown User"),
+                            "role": "doer" if user_id == poster_id else "poster"
+                        },
+                        "your_role": "poster" if user_id == poster_id else "doer",
+                        "they_rated_you": rating_status["doer_rated_poster"] if user_id == poster_id else rating_status["poster_rated_doer"]
+                    })
+                    
+            except Exception as e:
+                logger.warning(f"Error processing task {task.get('task_id')} for pending ratings: {str(e)}")
+                continue
+        
+        # Sort by completion date (most recent first)
+        pending_ratings.sort(
+            key=lambda x: x.get("completed_at", ""), 
+            reverse=True
+        )
+        
+        # Limit results
+        pending_ratings = pending_ratings[:limit]
+        
+        return {
+            "pending_ratings": pending_ratings,
+            "count": len(pending_ratings),
+            "message": f"You have {len(pending_ratings)} pending ratings" if pending_ratings else "No pending ratings! You're all caught up."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error getting pending ratings: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Error retrieving pending ratings. Please try again."
+        )
 
-# GET RATING FOR USER
 @router.get("/user/{user_id}", response_model=Dict[str, Any])
 async def get_ratings_for_user(
     user_id: str,
@@ -500,28 +658,20 @@ async def get_ratings_for_user(
     page_token: Optional[str] = Query(None, description="Token for pagination"),
     include_flagged: bool = Query(False, description="Include flagged ratings (admin only)")
 ):
-    """
-    Get all ratings for a specific user with enhanced filtering and pagination
-    """
+    """Get all ratings for a specific user with enhanced filtering and pagination"""
    
-    # Input validation
     if not user_id or not user_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="User ID cannot be empty."
-        )
+        raise HTTPException(status_code=400, detail="User ID cannot be empty.")
    
-    # Validate current user exists
     await validate_user_exists(current_user_id, "view ratings")
-   
-    # Validate target user exists
     await validate_user_exists(user_id, "have ratings")
    
     try:
-        # Build filter expression
-        filter_expr = Attr("to_user_id").eq(user_id.strip())
+        filter_expr = (
+            Attr("to_user_id").eq(user_id.strip()) &
+            Attr("mutual_rating_completed").eq(True)  # Only show completed mutual ratings
+        )
        
-        # Exclude flagged ratings unless specifically requested
         if not include_flagged:
             filter_expr = filter_expr & (
                 Attr("is_flagged").not_exists() |
@@ -548,12 +698,10 @@ async def get_ratings_for_user(
             avg_rating = 0.0
             rating_distribution = {i: 0 for i in range(1, 6)}
        
-        # Generate next page token
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
        
-        # Transform items to match RatingOut model
         ratings_out = []
         for item in items:
             ratings_out.append(RatingOut(
@@ -567,7 +715,9 @@ async def get_ratings_for_user(
                 is_flagged=item.get("is_flagged", False),
                 flag_reason=item.get("flag_reason"),
                 flagged_by=item.get("flagged_by"),
-                flagged_at=item.get("flagged_at")
+                flagged_at=item.get("flagged_at"),
+                points_awarded=item.get("points_awarded", 0),
+                mutual_rating_completed=item.get("mutual_rating_completed", False)
             ))
        
         logger.info(f"Retrieved {len(items)} ratings for user {user_id}")
@@ -582,18 +732,11 @@ async def get_ratings_for_user(
             },
             "next_page_token": next_token,
             "has_more": next_token is not None,
-            "message": f"Found {len(items)} ratings" if items else "No ratings found for this user"
+            "message": f"Found {len(items)} completed mutual ratings" if items else "No completed ratings found for this user"
         }
        
     except HTTPException:
         raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error fetching ratings for user {user_id}: {error_code}")
-        raise HTTPException(
-            status_code=500,
-            detail="Database error occurred while retrieving ratings. Please try again."
-        )
     except Exception as e:
         logger.error(f"Unexpected error fetching ratings for user {user_id}: {str(e)}")
         raise HTTPException(
@@ -601,22 +744,40 @@ async def get_ratings_for_user(
             detail="An unexpected error occurred while retrieving ratings. Please try again later."
         )
 
-# GET MY GIVEN RATINGS
+@router.get("/my/received", response_model=Dict[str, Any])
+async def get_my_received_ratings(
+    user_id: str = Depends(get_current_user_id),
+    limit: int = Query(10, ge=1, le=100, description="Number of ratings to return (1-100)"),
+    page_token: Optional[str] = Query(None, description="Token for pagination")
+):
+    """Get ratings received by the current user with statistics"""
+   
+    await validate_user_exists(user_id, "view your received ratings")
+   
+    # Reuse the existing endpoint logic
+    return await get_ratings_for_user(
+        user_id=user_id,
+        current_user_id=user_id,
+        limit=limit,
+        page_token=page_token,
+        include_flagged=False
+    )
+
 @router.get("/my/given", response_model=Dict[str, Any])
 async def get_my_given_ratings(
     user_id: str = Depends(get_current_user_id),
     limit: int = Query(10, ge=1, le=100, description="Number of ratings to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
 ):
-    """
-    Get ratings given by the current user with pagination
-    """
+    """Get ratings given by the current user with pagination"""
    
-    # Validate user exists
     await validate_user_exists(user_id, "view your given ratings")
    
     try:
-        filter_expr = Attr("from_user_id").eq(user_id)
+        filter_expr = (
+            Attr("from_user_id").eq(user_id) &
+            Attr("mutual_rating_completed").eq(True)  # Only completed mutual ratings
+        )
        
         scan_params = {
             "FilterExpression": filter_expr,
@@ -629,12 +790,10 @@ async def get_my_given_ratings(
         response = rating_table.scan(**scan_params)
         items = response.get("Items", [])
        
-        # Generate next page token
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
        
-        # Transform items to match RatingOut model
         ratings_out = []
         for item in items:
             ratings_out.append(RatingOut(
@@ -648,7 +807,9 @@ async def get_my_given_ratings(
                 is_flagged=item.get("is_flagged", False),
                 flag_reason=item.get("flag_reason"),
                 flagged_by=item.get("flagged_by"),
-                flagged_at=item.get("flagged_at")
+                flagged_at=item.get("flagged_at"),
+                points_awarded=item.get("points_awarded", 0),
+                mutual_rating_completed=item.get("mutual_rating_completed", False)
             ))
        
         logger.info(f"Retrieved {len(items)} given ratings for user {user_id}")
@@ -658,18 +819,11 @@ async def get_my_given_ratings(
             "count": len(items),
             "next_page_token": next_token,
             "has_more": next_token is not None,
-            "message": f"Found {len(items)} ratings you have given" if items else "You haven't given any ratings yet"
+            "message": f"Found {len(items)} ratings you have given" if items else "You haven't given any completed mutual ratings yet"
         }
        
     except HTTPException:
         raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error fetching given ratings for user {user_id}: {error_code}")
-        raise HTTPException(
-            status_code=500,
-            detail="Database error occurred while retrieving your given ratings. Please try again."
-        )
     except Exception as e:
         logger.error(f"Unexpected error fetching given ratings for user {user_id}: {str(e)}")
         raise HTTPException(
@@ -677,46 +831,16 @@ async def get_my_given_ratings(
             detail="An unexpected error occurred while retrieving your ratings. Please try again later."
         )
 
-#GET MY RECEIVED RATINGS
-@router.get("/my/received", response_model=Dict[str, Any])
-async def get_my_received_ratings(
-    user_id: str = Depends(get_current_user_id),
-    limit: int = Query(10, ge=1, le=100, description="Number of ratings to return (1-100)"),
-    page_token: Optional[str] = Query(None, description="Token for pagination")
-):
-    """
-    Get ratings received by the current user with statistics
-    """
-   
-    # Validate user exists
-    await validate_user_exists(user_id, "view your received ratings")
-   
-    # Reuse the existing endpoint logic
-    return await get_ratings_for_user(
-        user_id=user_id,
-        current_user_id=user_id,
-        limit=limit,
-        page_token=page_token,
-        include_flagged=False
-    )
-
-#FLAG RATING
 @router.post("/{rating_id}/flag", response_model=Dict[str, str])
 async def flag_rating(
     rating_id: str,
     flag_reason: str = Query(..., min_length=10, max_length=500, description="Reason for flagging this rating"),
     user_id: str = Depends(get_current_user_id)
 ):
-    """
-    Flag a rating as inappropriate with comprehensive validation
-    """
+    """Flag a rating as inappropriate with comprehensive validation"""
    
-    # Input validation
     if not rating_id or not rating_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Rating ID cannot be empty."
-        )
+        raise HTTPException(status_code=400, detail="Rating ID cannot be empty.")
    
     if not flag_reason or len(flag_reason.strip()) < 10:
         raise HTTPException(
@@ -724,36 +848,28 @@ async def flag_rating(
             detail="Flag reason must be at least 10 characters long and explain why you're flagging this rating."
         )
    
-    # Validate user exists
     await validate_user_exists(user_id, "flag ratings")
    
     try:
-        # Get the rating
         response = rating_table.get_item(Key={"rating_id": rating_id.strip()})
        
         if "Item" not in response:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Rating with ID '{rating_id}' does not exist."
-            )
+            raise HTTPException(status_code=404, detail=f"Rating with ID '{rating_id}' does not exist.")
        
         rating = response["Item"]
        
-        # Check if already flagged
         if rating.get("is_flagged", False):
             raise HTTPException(
                 status_code=409,
                 detail="This rating has already been flagged and is under review."
             )
        
-        # Prevent users from flagging their own ratings
         if rating.get("from_user_id") == user_id:
             raise HTTPException(
                 status_code=403,
                 detail="You cannot flag your own ratings. If you want to modify your rating, please contact support."
             )
        
-        # Update the rating with flag information
         current_time = datetime.utcnow().isoformat()
        
         rating_table.update_item(
@@ -777,296 +893,179 @@ async def flag_rating(
        
     except HTTPException:
         raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error flagging rating {rating_id}: {error_code}")
-        raise HTTPException(
-            status_code=500,
-            detail="Database error occurred while flagging rating. Please try again."
-        )
     except Exception as e:
-        logger.error(f"Unexpected error flagging rating {rating_id}: {str(e)}")
+        logger.error(f"Error flagging rating {rating_id}: {str(e)}")
         raise HTTPException(
             status_code=500,
             detail="An unexpected error occurred while flagging the rating. Please try again later."
         )
 
-# GET ALL RATINGS WITH ADVANCED FILTERING
-@router.get("/", response_model=Dict[str, Any])
-async def get_all_ratings(
+@router.get("/analytics/mutual", response_model=Dict[str, Any])
+async def get_mutual_rating_analytics(
     user_id: str = Depends(get_current_user_id),
-    limit: int = Query(10, ge=1, le=100, description="Number of ratings to return (1-100)"),
-    page_token: Optional[str] = Query(None, description="Token for pagination"),
-    search: Optional[str] = Query(None, min_length=1, max_length=100, description="Search by user name or task title"),
-    rating_filter: Optional[int] = Query(None, ge=1, le=5, description="Filter by rating value (1-5)"),
-    sort_by: Optional[str] = Query("newest", regex="^(newest|oldest|highest|lowest)$", description="Sort order"),
-    date_from: Optional[str] = Query(None, description="Filter ratings from date (ISO format)"),
-    date_to: Optional[str] = Query(None, description="Filter ratings to date (ISO format)")
+    days: int = Query(30, ge=1, le=90, description="Number of days to analyze")
 ):
     """
-    Get all ratings with advanced filtering, searching, and sorting capabilities
-    Required for the ratings dashboard functionality
+    Get analytics on mutual rating completion rates and user engagement
     """
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "view ratings")
+    await validate_user_exists(user_id, "view rating analytics")
     
     try:
-        # Build base filter expression
-        filter_expr = Attr("to_user_id").exists()  # Get all ratings
+        # Get all ratings from the specified period
+        cutoff_date = datetime.utcnow().timestamp() - (days * 24 * 60 * 60)
+        cutoff_iso = datetime.fromtimestamp(cutoff_date).isoformat()
         
-        # Apply rating filter
-        if rating_filter is not None:
-            filter_expr = filter_expr & Attr("rating").eq(rating_filter)
-        
-        # Apply date filters
-        if date_from:
-            filter_expr = filter_expr & Attr("timestamp").gte(date_from)
-        if date_to:
-            filter_expr = filter_expr & Attr("timestamp").lte(date_to)
-        
-        # Exclude flagged ratings
-        filter_expr = filter_expr & (
-            Attr("is_flagged").not_exists() |
-            Attr("is_flagged").eq(False)
+        response = rating_table.scan(
+            FilterExpression=Attr("timestamp").gte(cutoff_iso)
         )
+        all_ratings = response.get("Items", [])
         
-        scan_params = {
-            "FilterExpression": filter_expr,
-            "Limit": limit * 3  # Get more items for search filtering
-        }
+        # Calculate mutual rating statistics
+        completed_mutual = sum(1 for r in all_ratings if r.get("mutual_rating_completed", False))
+        total_ratings = len(all_ratings)
+        completion_rate = (completed_mutual / max(total_ratings, 1)) * 100
         
-        if page_token:
-            scan_params["ExclusiveStartKey"] = decode_pagination_token(page_token)
+        # Calculate points distribution
+        points_awarded = [r.get("points_awarded", 0) for r in all_ratings if r.get("points_awarded", 0) > 0]
+        total_points_awarded = sum(points_awarded)
+        avg_points_per_rating = sum(points_awarded) / max(len(points_awarded), 1)
         
-        response = rating_table.scan(**scan_params)
-        items = response.get("Items", [])
+        # Rating distribution
+        rating_values = [r["rating"] for r in all_ratings if r.get("mutual_rating_completed")]
+        rating_distribution = {i: rating_values.count(i) for i in range(1, 6)}
         
-        # Apply search filter if provided
-        if search and items:
-            search_lower = search.lower()
-            filtered_items = []
-            
-            for item in items:
-                # Get user info for search
-                try:
-                    user_response = user_table.get_item(Key={"id": item["to_user_id"]})
-                    user_data = user_response.get("Item", {})
-                    user_name = user_data.get("full_name", "").lower()
-                    
-                    # Get task info for search
-                    task_response = task_table.query(
-                        KeyConditionExpression=Key("task_id").eq(item["task_id"]),
-                        Limit=1
-                    )
-                    task_items = task_response.get("Items", [])
-                    task_title = task_items[0].get("title", "").lower() if task_items else ""
-                    
-                    # Check if search term matches user name or task title
-                    if (search_lower in user_name or 
-                        search_lower in task_title or 
-                        search_lower in item.get("comment", "").lower()):
-                        filtered_items.append(item)
-                        
-                except Exception as e:
-                    logger.warning(f"Error during search filtering for rating {item.get('rating_id')}: {str(e)}")
-                    # Include item if we can't filter it
-                    filtered_items.append(item)
-            
-            items = filtered_items
-        
-        # Apply sorting
-        if items:
-            if sort_by == "newest":
-                items.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
-            elif sort_by == "oldest":
-                items.sort(key=lambda x: x.get("timestamp", ""))
-            elif sort_by == "highest":
-                items.sort(key=lambda x: x.get("rating", 0), reverse=True)
-            elif sort_by == "lowest":
-                items.sort(key=lambda x: x.get("rating", 0))
-        
-        # Limit final results
-        items = items[:limit]
-        
-        # Generate next page token
-        next_token = None
-        if "LastEvaluatedKey" in response and len(items) == limit:
-            next_token = encode_pagination_token(response["LastEvaluatedKey"])
-        
-        # Transform items to match RatingOut model and enrich with user/task data
-        enriched_ratings = []
-        for item in items:
-            try:
-                # Get user info
-                user_response = user_table.get_item(Key={"id": item["to_user_id"]})
-                user_data = user_response.get("Item", {})
-                
-                # Get task info
-                task_response = task_table.query(
-                    KeyConditionExpression=Key("task_id").eq(item["task_id"]),
-                    Limit=1
-                )
-                task_items = task_response.get("Items", [])
-                task_data = task_items[0] if task_items else {}
-                
-                rating_out = {
-                    "rating_id": item["rating_id"],
-                    "from_user_id": item["from_user_id"],
-                    "to_user_id": item["to_user_id"],
-                    "task_id": item["task_id"],
-                    "rating": item["rating"],
-                    "comment": item.get("comment"),
-                    "timestamp": item["timestamp"],
-                    "is_flagged": item.get("is_flagged", False),
-                    # Enriched data
-                    "to_user_name": user_data.get("full_name", "Unknown User"),
-                    "task_title": task_data.get("title", "Unknown Task"),
-                    "task_description": task_data.get("description", "")
-                }
-                enriched_ratings.append(rating_out)
-                
-            except Exception as e:
-                logger.warning(f"Error enriching rating {item.get('rating_id')}: {str(e)}")
-                # Include basic rating data even if enrichment fails
-                enriched_ratings.append(RatingOut(
-                    rating_id=item["rating_id"],
-                    from_user_id=item["from_user_id"],
-                    to_user_id=item["to_user_id"],
-                    task_id=item["task_id"],
-                    rating=item["rating"],
-                    comment=item.get("comment"),
-                    timestamp=item["timestamp"],
-                    is_flagged=item.get("is_flagged", False)
-                ))
-        
-        logger.info(f"Retrieved {len(enriched_ratings)} filtered ratings")
+        # User engagement metrics
+        unique_raters = len(set(r["from_user_id"] for r in all_ratings))
+        unique_rated = len(set(r["to_user_id"] for r in all_ratings))
         
         return {
-            "ratings": enriched_ratings,
-            "count": len(enriched_ratings),
-            "next_page_token": next_token,
-            "has_more": next_token is not None,
-            "filters_applied": {
-                "search": search,
-                "rating_filter": rating_filter,
-                "sort_by": sort_by,
-                "date_from": date_from,
-                "date_to": date_to
+            "period_days": days,
+            "total_ratings": total_ratings,
+            "completed_mutual_ratings": completed_mutual,
+            "mutual_completion_rate": round(completion_rate, 2),
+            "points_statistics": {
+                "total_points_awarded": total_points_awarded,
+                "average_points_per_rating": round(avg_points_per_rating, 2),
+                "points_distribution": dict(Counter(points_awarded))
             },
-            "message": f"Found {len(enriched_ratings)} ratings" if enriched_ratings else "No ratings found matching your criteria"
+            "rating_distribution": rating_distribution,
+            "engagement_metrics": {
+                "unique_users_giving_ratings": unique_raters,
+                "unique_users_receiving_ratings": unique_rated,
+                "average_ratings_per_user": round(total_ratings / max(unique_raters, 1), 2)
+            },
+            "average_rating": round(sum(rating_values) / max(len(rating_values), 1), 2),
+            "generated_at": datetime.utcnow().isoformat()
         }
         
-    except HTTPException:
-        raise
     except Exception as e:
-        logger.error(f"Unexpected error getting all ratings: {str(e)}")
+        logger.error(f"Error generating mutual rating analytics: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail="An unexpected error occurred while retrieving ratings. Please try again later."
+            detail="Error generating analytics. Please try again."
         )
 
-
-# EXPORT RATINGS
-@router.get("/export", response_model=Dict[str, Any])
-async def export_ratings(
+@router.get("/leaderboard", response_model=Dict[str, Any])
+async def get_rating_leaderboard(
     user_id: str = Depends(get_current_user_id),
-    format: str = Query("csv", regex="^(csv|json)$", description="Export format (csv or json)"),
-    filter_type: str = Query("received", regex="^(received|given|all)$", description="Which ratings to export")
+    limit: int = Query(20, ge=5, le=100, description="Number of users to return in leaderboard")
 ):
     """
-    Export ratings data in CSV or JSON format
+    Get leaderboard of users with highest average ratings and points
+    Only includes users with completed mutual ratings
     """
-    
-    # Validate user exists
-    await validate_user_exists(user_id, "export rating data")
+    await validate_user_exists(user_id, "view leaderboard")
     
     try:
-        # Build filter expression based on filter_type
-        if filter_type == "received":
-            filter_expr = Attr("to_user_id").eq(user_id)
-        elif filter_type == "given":
-            filter_expr = Attr("from_user_id").eq(user_id)
-        else:  # all
-            filter_expr = Attr("rating_id").exists()
-        
-        # Exclude flagged ratings
-        filter_expr = filter_expr & (
-            Attr("is_flagged").not_exists() |
-            Attr("is_flagged").eq(False)
+        # Get all completed mutual ratings
+        response = rating_table.scan(
+            FilterExpression=Attr("mutual_rating_completed").eq(True)
         )
+        completed_ratings = response.get("Items", [])
         
-        response = rating_table.scan(FilterExpression=filter_expr)
-        items = response.get("Items", [])
+        # Calculate user statistics
+        user_stats = {}
         
-        # Enrich with user and task data
-        export_data = []
-        for item in items:
-            try:
-                # Get user info
-                to_user_response = user_table.get_item(Key={"id": item["to_user_id"]})
-                to_user_data = to_user_response.get("Item", {})
-                
-                from_user_response = user_table.get_item(Key={"id": item["from_user_id"]})
-                from_user_data = from_user_response.get("Item", {})
-                
-                # Get task info
-                task_response = task_table.query(
-                    KeyConditionExpression=Key("task_id").eq(item["task_id"]),
-                    Limit=1
-                )
-                task_items = task_response.get("Items", [])
-                task_data = task_items[0] if task_items else {}
-                
-                export_item = {
-                    "rating_id": item["rating_id"],
-                    "from_user_name": from_user_data.get("full_name", "Unknown"),
-                    "to_user_name": to_user_data.get("full_name", "Unknown"),
-                    "task_title": task_data.get("title", "Unknown Task"),
-                    "rating": item["rating"],
-                    "comment": item.get("comment", ""),
-                    "timestamp": item["timestamp"],
-                    "task_id": item["task_id"]
+        for rating in completed_ratings:
+            to_user = rating["to_user_id"]
+            rating_value = rating["rating"]
+            points = rating.get("points_awarded", rating_value)
+            
+            if to_user not in user_stats:
+                user_stats[to_user] = {
+                    "user_id": to_user,
+                    "total_ratings": 0,
+                    "total_points": 0,
+                    "ratings_sum": 0,
+                    "ratings": []
                 }
-                export_data.append(export_item)
+            
+            user_stats[to_user]["total_ratings"] += 1
+            user_stats[to_user]["total_points"] += points
+            user_stats[to_user]["ratings_sum"] += rating_value
+            user_stats[to_user]["ratings"].append(rating_value)
+        
+        # Calculate averages and enrich with user data
+        leaderboard = []
+        
+        for user_id_key, stats in user_stats.items():
+            if stats["total_ratings"] < 3:  # Minimum 3 ratings to appear on leaderboard
+                continue
                 
-            except Exception as e:
-                logger.warning(f"Error enriching export data for rating {item.get('rating_id')}: {str(e)}")
-                # Include basic data even if enrichment fails
-                export_data.append({
-                    "rating_id": item["rating_id"],
-                    "from_user_id": item["from_user_id"],
-                    "to_user_id": item["to_user_id"],
-                    "task_id": item["task_id"],
-                    "rating": item["rating"],
-                    "comment": item.get("comment", ""),
-                    "timestamp": item["timestamp"]
-                })
+            # Get user details
+            user_response = user_table.get_item(Key={"id": user_id_key})
+            user_data = user_response.get("Item", {})
+            
+            if not user_data:
+                continue
+                
+            avg_rating = stats["ratings_sum"] / stats["total_ratings"]
+            
+            leaderboard_entry = {
+                "user_id": user_id_key,
+                "name": user_data.get("full_name", "Unknown User"),
+                "avatar": user_data.get("avatar_url", ""),
+                "total_ratings": stats["total_ratings"],
+                "average_rating": round(avg_rating, 2),
+                "total_points_from_ratings": stats["total_points"],
+                "current_total_points": int(user_data.get("points", 0)),
+                "rating_distribution": {i: stats["ratings"].count(i) for i in range(1, 6)},
+                "consistency_score": round(1 - (len(set(stats["ratings"])) - 1) / 4, 2)  # Consistency metric
+            }
+            
+            leaderboard.append(leaderboard_entry)
         
-        # Sort by timestamp (newest first)
-        export_data.sort(key=lambda x: x.get("timestamp", ""), reverse=True)
+        # Sort by average rating, then by total ratings
+        leaderboard.sort(key=lambda x: (x["average_rating"], x["total_ratings"]), reverse=True)
+        leaderboard = leaderboard[:limit]
         
-        logger.info(f"Exported {len(export_data)} ratings for user {user_id} in {format} format")
+        # Add rank
+        for i, entry in enumerate(leaderboard):
+            entry["rank"] = i + 1
+        
+        # Find current user's position
+        current_user_rank = None
+        for entry in leaderboard:
+            if entry["user_id"] == user_id:
+                current_user_rank = entry["rank"]
+                break
         
         return {
-            "data": export_data,
-            "count": len(export_data),
-            "format": format,
-            "filter_type": filter_type,
-            "exported_at": datetime.utcnow().isoformat(),
-            "message": f"Successfully exported {len(export_data)} ratings in {format} format"
+            "leaderboard": leaderboard,
+            "your_rank": current_user_rank,
+            "total_qualified_users": len(leaderboard),
+            "minimum_ratings_required": 3,
+            "last_updated": datetime.utcnow().isoformat(),
+            "message": f"Top {len(leaderboard)} users with highest average ratings"
         }
         
-    except HTTPException:
-        raise
     except Exception as e:
-        logger.error(f"Error exporting ratings: {str(e)}")
+        logger.error(f"Error generating rating leaderboard: {str(e)}")
         raise HTTPException(
             status_code=500,
-            detail="An unexpected error occurred while exporting ratings. Please try again later."
+            detail="Error generating leaderboard. Please try again."
         )
 
-#RATINGS FOR TASK
 @router.get("/task/{task_id}", response_model=Dict[str, Any])
 async def get_ratings_for_task(
     task_id: str,
@@ -1074,22 +1073,14 @@ async def get_ratings_for_task(
     limit: int = Query(10, ge=1, le=100, description="Number of ratings to return (1-100)"),
     page_token: Optional[str] = Query(None, description="Token for pagination")
 ):
-    """
-    Get all ratings for a specific task with user involvement validation
-    """
+    """Get all ratings for a specific task with user involvement validation"""
    
-    # Input validation
     if not task_id or not task_id.strip():
-        raise HTTPException(
-            status_code=400,
-            detail="Task ID cannot be empty."
-        )
+        raise HTTPException(status_code=400, detail="Task ID cannot be empty.")
    
-    # Validate user exists
     await validate_user_exists(user_id, "view task ratings")
    
     try:
-        # Get complete task data using the same logic as task.py
         task = get_latest_task_status(task_id.strip())
        
         if not task:
@@ -1098,22 +1089,20 @@ async def get_ratings_for_task(
                 detail=f"Task with ID '{task_id}' does not exist or has been deleted."
             )
        
-        posted_by = task.get("posted_by")
-        completed_by = task.get("completed_by")
-        accepted_by = task.get("accepted_by")
-       
-        # Get all users involved in the task
-        involved_users = set(filter(None, [posted_by, completed_by, accepted_by]))
+        poster_id, doer_id = mutual_rating.get_rating_participants(task)
        
         # Only users involved in the task can see its ratings
-        if user_id not in involved_users:
+        if user_id not in [poster_id, doer_id]:
             raise HTTPException(
                 status_code=403,
                 detail="You can only view ratings for tasks you were involved in."
             )
        
-        # Get ratings for this task
-        filter_expr = Attr("task_id").eq(task_id.strip())
+        # Get ratings for this task (only completed mutual ratings)
+        filter_expr = (
+            Attr("task_id").eq(task_id.strip()) &
+            Attr("mutual_rating_completed").eq(True)
+        )
        
         scan_params = {
             "FilterExpression": filter_expr,
@@ -1126,12 +1115,10 @@ async def get_ratings_for_task(
         response = rating_table.scan(**scan_params)
         items = response.get("Items", [])
        
-        # Generate next page token
         next_token = None
         if "LastEvaluatedKey" in response:
             next_token = encode_pagination_token(response["LastEvaluatedKey"])
        
-        # Transform items to match RatingOut model
         ratings_out = []
         for item in items:
             ratings_out.append(RatingOut(
@@ -1142,7 +1129,9 @@ async def get_ratings_for_task(
                 rating=item["rating"],
                 comment=item.get("comment"),
                 timestamp=item["timestamp"],
-                is_flagged=item.get("is_flagged", False)
+                is_flagged=item.get("is_flagged", False),
+                points_awarded=item.get("points_awarded", 0),
+                mutual_rating_completed=item.get("mutual_rating_completed", False)
             ))
        
         logger.info(f"Retrieved {len(items)} ratings for task {task_id}")
@@ -1154,27 +1143,106 @@ async def get_ratings_for_task(
                 "task_id": task_id,
                 "title": task.get("title", ""),
                 "status": task.get("status", ""),
-                "posted_by": posted_by,
-                "completed_by": completed_by,
-                "accepted_by": accepted_by
+                "posted_by": poster_id,
+                "doer": doer_id
             },
             "next_page_token": next_token,
             "has_more": next_token is not None,
-            "message": f"Found {len(items)} ratings for this task" if items else "No ratings found for this task"
+            "message": f"Found {len(items)} mutual ratings for this task" if items else "No completed mutual ratings found for this task"
         }
        
     except HTTPException:
         raise
-    except ClientError as e:
-        error_code = e.response['Error']['Code']
-        logger.error(f"DynamoDB error fetching ratings for task {task_id}: {error_code}")
-        raise HTTPException(
-            status_code=500,
-            detail="Database error occurred while retrieving task ratings. Please try again."
-        )
     except Exception as e:
         logger.error(f"Unexpected error fetching ratings for task {task_id}: {str(e)}")
         raise HTTPException(
             status_code=500,
             detail="An unexpected error occurred while retrieving task ratings. Please try again later."
+        )
+
+@router.post("/complete-task-with-rating/{task_id}", response_model=Dict[str, Any])
+async def complete_task_with_rating(
+    task_id: str,
+    rating_data: RatingCreate,
+    user_id: str = Depends(get_current_user_id)
+):
+    """
+    Complete a task and immediately provide rating
+    This endpoint bridges task completion with the rating system
+    """
+    await validate_user_exists(user_id, "complete task with rating")
+    
+    try:
+        # First, get the task and validate it can be completed
+        task = get_latest_task_status(task_id.strip())
+        
+        if not task:
+            raise HTTPException(status_code=404, detail="Task not found.")
+        
+        # Validate user can complete this task (must be poster)
+        if task.get("posted_by") != user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Only the task creator can complete the task."
+            )
+        
+        if task.get("status") != "accepted":
+            raise HTTPException(
+                status_code=400,
+                detail=f"Task must be in 'accepted' status to be completed. Current status: {task.get('status')}"
+            )
+        
+        # Get participants
+        poster_id, doer_id = mutual_rating.get_rating_participants(task)
+        
+        # Validate rating target
+        if rating_data.to_user_id != doer_id:
+            raise HTTPException(
+                status_code=400,
+                detail=f"You can only rate the doer ({doer_id}) for this task."
+            )
+        
+        # Complete the task using helper function
+        completion_data = {
+            "completed_by": user_id,
+            "completed_at": datetime.utcnow().isoformat(),
+            "doer": doer_id
+        }
+        
+        # Complete the task
+        updated_task = update_task_status_helper(task_id, "accepted", "completed", completion_data)
+        
+        # Create the rating
+        rating_item = {
+            "rating_id": str(uuid4()),
+            "from_user_id": user_id,
+            "to_user_id": rating_data.to_user_id,
+            "task_id": task_id,
+            "rating": rating_data.rating,
+            "comment": rating_data.comment,
+            "timestamp": datetime.utcnow().isoformat(),
+            "points_awarded": 0,
+            "mutual_rating_completed": False
+        }
+        
+        rating_table.put_item(Item=rating_item)
+        
+        logger.info(f"Task {task_id} completed and rated by {user_id}")
+        
+        return {
+            "task_completed": True,
+            "rating_created": True,
+            "task_details": updated_task,
+            "rating_details": rating_item,
+            "next_step": f"Waiting for {doer_id} to rate you back to complete mutual rating and award points.",
+            "message": "✅ Task completed and rating submitted! Points will be awarded when the doer rates you back."
+        }
+        
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Error completing task with rating: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Error completing task with rating. Please try again."
         )
