@@ -6655,10 +6655,23 @@ function setupProgramAutocomplete() {
         suggestionsDiv.appendChild(suggestionItem);
       });
 
-      // Make input container relative
-      const container = programInput.parentNode;
-      container.style.position = 'relative';
-      container.appendChild(suggestionsDiv);
+      // Create a wrapper div around the input for proper positioning
+      let inputWrapper = programInput.parentNode.querySelector('.program-input-wrapper');
+      if (!inputWrapper) {
+        inputWrapper = document.createElement('div');
+        inputWrapper.className = 'program-input-wrapper';
+        inputWrapper.style.cssText = `
+          position: relative;
+          display: inline-block;
+          width: 100%;
+        `;
+        
+        // Wrap the input element
+        programInput.parentNode.insertBefore(inputWrapper, programInput);
+        inputWrapper.appendChild(programInput);
+      }
+      
+      inputWrapper.appendChild(suggestionsDiv);
     }
   });
 

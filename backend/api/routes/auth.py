@@ -202,6 +202,8 @@ async def get_current_user_id(
 # AUTHENTICATION ENDPOINTS
 # ================================
 
+# REPLACE the login function in auth.py with this fixed version
+
 @router.post("/login", response_model=LoginResponse)
 async def login_with_email(login_data: LoginRequest):
     """
@@ -210,7 +212,7 @@ async def login_with_email(login_data: LoginRequest):
     This endpoint:
     1. Validates the email format (must be PUP email)
     2. Checks if user exists in database
-    3. Creates a session token
+    3. Creates a session token with ALL user data including PUP fields
     4. Returns user info and session token
     """
     try:
@@ -238,11 +240,12 @@ async def login_with_email(login_data: LoginRequest):
                 detail="Your account has been deactivated. Please contact support."
             )
         
-        # Create session
+        # FIXED: Create session with COMPLETE user data including PUP fields
         session_token = create_session(user_data["id"], user_data)
         
         logger.info(f"User {user_data['id']} logged in successfully with email {email}")
         
+        # FIXED: Return complete user info including PUP fields
         return LoginResponse(
             message="Login successful! Welcome back.",
             user_id=user_data["id"],
@@ -251,7 +254,13 @@ async def login_with_email(login_data: LoginRequest):
                 "full_name": user_data["full_name"],
                 "email": user_data["email"],
                 "skill": user_data.get("skill", ""),
-                "bio": user_data.get("bio", "")
+                "bio": user_data.get("bio", ""),
+                # INCLUDE PUP FIELDS in session
+                "branch": user_data.get("branch"),
+                "program": user_data.get("program"),
+                "year_level": user_data.get("year_level"),
+                "skills_offered": user_data.get("skills_offered", []),
+                "skills_wanted": user_data.get("skills_wanted", [])
             },
             session_token=session_token
         )

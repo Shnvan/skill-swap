@@ -95,7 +95,16 @@ async def validate_user_exists(user_id: str, context: str = "perform this action
                 detail=f"User with ID '{user_id}' does not exist in the system."
             )
         
-        return response["Item"]
+        # DEBUG: Print raw item data to console (temporarily)
+        item = response["Item"]
+        print(f"DEBUG: Retrieved user item for {user_id}:")
+        print(f"  Branch: {item.get('branch', 'NOT_FOUND')}")
+        print(f"  Program: {item.get('program', 'NOT_FOUND')}")
+        print(f"  Year Level: {item.get('year_level', 'NOT_FOUND')}")
+        print(f"  Skills Offered: {item.get('skills_offered', 'NOT_FOUND')}")
+        print(f"  All keys: {list(item.keys())}")
+        
+        return item
         
     except HTTPException:
         raise
@@ -125,10 +134,39 @@ async def check_email_uniqueness(email: str, exclude_user_id: Optional[str] = No
         HTTPException: If email is already in use
     """
     try:
-        decoded = base64.urlsafe_b64decode(token.encode()).decode()
-        return json.loads(decoded)
-    except Exception:
-        return None
+        # Search for users with this email
+        filter_expr = Attr("email").eq(email.lower().strip())
+        
+        # If updating, exclude the current user
+        if exclude_user_id:
+            filter_expr = filter_expr & Attr("id").ne(exclude_user_id)
+        
+        response = user_table.scan(
+            FilterExpression=filter_expr,
+            Limit=1
+        )
+        
+        if response.get("Items"):
+            raise HTTPException(
+                status_code=409,
+                detail=f"Email '{email}' is already registered. Please use a different email address."
+            )
+            
+    except HTTPException:
+        raise
+    except ClientError as e:
+        error_code = e.response['Error']['Code']
+        logger.error(f"DynamoDB error checking email uniqueness: {error_code}")
+        raise HTTPException(
+            status_code=500,
+            detail="Database error occurred while checking email. Please try again."
+        )
+    except Exception as e:
+        logger.error(f"Error checking email uniqueness: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail="Unable to verify email uniqueness. Please try again later."
+        )
 #bagong dagdag to para mafetch yung email and name sa contact details
 def get_user_sync(user_id: str) -> Optional[dict]:
     response = user_table.get_item(Key={"id": user_id})
@@ -145,6 +183,14 @@ async def get_public_user_from_db(user_id: str) -> Optional[PublicUser]:
         email=item.get("email", ""),
         skill=item.get("skill"),
         bio=item.get("bio"),
+        points=item.get("points", 15),
+        
+        # Include PUP-specific fields
+        branch=item.get("branch"),
+        program=item.get("program"),
+        year_level=item.get("year_level"),
+        skills_offered=item.get("skills_offered", []),
+        skills_wanted=item.get("skills_wanted", [])
     )
 #kasama to
 @router.get("/public/{user_id}", response_model=PublicUser)
@@ -610,8 +656,15 @@ def list_users(
             public_users.append(PublicUser(
                 id=item["id"],
                 full_name=item["full_name"],
+                email=item.get("email"),
                 skill=item.get("skill"),
                 bio=item.get("bio"),
+                points=item.get("points", 15),
+                
+                # Include PUP-specific fields for better user discovery
+                branch=item.get("branch"),
+                program=item.get("program"),
+                year_level=item.get("year_level"),
                 skills_offered=item.get("skills_offered", []),
                 skills_wanted=item.get("skills_wanted", [])
             ))
@@ -689,8 +742,15 @@ def search_users(
             public_users.append(PublicUser(
                 id=item["id"],
                 full_name=item["full_name"],
+                email=item.get("email"),
                 skill=item.get("skill"),
                 bio=item.get("bio"),
+                points=item.get("points", 15),
+                
+                # Include PUP-specific fields for better user discovery
+                branch=item.get("branch"),
+                program=item.get("program"),
+                year_level=item.get("year_level"),
                 skills_offered=item.get("skills_offered", []),
                 skills_wanted=item.get("skills_wanted", [])
             ))
@@ -722,25 +782,45 @@ def search_users(
             detail="An unexpected error occurred while searching users. Please try again later."
         )
 
+# REPLACE the get_own_profile function in users.py with this fixed version
+
 @router.get("/me", response_model=UserProfile)
 async def get_own_profile(user_id: str = Depends(get_current_user_id)):
     """
-    Get current user's profile with enhanced error handling
+    Get current user's profile with enhanced error handling and PUP field support
     """
     try:
         user_data = await validate_user_exists(user_id, "access your profile")
         
         logger.info(f"Profile retrieved for user {user_id}")
         
-        return UserProfile(
+        # DEBUG: Print what we get from database
+        print(f"DEBUG: Raw user_data keys: {list(user_data.keys())}")
+        print(f"DEBUG: Branch in DB: {user_data.get('branch', 'NOT_FOUND')}")
+        print(f"DEBUG: Program in DB: {user_data.get('program', 'NOT_FOUND')}")
+        print(f"DEBUG: onboarding_completed in DB: {user_data.get('onboarding_completed', 'NOT_FOUND')}")
+        
+        # FIXED: Properly handle PUP fields with safe defaults
+        profile = UserProfile(
             id=user_data["id"],
             full_name=user_data["full_name"],
             email=user_data["email"],
             skill=user_data.get("skill"),
             bio=user_data.get("bio"),
             is_active=user_data.get("is_active", True),
-            profile_image=user_data.get("profile_image")
+            profile_image=user_data.get("profile_image"),
+            points=user_data.get("points", 15),
+            
+            # FIXED: Properly extract PUP fields with safe fallbacks
+            branch=user_data.get("branch"),  # Will be None if not present
+            program=user_data.get("program"),  # Will be None if not present
+            year_level=user_data.get("year_level"),  # Will be None if not present
+            skills_offered=user_data.get("skills_offered", []),  # Empty list if not present
+            skills_wanted=user_data.get("skills_wanted", [])  # Empty list if not present
         )
+        
+        print(f"DEBUG: Profile object created: {profile}")
+        return profile
 
     except HTTPException:
         raise
@@ -1100,8 +1180,13 @@ async def create_user(user_data: UserCreate):
         }
         
         # Save to DynamoDB
-        user_table.put_item(Item=item)
-        logger.info(f"User created successfully: {user_id} with email {user_data.email}, branch: {user_data.branch}, program: {user_data.program}")
+        try:
+            user_table.put_item(Item=item)
+            logger.info(f"DynamoDB put_item successful for user {user_id}")
+            logger.info(f"User created successfully: {user_id} with email {user_data.email}, branch: {user_data.branch}, program: {user_data.program}")
+        except Exception as e:
+            logger.error(f"DynamoDB put_item failed for user {user_id}: {str(e)}")
+            raise HTTPException(status_code=500, detail=f"Failed to save user to database: {str(e)}")
         
         return UserProfile(
             id=item["id"],
@@ -1160,8 +1245,17 @@ async def get_user_by_id(
         return PublicUser(
             id=user_data["id"],
             full_name=user_data["full_name"],
+            email=user_data.get("email"),  # Include email for contact purposes
             skill=user_data.get("skill"),
-            bio=user_data.get("bio")
+            bio=user_data.get("bio"),
+            points=user_data.get("points", 15),
+            
+            # NEW: Include PUP-specific fields for better user matching
+            branch=user_data.get("branch"),
+            program=user_data.get("program"),
+            year_level=user_data.get("year_level"),
+            skills_offered=user_data.get("skills_offered", []),
+            skills_wanted=user_data.get("skills_wanted", [])
         )
 
     except HTTPException:
@@ -1331,6 +1425,50 @@ async def get_user_by_email(
             status_code=500, 
             detail="An unexpected error occurred while looking up user. Please try again later."
         )
+    
+
+
+# ADD this debug endpoint to users.py to check raw database data
+
+@router.get("/debug/raw/{user_id}")
+async def debug_user_raw(
+    user_id: str = Path(..., description="User ID to debug"),
+    current_user_id: str = Depends(get_current_user_id)
+):
+    """
+    DEBUG ENDPOINT: Get raw database data for a user
+    Remove this in production!
+    """
+    try:
+        response = user_table.get_item(Key={"id": user_id})
+        raw_data = response.get("Item", {})
+        
+        # Log the raw data structure
+        logger.info(f"DEBUG - Raw user data for {user_id}:")
+        logger.info(f"All keys: {list(raw_data.keys())}")
+        
+        pup_fields = {
+            'branch': raw_data.get('branch', 'NOT_FOUND'),
+            'program': raw_data.get('program', 'NOT_FOUND'), 
+            'year_level': raw_data.get('year_level', 'NOT_FOUND'),
+            'skills_offered': raw_data.get('skills_offered', 'NOT_FOUND'),
+            'skills_wanted': raw_data.get('skills_wanted', 'NOT_FOUND')
+        }
+        
+        return {
+            "user_id": user_id,
+            "exists": "Item" in response,
+            "all_fields": list(raw_data.keys()),
+            "pup_fields": pup_fields,
+            "raw_data": raw_data  # Full raw data
+        }
+        
+    except Exception as e:
+        logger.error(f"Debug error for user {user_id}: {str(e)}")
+        return {
+            "error": str(e),
+            "user_id": user_id
+        }
     
 #UPDATE UPDATE UPDATE2
 #wala munan get my points

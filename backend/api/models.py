@@ -1,3 +1,4 @@
+# models.py - FIXED VERSION
 from pydantic import BaseModel, EmailStr, Field
 from typing import Optional, List, Dict, Any
 from typing_extensions import Annotated
@@ -14,7 +15,7 @@ UserBio = Annotated[Optional[str], Field(max_length=250)]
 # ---------- NEW: PUP-specific fields ----------
 BranchType = Literal[
     "Manila", "Taguig", "Quezon City", "San Juan", "Makati", 
-    "Parañaque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
+    "ParaÃ±aque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
     "Sto. Tomas (Batangas)", "Cabiao", "Pulilan"
 ]
 
@@ -42,36 +43,26 @@ class UserCreate(BaseModel):
     skills_wanted: Optional[List[SkillName]] = Field(None, max_items=10, description="Skills you want to learn (optional)")
 
 
-class UserUpdate(BaseModel):
-    full_name: Optional[UserName] = None
-    skill: Optional[UserSkill] = None  # Keep for backward compatibility
-    bio: Optional[UserBio] = None
-    profile_image: Optional[str] = None
-    
-    # NEW: Allow updating PUP info (though branch/program might be restricted)
-    branch: Optional[BranchType] = None
-    program: Optional[ProgramType] = None  
-    year_level: Optional[YearLevel] = None
-    skills_offered: Optional[List[SkillName]] = Field(None, max_items=10)
-    skills_wanted: Optional[List[SkillName]] = Field(None, max_items=10)
-
-
+# FIXED: Make PUP fields Optional with proper defaults for backward compatibility
 class UserProfile(BaseModel):
+    model_config = {"extra": "forbid"}
+    
     id: str
     full_name: str
     email: str
-    skill: Optional[str] = None  # Keep for backward compatibility
+    skill: Optional[str] = None
     bio: Optional[str] = None
     is_active: bool = True
     profile_image: Optional[str] = None
-    points: Optional[int] = 15
-    
-    # Make these optional ONLY for existing users who don't have them yet
+    points: int = 15
     branch: Optional[BranchType] = None
-    program: Optional[ProgramType] = None  
+    program: Optional[str] = None
     year_level: Optional[YearLevel] = None
-    skills_offered: Optional[List[SkillName]] = None
-    skills_wanted: Optional[List[SkillName]] = None
+    skills_offered: Optional[List[str]] = Field(default_factory=list)
+    skills_wanted: Optional[List[str]] = Field(default_factory=list)
+    
+    # ADD THIS MISSING FIELD:
+    onboarding_completed: Optional[bool] = False
 
 
 class PublicUser(BaseModel):
@@ -82,11 +73,26 @@ class PublicUser(BaseModel):
     bio: Optional[str]
     points: Optional[int] = None
     
-    # NEW: Public PUP info
-    branch: Optional[str] = None
-    program: Optional[str] = None  
-    year_level: Optional[str] = None
-    skills_offered: Optional[List[str]] = None
+    # FIXED: Make these Optional for public display to handle users without PUP data
+    branch: Optional[BranchType] = None  # Optional for backward compatibility
+    program: Optional[str] = None  # Optional for backward compatibility
+    year_level: Optional[YearLevel] = None  # Optional for backward compatibility
+    skills_offered: Optional[List[str]] = Field(default_factory=list)  # Optional with empty list default
+    skills_wanted: Optional[List[str]] = Field(default_factory=list)  # Optional with empty list default
+
+
+# Also update UserUpdate to handle the required fields properly
+class UserUpdate(BaseModel):
+    full_name: Optional[UserName] = None
+    skill: Optional[UserSkill] = None  # Keep for backward compatibility
+    bio: Optional[UserBio] = None
+    profile_image: Optional[str] = None
+    
+    # PUP fields are optional in updates (user may update only some fields)
+    branch: Optional[BranchType] = None
+    program: Optional[str] = None  # Changed from ProgramType to str for flexibility
+    year_level: Optional[YearLevel] = None
+    skills_offered: Optional[List[str]] = None  # Changed from SkillName to str for flexibility
     skills_wanted: Optional[List[str]] = None
 
 

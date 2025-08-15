@@ -1,7 +1,0 @@
-fix this issue:
-'backdrop-filter' is not supported by Safari. Add '-webkit-backdrop-filter' to support Safari 9+.
-.settings-content {
-    backdrop-filter: blur(10px);
-}
-Request
-http://127.0.0

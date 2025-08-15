@@ -94,10 +94,10 @@
         <div class="form-section">
           <h3>Skills Exchange</h3>
           
-          <label for="skillsOffered">Skills You Can Teach/Help With</label>
+          <label for="skillsOffered">Skills You Can Teach/Help With <span id="skillsCounter">(0/10)</span></label>
           <div class="skills-input-container">
             <input type="text" id="skillsOffered" placeholder="Type a skill and press Enter" />
-            <div id="skillsOfferedList" class="skills-list"></div>
+            <div id="skillsOfferedList" class="skills-list empty"></div>
           </div>
           <small id="skills-offered-error" class="error-msg hidden">Add at least one skill you can offer</small>
           <small>Add skills you're good at and can teach others (e.g., Programming, Web Design, Math Tutoring)</small>
@@ -139,67 +139,177 @@
 
   <script src="./js/script.js"></script>
   <script>
-    // Skills management array
-    let skillsOffered = [];
+    // Skills management array for signup page
+    let signupSkillsOffered = [];
+    
+    // Make it available globally for script.js autocomplete
+    window.skillsOffered = signupSkillsOffered;
+    
+    // Make our add/remove functions globally available for script.js
+    window.addSkill = function(type, skill) {
+      return signupAddSkill(type, skill);
+    };
+    
+    window.removeSkill = function(type, skill) {
+      return signupRemoveSkill(type, skill);
+    };
 
-    // Skills input handlers
-    document.getElementById('skillsOffered').addEventListener('keypress', function(e) {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        addSkill('offered', this.value.trim());
-        this.value = '';
+    // Fallback toast function if main one isn't available
+    function safeShowToast(type, title, message) {
+      if (typeof showToast === 'function') {
+        showToast(type, title, message);
+      } else {
+        // Fallback: just alert for now
+        alert(`${title}: ${message}`);
       }
+    }
+
+    // Update skills counter in label
+    function updateSignupSkillsLabel() {
+      const counter = document.getElementById('skillsCounter');
+      if (counter) {
+        counter.textContent = `(${signupSkillsOffered.length}/10)`;
+      }
+    }
+
+    // Initialize when DOM is ready
+    document.addEventListener('DOMContentLoaded', function() {
+      console.log('DOM loaded, initializing skills system...');
+      
+      // Skills input handlers first
+      const skillsInput = document.getElementById('skillsOffered');
+      if (skillsInput) {
+        skillsInput.addEventListener('keypress', function(e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            const skillValue = this.value.trim();
+            console.log('Enter pressed, adding skill:', skillValue);
+            signupAddSkill('offered', skillValue);
+            this.value = '';
+          }
+        });
+        console.log('Skills input event listener added');
+      } else {
+        console.error('Skills input field not found!');
+      }
+      
+      // Skills field starts empty - user will add their own skills
+      
+      // Skills autocomplete handled by main script.js
     });
 
-
-    function addSkill(type, skill) {
-      if (!skill || skill.length < 2) return;
+    function signupAddSkill(type, skill) {
+      console.log('addSkill called with:', type, skill);
+      
+      if (!skill || skill.length < 2) {
+        if (skill && skill.length < 2) {
+          safeShowToast('error', 'Invalid Skill', 'Skill must be at least 2 characters long');
+        }
+        console.log('Skill rejected: too short or empty');
+        return;
+      }
       
       const listContainer = document.getElementById('skillsOfferedList');
+      if (!listContainer) {
+        console.error('Skills list container not found!');
+        return;
+      }
       
       // Check for duplicates
-      if (skillsOffered.some(s => s.toLowerCase() === skill.toLowerCase())) {
-        showToast('error', 'Duplicate Skill', 'This skill is already added');
+      if (signupSkillsOffered.some(s => s.toLowerCase() === skill.toLowerCase())) {
+        safeShowToast('error', 'Duplicate Skill', 'This skill is already added');
+        console.log('Skill rejected: duplicate');
         return;
       }
       
       // Check limits
-      if (skillsOffered.length >= 10) {
-        showToast('error', 'Limit Reached', 'Maximum 10 skills allowed');
+      if (signupSkillsOffered.length >= 10) {
+        safeShowToast('error', 'Limit Reached', 'Maximum 10 skills allowed');
+        console.log('Skill rejected: limit reached');
         return;
       }
       
-      // Add skill
-      skillsOffered.push(skill);
+      // Add skill to array
+      signupSkillsOffered.push(skill);
+      window.skillsOffered = signupSkillsOffered; // Keep global array in sync
+      console.log('Skill added to array. Total skills:', signupSkillsOffered.length);
       
-      // Create skill tag
+      // Remove placeholder content
+      listContainer.classList.remove('empty');
+      
+      // Create skill tag with safe event handling
       const skillTag = document.createElement('div');
       skillTag.className = 'skill-tag';
-      skillTag.innerHTML = `
-        <span>${skill}</span>
-        <button type="button" onclick="removeSkill('offered', '${skill}')">&times;</button>
-      `;
+      skillTag.setAttribute('data-skill', skill);
       
+      const skillSpan = document.createElement('span');
+      skillSpan.textContent = skill;
+      
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.innerHTML = '×';
+      removeBtn.addEventListener('click', () => signupRemoveSkill('offered', skill));
+      
+      skillTag.appendChild(skillSpan);
+      skillTag.appendChild(removeBtn);
+      
+      // Add with animation
+      skillTag.style.opacity = '0';
+      skillTag.style.transform = 'scale(0.8)';
       listContainer.appendChild(skillTag);
+      
+      console.log('Skill tag added to DOM');
+      
+      // Animate in
+      setTimeout(() => {
+        skillTag.style.transition = 'all 0.3s ease';
+        skillTag.style.opacity = '1';
+        skillTag.style.transform = 'scale(1)';
+      }, 10);
+      
+      // Update counter
+      updateSignupSkillsLabel();
+      console.log('Skill addition complete');
     }
 
-    function removeSkill(type, skill) {
+    function signupRemoveSkill(type, skill) {
+      console.log('removeSkill called with:', type, skill);
+      
       const listContainer = document.getElementById('skillsOfferedList');
+      if (!listContainer) return;
       
       // Remove from array
-      const index = skillsOffered.findIndex(s => s === skill);
+      const index = signupSkillsOffered.findIndex(s => s === skill);
       if (index > -1) {
-        skillsOffered.splice(index, 1);
+        signupSkillsOffered.splice(index, 1);
+        window.skillsOffered = signupSkillsOffered; // Keep global array in sync
+        console.log('Skill removed from array. Remaining skills:', signupSkillsOffered.length);
       }
       
-      // Remove from DOM
-      const skillTags = listContainer.querySelectorAll('.skill-tag');
-      skillTags.forEach(tag => {
-        if (tag.querySelector('span').textContent === skill) {
-          tag.remove();
-        }
-      });
+      // Remove from DOM with animation
+      const skillTag = listContainer.querySelector(`[data-skill="${skill}"]`);
+      if (skillTag) {
+        // Animate out
+        skillTag.style.transition = 'all 0.3s ease';
+        skillTag.style.opacity = '0';
+        skillTag.style.transform = 'scale(0.8)';
+        
+        // Remove after animation
+        setTimeout(() => {
+          skillTag.remove();
+          
+          // Add empty class if no skills left
+          if (signupSkillsOffered.length === 0) {
+            listContainer.classList.add('empty');
+          }
+        }, 300);
+      }
+      
+      // Update counter
+      updateSignupSkillsLabel();
     }
+    
+    // Skills autocomplete is handled by the main script.js file
 
     // Form validation and submission
     document.getElementById('signup-btn').addEventListener('click', async function() {
@@ -256,7 +366,7 @@
       }
 
       // Validate skills offered (required)
-      if (skillsOffered.length === 0) {
+      if (signupSkillsOffered.length === 0) {
         document.getElementById('skills-offered-error').classList.remove('hidden');
         isValid = false;
       }
@@ -293,7 +403,7 @@
           branch: document.getElementById('branch').value,
           program: document.getElementById('program').value.trim(),
           year_level: document.getElementById('yearLevel').value,
-          skills_offered: skillsOffered
+          skills_offered: signupSkillsOffered
         };
 
         console.log('Submitting form data:', formData);
@@ -355,17 +465,36 @@
     .skills-input-container {
       position: relative;
     }
+    
+    /* Skills suggestions positioning handled by main script.js */
 
     .skills-list {
       display: flex;
       flex-wrap: wrap;
       gap: 0.5rem;
       margin-top: 0.5rem;
-      min-height: 40px;
-      padding: 0.5rem;
-      border: 1px solid #e1e6f7;
+      min-height: 50px;
+      padding: 0.75rem;
+      border: 2px solid #e1e6f7;
       border-radius: 8px;
       background: #f9faff;
+      transition: border-color 0.3s ease;
+    }
+
+    .skills-list:hover {
+      border-color: #4A75FF;
+    }
+
+    .skills-list.empty::before {
+      content: "Skills you add will appear here as tags...";
+      color: #9ca3af;
+      font-style: italic;
+      font-size: 0.9rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      min-height: 40px;
     }
 
     .skill-tag {
@@ -374,9 +503,52 @@
       gap: 0.5rem;
       background: #4A75FF;
       color: white;
-      padding: 0.25rem 0.5rem;
+      padding: 0.4rem 0.7rem;
       border-radius: 16px;
       font-size: 0.85rem;
+      font-weight: 500;
+      box-shadow: 0 2px 4px rgba(74, 117, 255, 0.3);
+      transition: all 0.2s ease;
+    }
+
+    .skill-tag:hover {
+      background: #3b62e5;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 8px rgba(74, 117, 255, 0.4);
+    }
+
+    #skillsCounter {
+      color: #4A75FF;
+      font-weight: 600;
+    }
+
+    .skill-recommendations {
+      margin-top: 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+
+    .skill-recommendation-btn {
+      background: #f3f4f6;
+      border: 1px solid #d1d5db;
+      color: #374151;
+      padding: 0.25rem 0.75rem;
+      border-radius: 12px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .skill-recommendation-btn:hover {
+      background: #e5e7eb;
+      border-color: #9ca3af;
+      transform: translateY(-1px);
+    }
+
+    .skill-recommendation-btn:active {
+      transform: translateY(0);
+      background: #d1d5db;
     }
 
     .skill-tag button {
