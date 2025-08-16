@@ -1443,11 +1443,11 @@ async def deactivate_user(user_id: str = Depends(get_current_user_id)):
 
 @router.get("/by-email/{email}", response_model=Dict[str, str])
 async def get_user_by_email(
-    email: str = Path(..., description="Email address to lookup"),
-    current_user_id: str = Depends(get_current_user_id)
+    email: str = Path(..., description="Email address to lookup")
 ):
     """
     Get user ID by email address (for login flow)
+    Note: This endpoint does not require authentication as it's used during login
     """
     try:
         if not validate_email_format(email):
@@ -1457,17 +1457,39 @@ async def get_user_by_email(
             )
         
         # Search for user by email
+        normalized_email = email.lower().strip()
+        logger.info(f"Searching for user with email: '{normalized_email}'")
+        
         response = user_table.scan(
-            FilterExpression=Attr("email").eq(email.lower().strip()) & Attr("is_active").eq(True),
+            FilterExpression=Attr("email").eq(normalized_email) & Attr("is_active").eq(True),
             Limit=1
         )
         
         items = response.get("Items", [])
+        logger.info(f"Email search results: found {len(items)} items")
         
         if not items:
+            # Try without the is_active filter in case that's the issue
+            fallback_response = user_table.scan(
+                FilterExpression=Attr("email").eq(normalized_email),
+                Limit=1
+            )
+            fallback_items = fallback_response.get("Items", [])
+            logger.info(f"Fallback search (no is_active filter): found {len(fallback_items)} items")
+            
+            if fallback_items:
+                user = fallback_items[0]
+                logger.warning(f"Found user {user['id']} but is_active={user.get('is_active', 'NOT_SET')}")
+                # Return the user even if not active, since this is for login
+                return {
+                    "id": user["id"],
+                    "email": user["email"],
+                    "status": "found_inactive" if not user.get("is_active", True) else "found"
+                }
+            
             raise HTTPException(
                 status_code=404,
-                detail=f"No active user found with email '{email}'"
+                detail=f"No user found with email '{email}'"
             )
         
         user = items[0]

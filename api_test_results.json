@@ -1,0 +1,113 @@
+{
+  "summary": {
+    "total": 17,
+    "passed": 16,
+    "failed": 1,
+    "warnings": 0,
+    "success_rate": 94.11764705882352
+  },
+  "results": [
+    {
+      "test": "API Connectivity",
+      "status": "PASS",
+      "details": "FastAPI docs accessible",
+      "time": 5.3195953369140625
+    },
+    {
+      "test": "GET /users/me",
+      "status": "PASS",
+      "details": "Profile retrieved",
+      "time": 1154.0448665618896
+    },
+    {
+      "test": "Field: id",
+      "status": "PASS",
+      "details": "Value: 38ce49f8-8c66-4c5b-a13d-07c34ff71748",
+      "time": null
+    },
+    {
+      "test": "Field: full_name",
+      "status": "PASS",
+      "details": "Value: Ivan Liao",
+      "time": null
+    },
+    {
+      "test": "Field: email",
+      "status": "PASS",
+      "details": "Value: ivannliao@iskolarngbayan.pup.edu.ph",
+      "time": null
+    },
+    {
+      "test": "PUP Field: branch",
+      "status": "PASS",
+      "details": "Value: Manila",
+      "time": null
+    },
+    {
+      "test": "PUP Field: program",
+      "status": "PASS",
+      "details": "Value: BS Architecture",
+      "time": null
+    },
+    {
+      "test": "PUP Field: year_level",
+      "status": "PASS",
+      "details": "Value: 2nd Year",
+      "time": null
+    },
+    {
+      "test": "PUP Field: skills_offered",
+      "status": "PASS",
+      "details": "Array with 1 items",
+      "time": null
+    },
+    {
+      "test": "PUP Field: skills_wanted",
+      "status": "PASS",
+      "details": "Array with 0 items",
+      "time": null
+    },
+    {
+      "test": "Skills Count",
+      "status": "PASS",
+      "details": "1 skills (valid range)",
+      "time": null
+    },
+    {
+      "test": "PUT /users/me",
+      "status": "PASS",
+      "details": "Bio update successful",
+      "time": 277.756929397583
+    },
+    {
+      "test": "Bio Update",
+      "status": "PASS",
+      "details": "Bio updated correctly",
+      "time": null
+    },
+    {
+      "test": "Validation: Empty Skills",
+      "status": "FAIL",
+      "details": "Should reject empty skills",
+      "time": null
+    },
+    {
+      "test": "Validation: Long Bio",
+      "status": "PASS",
+      "details": "Correctly rejected",
+      "time": null
+    },
+    {
+      "test": "Auth: No Headers",
+      "status": "PASS",
+      "details": "Correctly requires auth",
+      "time": null
+    },
+    {
+      "test": "Performance",
+      "status": "PASS",
+      "details": "Avg: 173ms",
+      "time": null
+    }
+  ]
+}

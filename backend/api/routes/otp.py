@@ -5,8 +5,23 @@ import ssl
 import random
 import time
 import logging
+import os
+from pathlib import Path
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+
+# Load environment variables
+try:
+    from dotenv import load_dotenv
+    # Look for .env file in parent directory (root of project)
+    env_path = Path(__file__).parent.parent.parent / '.env'
+    load_dotenv(env_path)
+except ImportError:
+    # dotenv not installed, will use os.getenv with defaults
+    pass
+
+# Import the new email service
+from api.email_service import email_service
 
 
 
@@ -36,8 +51,42 @@ class OTPRequest(BaseModel):
 # Main OTP sending endpoint (used by frontend)
 @router.post("/send-otp")
 async def send_otp(data: OTPRequest):
-    """Main OTP sending endpoint for frontend integration"""
-    return await send_otp_gmail(data)
+    """Main OTP sending endpoint with multiple provider fallback"""
+    email = data.email
+
+    # Validate PUP email format
+    if not email.endswith("@iskolarngbayan.pup.edu.ph"):
+        raise HTTPException(status_code=400, detail="Invalid PUP email")
+
+    # Generate OTP
+    otp = str(random.randint(100000, 999999))
+    otp_store[email] = {"otp": otp, "expires": time.time() + 600}
+
+    try:
+        # Use the new email service with fallback
+        result = await email_service.send_otp_email(email, otp)
+        
+        if result["success"]:
+            logger.info(f"✅ OTP sent successfully to {email} via {result['provider']}")
+            return {
+                "message": "OTP sent successfully",
+                "email": email,
+                "provider": result["provider"],
+                "development_note": result.get("development_note")
+            }
+        else:
+            logger.error(f"[ERROR] All email providers failed for {email}: {result.get('errors', [])}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Failed to send OTP. All email providers failed."
+            )
+            
+    except Exception as e:
+        logger.error(f"[ERROR] Unexpected error sending OTP to {email}: {str(e)}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to send OTP: {str(e)}"
+        )
 
 # Alternative version using Gmail (if you want to switch)
 @router.post("/send-otp-gmail")
@@ -60,14 +109,36 @@ async def send_otp_gmail(data: OTPRequest):
 
 
 
-    # IMPORTANT: Replace with your actual Gmail address!
-    sender_email = "noreplypupskillswap@gmail.com"  # ← CHANGE THIS!
-    sender_password = "bxpa lysn fbrn vhbi"        # Gmail App Password
+    # Get email credentials from environment variables
+    sender_email = os.getenv("GMAIL_EMAIL", "noreplypupskillswap@gmail.com")
+    sender_password = os.getenv("GMAIL_APP_PASSWORD", "bxpa lysn fbrn vhbi")
+    enable_console_otp = os.getenv("ENABLE_CONSOLE_OTP", "True").lower() == "true"
+    is_debug = os.getenv("DEBUG", "True").lower() == "true"
 
 
 
 
     try:
+        # Development mode: Always show OTP in console for testing
+        if enable_console_otp:
+            logger.info(f"[OTP] DEVELOPMENT OTP for {email}: {otp}")
+            print(f"\n{'='*50}")
+            print(f"[OTP] OTP CODE FOR {email}")
+            print(f"Code: {otp}")
+            print(f"{'='*50}\n")
+        
+        # Validate email credentials
+        if not sender_email or not sender_password:
+            if enable_console_otp:
+                logger.warning("Email not configured, but OTP shown in console for development")
+                return {"message": "OTP sent successfully", "development_note": "Check console for OTP code"}
+            raise HTTPException(status_code=500, detail="Email configuration not properly set")
+        
+        # Validate email format more strictly
+        if not email or "@" not in email:
+            raise HTTPException(status_code=400, detail="Invalid email format")
+        
+        # Create email message
         msg = MIMEMultipart()
         msg['From'] = sender_email
         msg['To'] = email
@@ -76,14 +147,17 @@ async def send_otp_gmail(data: OTPRequest):
         body = f"Your One-Time Password (OTP) is: {otp}\n\nPlease enter this code to complete your verification. This OTP will expire in 10 minutes.\n\nIf you did not request this, please ignore this message."
         msg.attach(MIMEText(body, 'plain'))
 
-
-        # Create SSL context with relaxed certificate verification
+        # Enhanced SMTP connection with better error handling
         context = ssl.create_default_context()
         context.check_hostname = False
         context.verify_mode = ssl.CERT_NONE
+        
+        logger.info(f"Attempting to send OTP email to {email} via {sender_email}")
        
         with smtplib.SMTP("smtp.gmail.com", 587) as server:
-            server.set_debuglevel(1)  # Enable debug output
+            if is_debug:
+                server.set_debuglevel(1)  # Enable debug output in development
+            
             server.starttls(context=context)
             server.login(sender_email, sender_password)
             server.sendmail(sender_email, email, msg.as_string())
@@ -91,16 +165,47 @@ async def send_otp_gmail(data: OTPRequest):
 
 
 
-        return {"message": "OTP sent successfully"}
+        logger.info(f"✅ OTP email sent successfully to {email}")
+        return {
+            "message": "OTP sent successfully", 
+            "email": email,
+            "development_note": "Check console for OTP code" if enable_console_otp else None
+        }
+    except HTTPException:
+        raise
+    except smtplib.SMTPAuthenticationError as e:
+        logger.error(f"[ERROR] SMTP Authentication failed: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Email authentication failed. Please check Gmail credentials and App Password."
+        )
+    except smtplib.SMTPConnectError as e:
+        logger.error(f"[ERROR] SMTP Connection failed: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Could not connect to Gmail server. Please check internet connection."
+        )
+    except smtplib.SMTPRecipientsRefused as e:
+        logger.error(f"[ERROR] SMTP Recipients refused: {str(e)}")
+        raise HTTPException(
+            status_code=400, 
+            detail="Email address was rejected. Please check the recipient email."
+        )
+    except smtplib.SMTPServerDisconnected as e:
+        logger.error(f"[ERROR] SMTP Server disconnected: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail="Email server connection lost. Please try again."
+        )
     except Exception as e:
         error_msg = str(e)
-        logger.error(f"Gmail sending error: {error_msg}")
+        logger.error(f"[ERROR] Unexpected email error for {email}: {error_msg}")
+        logger.error(f"Sender email: {sender_email}")
+        logger.error(f"Email credentials present: {bool(sender_email and sender_password)}")
        
         # Provide detailed error information
-        if "authentication failed" in error_msg.lower() or "username and password not accepted" in error_msg.lower():
-            raise HTTPException(status_code=500, detail=f"Gmail authentication failed: {error_msg}")
-        elif "connection" in error_msg.lower():
-            raise HTTPException(status_code=500, detail=f"Could not connect to Gmail server: {error_msg}")
+        if "invalid argument" in error_msg.lower():
+            raise HTTPException(status_code=500, detail="Invalid email configuration or format")
         else:
             raise HTTPException(status_code=500, detail=f"Failed to send OTP: {error_msg}")
        
@@ -171,6 +276,31 @@ async def resend_otp(data: OTPRequest):
 
 
 
+
+# Test endpoint to verify all email providers
+@router.post("/test-email-providers")
+async def test_email_providers():
+    """Test all email providers without sending emails (for debugging)"""
+    try:
+        results = email_service.test_all_providers()
+        
+        # Count successful providers
+        successful_providers = sum(1 for result in results.values() if result.get("success", False))
+        total_providers = len(results)
+        
+        return {
+            "status": "success" if successful_providers > 0 else "error",
+            "message": f"{successful_providers}/{total_providers} email providers available",
+            "providers": results,
+            "console_otp_enabled": os.getenv("ENABLE_CONSOLE_OTP", "True").lower() == "true"
+        }
+        
+    except Exception as e:
+        return {
+            "status": "error",
+            "message": f"Email provider test failed: {str(e)}",
+            "error_type": type(e).__name__
+        }
 
 # Optional: Endpoint to check OTP status (for debugging)
 @router.get("/otp-status/{email}")

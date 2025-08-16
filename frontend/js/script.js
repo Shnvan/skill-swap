@@ -986,23 +986,35 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (!otpResponse.ok) {
         const errData = await otpResponse.json();
-        throw new Error(errData.detail || "Unable to send OTP.");
+        
+        // Provide specific error messages based on status code
+        let errorMessage = "Unable to send OTP.";
+        if (otpResponse.status === 400) {
+          errorMessage = "Invalid email format. Please use your PUP webmail address.";
+        } else if (otpResponse.status === 500) {
+          errorMessage = errData.detail || "Email service temporarily unavailable. Please try again.";
+        }
+        
+        throw new Error(errorMessage);
       }
 
-
-      console.log("📩 OTP sent successfully.");
-
+      const otpResult = await otpResponse.json();
+      console.log("📩 OTP sent successfully:", otpResult);
 
       // Store email for verification page
       localStorage.setItem("login_email", email);
 
+      // Enhanced success message with provider info
+      let successMessage = 'Check your PUP email for the verification code.';
+      if (otpResult.development_note) {
+        successMessage += ' ' + otpResult.development_note;
+      }
 
       // Success - redirect to verification
-      showToast('success', 'OTP Sent!', 'Check your PUP email for the verification code.');
+      showToast('success', 'OTP Sent!', successMessage);
       setTimeout(() => {
         goToVerification();
       }, 1500);
-
 
     } catch (error) {
       console.error("Send OTP failed:", error);
@@ -1207,12 +1219,28 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (!response.ok) {
         const errData = await response.json();
-        throw new Error(errData.detail || "Failed to resend OTP.");
+        
+        // Provide specific error messages for resend
+        let errorMessage = "Failed to resend OTP.";
+        if (response.status === 400) {
+          errorMessage = "Invalid email format. Please check your PUP email address.";
+        } else if (response.status === 500) {
+          errorMessage = errData.detail || "Email service temporarily unavailable. Please try again later.";
+        }
+        
+        throw new Error(errorMessage);
       }
 
-
-      showToast('success', 'OTP Resent!', 'A new verification code has been sent to your email.');
-      console.log("📩 OTP resent successfully.");
+      const resendResult = await response.json();
+      console.log("📩 OTP resent successfully:", resendResult);
+      
+      // Enhanced success message for resend
+      let successMessage = 'A new verification code has been sent to your email.';
+      if (resendResult.development_note) {
+        successMessage += ' ' + resendResult.development_note;
+      }
+      
+      showToast('success', 'OTP Resent!', successMessage);
 
 
       // Optional: Start cooldown timer here if you want users to wait before clicking again
@@ -1453,8 +1481,17 @@ if (signupBtn) {
             }, 100);
           }
           if (page === "settings.html") {
-            console.log("⚙️ Attaching profile events");
-            setTimeout(() => attachProfileEvents(), 100);
+            console.log("⚙️ Loading settings page");
+            setTimeout(() => {
+              // Try to use the settings page's own initialization
+              if (window.initializeSettingsPage && typeof window.initializeSettingsPage === 'function') {
+                console.log("🎯 Using settings page initialization");
+                window.initializeSettingsPage();
+              } else {
+                console.log("⚠️ Settings page initialization not found, using fallback");
+                attachProfileEvents();
+              }
+            }, 100);
           }
           if (page === "ratings.html") {
             console.log("⭐ Loading ratings page");
@@ -1862,6 +1899,75 @@ function attachPostTaskEvents() {
   });
 }
 
+// ========== SETTINGS PAGE FALLBACK LOADER ==========
+async function loadUserProfileForSettings() {
+  console.log("📋 Loading user profile for settings page (fallback)...");
+  
+  try {
+    const sessionToken = getSessionToken();
+    const userId = getUserId();
+    
+    if (!sessionToken || !userId) {
+      showToast('error', 'Authentication Required', 'Please log in to view your profile.');
+      return;
+    }
+    
+    const headers = getAuthHeaders();
+    const response = await fetch(`${API_BASE_URL}/users/me`, {
+      method: 'GET',
+      headers: headers
+    });
+    
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    
+    const userData = await response.json();
+    console.log("✅ User data loaded for settings:", userData);
+    
+    // Populate form fields if they exist
+    const firstNameField = document.getElementById('profile-firstName');
+    const lastNameField = document.getElementById('profile-lastName');
+    const emailField = document.getElementById('profile-email');
+    const branchField = document.getElementById('profile-branch');
+    const yearLevelField = document.getElementById('profile-yearLevel');
+    const programField = document.getElementById('profile-program');
+    const bioField = document.getElementById('profile-bio');
+    
+    if (firstNameField && lastNameField && userData.full_name) {
+      const nameParts = userData.full_name.split(' ');
+      firstNameField.value = nameParts[0] || '';
+      lastNameField.value = nameParts.slice(1).join(' ') || '';
+    }
+    
+    if (emailField && userData.email) {
+      emailField.value = userData.email;
+    }
+    
+    if (branchField && userData.branch) {
+      branchField.value = userData.branch;
+    }
+    
+    if (yearLevelField && userData.year_level) {
+      yearLevelField.value = userData.year_level;
+    }
+    
+    if (programField && userData.program) {
+      programField.value = userData.program;
+    }
+    
+    if (bioField && userData.bio) {
+      bioField.value = userData.bio;
+    }
+    
+    console.log("✅ Settings form populated successfully");
+    
+  } catch (error) {
+    console.error("❌ Error loading user profile for settings:", error);
+    showToast('error', 'Loading Error', 'Failed to load profile data: ' + error.message);
+  }
+}
+
 // ========== ENHANCED PROFILE SETTINGS ==========
 function attachProfileEvents() {
   console.log("🔧 Attaching profile events...");
@@ -1875,44 +1981,32 @@ function attachProfileEvents() {
                          document.querySelector('[data-page="settings.html"].active');
   
   if (isSettingsPage) {
-    console.log("⚙️ Detected settings page, checking for page-specific loading...");
+    console.log("⚙️ Detected settings page, attempting initialization...");
     
-    // Wait a bit for settings script to execute, then check if it has its own loader
-    setTimeout(() => {
-      console.log("🔍 Debug: Checking for settings page loader after 200ms delay...");
-      const hasOwnProfileLoader = document.querySelector('script') && 
-                                  document.querySelector('script').textContent && 
-                                  document.querySelector('script').textContent.includes('loadUserData');
-      console.log("🔍 Debug: Has own profile loader:", hasOwnProfileLoader);
-      console.log("🔍 Debug: SettingsPage exists:", !!window.SettingsPage);
-      
-      if (hasOwnProfileLoader && window.SettingsPage) {
-        console.log("📋 Settings page has its own profile loader and SettingsPage is available");
-        console.log("✅ Profile events attached successfully (delegated to settings page)");
-        // Verify settings page actually loaded data by checking if profile fields have values
-        setTimeout(() => {
-          console.log("🔍 Debug: Verifying settings page data loading after 1000ms...");
-          const firstNameField = document.getElementById('profile-firstName');
-          const emailField = document.getElementById('profile-email');
-          console.log("🔍 Debug: First name field exists:", !!firstNameField);
-          console.log("🔍 Debug: First name value:", firstNameField?.value);
-          console.log("🔍 Debug: Email field exists:", !!emailField);
-          console.log("🔍 Debug: Email value:", emailField?.value);
-          
-          if (firstNameField && !firstNameField.value) {
-            console.log("⚠️ Settings page loader didn't populate data, using fallback");
-            loadUserProfile();
-            loadUserStatistics();
-          } else {
-            console.log("✅ Settings page successfully loaded user data");
-          }
-        }, 1000);
-      } else {
-        console.log("⚠️ Settings page detected but no proper loader found, using fallback");
-        loadUserProfile();
-        loadUserStatistics();
-      }
-    }, 200); // Give settings script time to execute
+    // Try to initialize the settings page directly
+    if (window.initializeSettingsPage && typeof window.initializeSettingsPage === 'function') {
+      console.log("🎯 Using global initializeSettingsPage function");
+      window.initializeSettingsPage();
+    } else if (window.SettingsPage && window.SettingsPage.initialize) {
+      console.log("🎯 Using SettingsPage.initialize method");
+      window.SettingsPage.initialize();
+    } else {
+      console.log("⚠️ Settings page initialization functions not found, waiting and retrying...");
+      // Wait for settings script to execute, then retry
+      setTimeout(() => {
+        if (window.initializeSettingsPage) {
+          console.log("🔄 Retry: Using initializeSettingsPage after delay");
+          window.initializeSettingsPage();
+        } else if (window.SettingsPage && window.SettingsPage.initialize) {
+          console.log("🔄 Retry: Using SettingsPage.initialize after delay");
+          window.SettingsPage.initialize();
+        } else {
+          console.log("⚠️ Settings page functions still not available, using fallback");
+          // Use this fallback method for dashboard context
+          loadUserProfileForSettings();
+        }
+      }, 300);
+    }
     
     return;
   }
@@ -2199,23 +2293,23 @@ async function loadUserProfile() {
         const data = await res.json();
 
 
-        fullNameEl.textContent = data.full_name || 'Unknown';
-        skillEl.textContent = data.skill || 'No skill listed';
-        bioEl.textContent = data.bio || 'No bio available';
+        if (fullNameEl) fullNameEl.textContent = data.full_name || 'Unknown';
+        if (skillEl) skillEl.textContent = data.skill || 'No skill listed';
+        if (bioEl) bioEl.textContent = data.bio || 'No bio available';
 
 
         const initials = getInitials(data.full_name || '??');
-        avatar.textContent = initials;
-        sidebarAvatar.textContent = initials;
+        if (avatar) avatar.textContent = initials;
+        if (sidebarAvatar) sidebarAvatar.textContent = initials;
 
 
     } catch (err) {
         console.error(err);
-        avatar.textContent = '??';
-        sidebarAvatar.textContent = '??';
-        fullNameEl.textContent = 'Unknown';
-        skillEl.textContent = '';
-        bioEl.textContent = '';
+        if (avatar) avatar.textContent = '??';
+        if (sidebarAvatar) sidebarAvatar.textContent = '??';
+        if (fullNameEl) fullNameEl.textContent = 'Unknown';
+        if (skillEl) skillEl.textContent = '';
+        if (bioEl) bioEl.textContent = '';
     }
 }
 
@@ -2254,10 +2348,10 @@ async function logout() {
 
 
 // Events
-avatar.addEventListener('click', openSidebar);
-closeBtn.addEventListener('click', closeSidebar);
-overlay.addEventListener('click', closeSidebar);
-logoutBtn.addEventListener('click', logout);
+if (avatar) avatar.addEventListener('click', openSidebar);
+if (closeBtn) closeBtn.addEventListener('click', closeSidebar);
+if (overlay) overlay.addEventListener('click', closeSidebar);
+if (logoutBtn) logoutBtn.addEventListener('click', logout);
 
 
 // Initial load
@@ -6472,6 +6566,24 @@ initDashboardAcceptedByOthers(); // Run on page load
 // ============================
 
 
+function setupAcceptedPostedTaskPopup() {
+  const acceptedPostedCard = document.querySelector("#accepted-posted-task");
+
+  if (!acceptedPostedCard) {
+    // Silently return if card not found - this is normal when not on dashboard page
+    return;
+  }
+
+  // Avoid multiple event listeners
+  if (acceptedPostedCard.dataset.popupBound === "true") return;
+  acceptedPostedCard.dataset.popupBound = "true";
+
+  acceptedPostedCard.style.cursor = "pointer";
+  acceptedPostedCard.addEventListener("click", () => {
+    showAcceptedByOthersPopup();
+  });
+}
+
 function setupAcceptedTasksPopup() {
   const acceptedCard = document.querySelector("#my-tasks-accepted");
 
@@ -8207,8 +8319,16 @@ function loadFormProgress() {
 }
 
 function rebuildSkillsUI() {
-  // Rebuild offered skills
+  // Add safety checks for DOM elements
   const offeredContainer = document.getElementById('skillsOfferedList');
+  const wantedContainer = document.getElementById('skillsWantedList');
+  
+  if (!offeredContainer || !wantedContainer) {
+    console.log('Skills containers not found, skipping UI rebuild');
+    return;
+  }
+  
+  // Rebuild offered skills
   offeredContainer.innerHTML = '';
   skillsOffered.forEach(skill => {
     const skillTag = createSkillTag('offered', skill);
@@ -8216,7 +8336,6 @@ function rebuildSkillsUI() {
   });
   
   // Rebuild wanted skills
-  const wantedContainer = document.getElementById('skillsWantedList');
   wantedContainer.innerHTML = '';
   skillsWanted.forEach(skill => {
     const skillTag = createSkillTag('wanted', skill);
@@ -9058,44 +9177,175 @@ class ProfessionalDashboard {
 
     async handleActiveInitiatedProjects() {
         try {
-            const response = await this.apiRequest('/tasks/my/posted?status=posted,accepted');
-            const tasks = response.tasks || [];
+            showToast('info', 'Loading', 'Fetching your active projects...');
             
-            const content = this.generateTaskListContent('Active Initiated Projects', tasks);
-            this.showProfessionalModal('Project Portfolio', content);
+            // Fetch open tasks
+            const openResponse = await this.apiRequest('/tasks/my/posted?status=open&limit=50');
+            const openTasks = openResponse.tasks || [];
+            
+            // Fetch accepted tasks
+            const acceptedResponse = await this.apiRequest('/tasks/my/posted?status=accepted&limit=50');
+            const acceptedTasks = acceptedResponse.tasks || [];
+            
+            const allActiveTasks = [...openTasks, ...acceptedTasks];
+            
+            if (allActiveTasks.length === 0) {
+                const content = `
+                    <div class="empty-state">
+                        <div class="empty-icon">📂</div>
+                        <h3>No Active Projects</h3>
+                        <p>You haven't posted any tasks yet, or all your tasks have been completed.</p>
+                        <button class="btn-primary" onclick="window.professionalDashboard.handleCreateRequest()">
+                            Create Your First Task
+                        </button>
+                    </div>
+                `;
+                this.showProfessionalModal('Active Initiated Projects', content);
+                return;
+            }
+            
+            const content = `
+                <div class="project-list-content">
+                    <div class="project-stats">
+                        <span class="stat-badge open">${openTasks.length} Open</span>
+                        <span class="stat-badge accepted">${acceptedTasks.length} In Progress</span>
+                        <span class="stat-badge total">${allActiveTasks.length} Total Active</span>
+                    </div>
+                    <div class="task-grid">
+                        ${allActiveTasks.map(task => `
+                            <div class="task-card ${task.status}">
+                                <div class="task-header">
+                                    <h4 class="task-title">${task.title}</h4>
+                                    <span class="status-badge ${task.status}">${task.status.toUpperCase()}</span>
+                                </div>
+                                <p class="task-description">${task.description.substring(0, 100)}${task.description.length > 100 ? '...' : ''}</p>
+                                <div class="task-meta">
+                                    <div class="meta-row">
+                                        <span class="label">Posted:</span>
+                                        <span class="value">${new Date(task.timestamp).toLocaleDateString()}</span>
+                                    </div>
+                                    ${task.accepted_by ? `
+                                        <div class="meta-row">
+                                            <span class="label">Accepted by:</span>
+                                            <span class="value">${task.accepted_by}</span>
+                                        </div>
+                                    ` : ''}
+                                    <div class="meta-row">
+                                        <span class="label">Skills:</span>
+                                        <span class="value">${task.skill_offered} ↔ ${task.skill_wanted}</span>
+                                    </div>
+                                </div>
+                                <div class="task-actions">
+                                    <button class="btn-secondary" onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                        View Details
+                                    </button>
+                                    ${task.status === 'open' ? `
+                                        <button class="btn-outline" onclick="window.professionalDashboard.editTask('${task.task_id}')">
+                                            Edit
+                                        </button>
+                                    ` : ''}
+                                    ${task.status === 'accepted' ? `
+                                        <button class="btn-primary" onclick="window.professionalDashboard.markTaskCompleted('${task.task_id}')">
+                                            Mark Complete
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            this.showProfessionalModal('Active Initiated Projects', content);
+            showToast('success', 'Loaded', `Found ${allActiveTasks.length} active projects`);
+            
         } catch (error) {
-            showToast('error', 'Error', 'Failed to load projects');
+            console.error('Error loading active projects:', error);
+            showToast('error', 'Error', 'Failed to load active projects. Please try again.');
         }
     }
 
     async handlePendingEvaluations() {
         try {
+            showToast('info', 'Loading', 'Fetching pending evaluations...');
+            
             const response = await this.apiRequest('/ratings/pending');
-            const tasks = response.tasks || [];
+            const pendingTasks = response.tasks || [];
+            
+            if (pendingTasks.length === 0) {
+                const content = `
+                    <div class="empty-state">
+                        <div class="empty-icon">⭐</div>
+                        <h3>No Pending Evaluations</h3>
+                        <p>All evaluations are up to date! Complete tasks to help rate other users.</p>
+                        <button class="btn-primary" onclick="window.professionalDashboard.handleActiveContributions()">
+                            View Active Work
+                        </button>
+                    </div>
+                `;
+                this.showProfessionalModal('Pending Evaluations', content);
+                return;
+            }
             
             const content = `
-                <div class="pending-evaluations-content">
-                    <h4>Outstanding Professional Evaluations</h4>
-                    ${tasks.length > 0 ? 
-                        tasks.map(task => `
-                            <div class="evaluation-item">
-                                <h5>${task.title}</h5>
-                                <p>Completed by: ${task.accepted_by_name}</p>
-                                <div class="evaluation-actions">
-                                    <button onclick="window.professionalDashboard.rateTask('${task.task_id}')" class="rate-btn">
-                                        <i class="fas fa-star"></i> Provide Evaluation
+                <div class="evaluations-content">
+                    <div class="evaluations-header">
+                        <h3>Outstanding Professional Evaluations</h3>
+                        <div class="eval-stats">
+                            <span class="stat-badge pending">${pendingTasks.length} Pending</span>
+                            <span class="stat-badge priority">Action Required</span>
+                        </div>
+                    </div>
+                    <div class="evaluations-grid">
+                        ${pendingTasks.map(task => `
+                            <div class="evaluation-card">
+                                <div class="eval-header">
+                                    <h4 class="task-title">${task.title}</h4>
+                                    <span class="urgency-badge">NEEDS RATING</span>
+                                </div>
+                                <div class="eval-details">
+                                    <div class="detail-row">
+                                        <span class="label">Completed by:</span>
+                                        <span class="value">${task.accepted_by || task.completed_by || 'Unknown'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span class="label">Completed on:</span>
+                                        <span class="value">${task.completed_at ? new Date(task.completed_at).toLocaleDateString() : 'Recently'}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span class="label">Skills exchanged:</span>
+                                        <span class="value">${task.skill_offered} ↔ ${task.skill_wanted}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span class="label">Task duration:</span>
+                                        <span class="value">${task.exchange_duration || 'Not specified'}</span>
+                                    </div>
+                                </div>
+                                <div class="eval-actions">
+                                    <button class="btn-primary" onclick="window.professionalDashboard.rateTask('${task.task_id}')">
+                                        <i class="fas fa-star"></i> Rate & Review
+                                    </button>
+                                    <button class="btn-secondary" onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                        View Details
                                     </button>
                                 </div>
                             </div>
-                        `).join('') :
-                        '<p>No pending evaluations.</p>'
-                    }
+                        `).join('')}
+                    </div>
+                    <div class="eval-footer">
+                        <p class="help-text">
+                            💡 <strong>Why rate?</strong> Your ratings help build trust in the community and improve the quality of skill exchanges.
+                        </p>
+                    </div>
                 </div>
             `;
             
             this.showProfessionalModal('Pending Evaluations', content);
+            showToast('success', 'Loaded', `Found ${pendingTasks.length} pending evaluations`);
+            
         } catch (error) {
-            showToast('error', 'Error', 'Failed to load evaluations');
+            console.error('Error loading pending evaluations:', error);
+            showToast('error', 'Error', 'Failed to load pending evaluations. Please try again.');
         }
     }
 
@@ -9137,10 +9387,383 @@ class ProfessionalDashboard {
     }
 
     // Additional handler placeholders for remaining functionality
-    handleCompletedInitiatedProjects() { this.handleGenericProjectView('completed'); }
-    handleProjectAdministration() { this.handleGenericProjectView('administration'); }
-    handleActiveContributions() { this.handleGenericProjectView('active-contributions'); }
-    handleCompletedContributions() { this.handleGenericProjectView('completed-contributions'); }
+    async handleCompletedInitiatedProjects() {
+        try {
+            showToast('info', 'Loading', 'Fetching your completed projects...');
+            
+            const response = await this.apiRequest('/tasks/my/posted?status=completed&limit=100');
+            const completedTasks = response.tasks || [];
+            
+            if (completedTasks.length === 0) {
+                const content = `
+                    <div class="empty-state">
+                        <div class="empty-icon">✅</div>
+                        <h3>No Completed Projects</h3>
+                        <p>You haven't completed any tasks yet. Keep posting and completing tasks to build your portfolio!</p>
+                        <button class="btn-primary" onclick="window.professionalDashboard.handleCreateRequest()">
+                            Create New Task
+                        </button>
+                    </div>
+                `;
+                this.showProfessionalModal('Completed Projects', content);
+                return;
+            }
+            
+            const content = `
+                <div class="project-list-content">
+                    <div class="project-stats">
+                        <span class="stat-badge completed">${completedTasks.length} Completed</span>
+                        <span class="stat-badge success">Portfolio Building</span>
+                    </div>
+                    <div class="task-grid">
+                        ${completedTasks.map(task => `
+                            <div class="task-card completed">
+                                <div class="task-header">
+                                    <h4 class="task-title">${task.title}</h4>
+                                    <span class="status-badge completed">COMPLETED</span>
+                                </div>
+                                <p class="task-description">${task.description.substring(0, 100)}${task.description.length > 100 ? '...' : ''}</p>
+                                <div class="task-meta">
+                                    <div class="meta-row">
+                                        <span class="label">Completed:</span>
+                                        <span class="value">${task.completed_at ? new Date(task.completed_at).toLocaleDateString() : 'Recently'}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Completed by:</span>
+                                        <span class="value">${task.completed_by || task.accepted_by || 'You'}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Skills exchanged:</span>
+                                        <span class="value">${task.skill_offered} ↔ ${task.skill_wanted}</span>
+                                    </div>
+                                </div>
+                                <div class="task-actions">
+                                    <button class="btn-secondary" onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                        View Details
+                                    </button>
+                                    <button class="btn-outline" onclick="window.professionalDashboard.downloadTaskReport('${task.task_id}')">
+                                        Download Report
+                                    </button>
+                                    <button class="btn-success" onclick="window.professionalDashboard.viewTaskRatings('${task.task_id}')">
+                                        View Ratings
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            this.showProfessionalModal('Completed Projects', content);
+            showToast('success', 'Loaded', `Found ${completedTasks.length} completed projects`);
+            
+        } catch (error) {
+            console.error('Error loading completed projects:', error);
+            showToast('error', 'Error', 'Failed to load completed projects. Please try again.');
+        }
+    }
+    async handleProjectAdministration() {
+        try {
+            showToast('info', 'Loading', 'Loading task administration panel...');
+            
+            // Fetch all user's posted tasks for management
+            const response = await this.apiRequest('/tasks/my/posted?limit=100');
+            const allTasks = response.tasks || [];
+            
+            // Get debug count information
+            let debugInfo = '';
+            try {
+                const debugResponse = await this.apiRequest('/tasks/debug/count');
+                debugInfo = `
+                    <div class="debug-info">
+                        <h4>System Statistics</h4>
+                        <p>Total tasks in system: ${debugResponse.total_tasks}</p>
+                        <p>Your total tasks: ${allTasks.length}</p>
+                    </div>
+                `;
+            } catch (e) {
+                debugInfo = '<p>Debug information unavailable</p>';
+            }
+            
+            if (allTasks.length === 0) {
+                const content = `
+                    <div class="empty-state">
+                        <div class="empty-icon">⚙️</div>
+                        <h3>No Tasks to Manage</h3>
+                        <p>You haven't posted any tasks yet.</p>
+                        ${debugInfo}
+                        <button class="btn-primary" onclick="window.professionalDashboard.handleCreateRequest()">
+                            Create Your First Task
+                        </button>
+                    </div>
+                `;
+                this.showProfessionalModal('Task Administration', content);
+                return;
+            }
+            
+            const openTasks = allTasks.filter(t => t.status === 'open');
+            const acceptedTasks = allTasks.filter(t => t.status === 'accepted');
+            const completedTasks = allTasks.filter(t => t.status === 'completed');
+            
+            const content = `
+                <div class="administration-content">
+                    <div class="admin-header">
+                        <h3>Task Management Dashboard</h3>
+                        <div class="admin-stats">
+                            <span class="stat-badge open">${openTasks.length} Open</span>
+                            <span class="stat-badge accepted">${acceptedTasks.length} Accepted</span>
+                            <span class="stat-badge completed">${completedTasks.length} Completed</span>
+                            <span class="stat-badge total">${allTasks.length} Total</span>
+                        </div>
+                    </div>
+                    
+                    ${debugInfo}
+                    
+                    <div class="admin-controls">
+                        <button class="btn-primary" onclick="window.professionalDashboard.bulkManageTasks('active')">
+                            Manage Active Tasks
+                        </button>
+                        <button class="btn-secondary" onclick="window.professionalDashboard.exportTaskData()">
+                            Export Task Data
+                        </button>
+                    </div>
+                    
+                    <div class="task-management-grid">
+                        ${allTasks.map(task => `
+                            <div class="admin-task-card ${task.status}">
+                                <div class="task-header">
+                                    <h4 class="task-title">${task.title}</h4>
+                                    <span class="status-badge ${task.status}">${task.status.toUpperCase()}</span>
+                                </div>
+                                <div class="admin-task-meta">
+                                    <div class="meta-item">
+                                        <span class="label">Created:</span>
+                                        <span class="value">${new Date(task.timestamp).toLocaleDateString()}</span>
+                                    </div>
+                                    <div class="meta-item">
+                                        <span class="label">Task ID:</span>
+                                        <span class="value">${task.task_id.substring(0, 8)}...</span>
+                                    </div>
+                                    ${task.accepted_by ? `
+                                        <div class="meta-item">
+                                            <span class="label">Accepted by:</span>
+                                            <span class="value">${task.accepted_by}</span>
+                                        </div>
+                                    ` : ''}
+                                </div>
+                                <div class="admin-actions">
+                                    <button class="btn-sm btn-outline" onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                        View
+                                    </button>
+                                    ${task.status === 'open' ? `
+                                        <button class="btn-sm btn-secondary" onclick="window.professionalDashboard.editTask('${task.task_id}')">
+                                            Edit
+                                        </button>
+                                        <button class="btn-sm btn-danger" onclick="window.professionalDashboard.confirmDeleteTask('${task.task_id}')">
+                                            Delete
+                                        </button>
+                                    ` : ''}
+                                    ${task.status === 'accepted' ? `
+                                        <button class="btn-sm btn-warning" onclick="window.professionalDashboard.markTaskCompleted('${task.task_id}')">
+                                            Complete
+                                        </button>
+                                    ` : ''}
+                                    ${task.status === 'completed' ? `
+                                        <button class="btn-sm btn-success" onclick="window.professionalDashboard.viewTaskRatings('${task.task_id}')">
+                                            Ratings
+                                        </button>
+                                    ` : ''}
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            this.showProfessionalModal('Task Administration', content);
+            showToast('success', 'Loaded', `Managing ${allTasks.length} tasks`);
+            
+        } catch (error) {
+            console.error('Error loading administration panel:', error);
+            showToast('error', 'Error', 'Failed to load administration panel. Please try again.');
+        }
+    }
+    async handleActiveContributions() {
+        try {
+            showToast('info', 'Loading', 'Fetching your active engagements...');
+            
+            const response = await this.apiRequest('/tasks/my/accepted?status=accepted&limit=100');
+            const activeEngagements = response.tasks || [];
+            
+            if (activeEngagements.length === 0) {
+                const content = `
+                    <div class="empty-state">
+                        <div class="empty-icon">🤝</div>
+                        <h3>No Active Engagements</h3>
+                        <p>You haven't accepted any tasks yet. Browse available tasks to start contributing!</p>
+                        <button class="btn-primary" onclick="window.professionalDashboard.handleDiscoveryEngine()">
+                            Browse Tasks
+                        </button>
+                    </div>
+                `;
+                this.showProfessionalModal('Active Engagements', content);
+                return;
+            }
+            
+            const content = `
+                <div class="project-list-content">
+                    <div class="project-stats">
+                        <span class="stat-badge accepted">${activeEngagements.length} Active</span>
+                        <span class="stat-badge contributions">Contributing</span>
+                    </div>
+                    <div class="task-grid">
+                        ${activeEngagements.map(task => `
+                            <div class="task-card accepted">
+                                <div class="task-header">
+                                    <h4 class="task-title">${task.title}</h4>
+                                    <span class="status-badge accepted">IN PROGRESS</span>
+                                </div>
+                                <p class="task-description">${task.description.substring(0, 100)}${task.description.length > 100 ? '...' : ''}</p>
+                                <div class="task-meta">
+                                    <div class="meta-row">
+                                        <span class="label">Posted by:</span>
+                                        <span class="value">${task.posted_by}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Accepted:</span>
+                                        <span class="value">${task.accepted_at ? new Date(task.accepted_at).toLocaleDateString() : 'Recently'}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">You're learning:</span>
+                                        <span class="value">${task.skill_offered}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">You're teaching:</span>
+                                        <span class="value">${task.skill_wanted}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Duration:</span>
+                                        <span class="value">${task.exchange_duration || 'Not specified'}</span>
+                                    </div>
+                                </div>
+                                <div class="task-actions">
+                                    <button class="btn-secondary" onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                        View Details
+                                    </button>
+                                    <button class="btn-primary" onclick="window.professionalDashboard.updateProgress('${task.task_id}')">
+                                        Update Progress
+                                    </button>
+                                    <button class="btn-outline" onclick="window.professionalDashboard.messageClient('${task.posted_by}', '${task.task_id}')">
+                                        Message Client
+                                    </button>
+                                    <button class="btn-success" onclick="window.professionalDashboard.submitWork('${task.task_id}')">
+                                        Submit Work
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            this.showProfessionalModal('Active Engagements', content);
+            showToast('success', 'Loaded', `Found ${activeEngagements.length} active engagements`);
+            
+        } catch (error) {
+            console.error('Error loading active engagements:', error);
+            showToast('error', 'Error', 'Failed to load active engagements. Please try again.');
+        }
+    }
+    async handleCompletedContributions() {
+        try {
+            showToast('info', 'Loading', 'Fetching your completed work...');
+            
+            const response = await this.apiRequest('/tasks/my/accepted?status=completed&limit=100');
+            const completedWork = response.tasks || [];
+            
+            if (completedWork.length === 0) {
+                const content = `
+                    <div class="empty-state">
+                        <div class="empty-icon">🏆</div>
+                        <h3>No Completed Work</h3>
+                        <p>You haven't completed any accepted tasks yet. Keep working on your active engagements!</p>
+                        <button class="btn-primary" onclick="window.professionalDashboard.handleActiveContributions()">
+                            View Active Work
+                        </button>
+                    </div>
+                `;
+                this.showProfessionalModal('Completed Work', content);
+                return;
+            }
+            
+            // Calculate total earnings (simulated - could be integrated with actual payment system)
+            const totalEarnings = completedWork.length * 10; // Example: 10 points per completed task
+            
+            const content = `
+                <div class="project-list-content">
+                    <div class="project-stats">
+                        <span class="stat-badge completed">${completedWork.length} Completed</span>
+                        <span class="stat-badge earnings">${totalEarnings} Points Earned</span>
+                        <span class="stat-badge performance">Portfolio</span>
+                    </div>
+                    <div class="task-grid">
+                        ${completedWork.map(task => `
+                            <div class="task-card completed">
+                                <div class="task-header">
+                                    <h4 class="task-title">${task.title}</h4>
+                                    <span class="status-badge completed">COMPLETED</span>
+                                </div>
+                                <p class="task-description">${task.description.substring(0, 100)}${task.description.length > 100 ? '...' : ''}</p>
+                                <div class="task-meta">
+                                    <div class="meta-row">
+                                        <span class="label">Client:</span>
+                                        <span class="value">${task.posted_by}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Completed:</span>
+                                        <span class="value">${task.completed_at ? new Date(task.completed_at).toLocaleDateString() : 'Recently'}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Skills learned:</span>
+                                        <span class="value">${task.skill_offered}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Skills taught:</span>
+                                        <span class="value">${task.skill_wanted}</span>
+                                    </div>
+                                    <div class="meta-row">
+                                        <span class="label">Duration:</span>
+                                        <span class="value">${task.exchange_duration || 'Variable'}</span>
+                                    </div>
+                                </div>
+                                <div class="task-actions">
+                                    <button class="btn-secondary" onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                        View Details
+                                    </button>
+                                    <button class="btn-outline" onclick="window.professionalDashboard.viewTaskRatings('${task.task_id}')">
+                                        View Ratings
+                                    </button>
+                                    <button class="btn-success" onclick="window.professionalDashboard.downloadCertificate('${task.task_id}')">
+                                        Certificate
+                                    </button>
+                                    <button class="btn-outline" onclick="window.professionalDashboard.downloadInvoice('${task.task_id}')">
+                                        Invoice
+                                    </button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+            
+            this.showProfessionalModal('Completed Work Portfolio', content);
+            showToast('success', 'Loaded', `Found ${completedWork.length} completed projects`);
+            
+        } catch (error) {
+            console.error('Error loading completed work:', error);
+            showToast('error', 'Error', 'Failed to load completed work. Please try again.');
+        }
+    }
     handlePerformanceOverview() { showToast('info', 'Feature', 'Performance overview details'); }
     handleIndustryRankings() { showToast('info', 'Feature', 'Industry rankings details'); }
     handleEvaluationManagement() { showToast('info', 'Feature', 'Evaluation management details'); }
@@ -9187,6 +9810,158 @@ class ProfessionalDashboard {
         console.log('🔄 Refreshing professional dashboard...');
         await this.loadDashboardData();
         showToast('success', 'Updated', 'Dashboard data refreshed');
+    }
+
+    // Helper methods for button actions
+    async viewTaskDetails(taskId) {
+        try {
+            showToast('info', 'Loading', 'Fetching task details...');
+            const response = await this.apiRequest(`/tasks/${taskId}`);
+            const task = response;
+            
+            const content = `
+                <div class="task-details-content">
+                    <h3>${task.title}</h3>
+                    <div class="detail-section">
+                        <h4>Description</h4>
+                        <p>${task.description}</p>
+                    </div>
+                    <div class="detail-section">
+                        <h4>Skill Exchange</h4>
+                        <p><strong>Offering:</strong> ${task.skill_offered}</p>
+                        <p><strong>Seeking:</strong> ${task.skill_wanted}</p>
+                        <p><strong>Duration:</strong> ${task.exchange_duration}</p>
+                    </div>
+                    <div class="detail-section">
+                        <h4>Status Information</h4>
+                        <p><strong>Status:</strong> ${task.status}</p>
+                        <p><strong>Posted:</strong> ${new Date(task.timestamp).toLocaleString()}</p>
+                        ${task.accepted_by ? `<p><strong>Accepted by:</strong> ${task.accepted_by}</p>` : ''}
+                        ${task.completed_at ? `<p><strong>Completed:</strong> ${new Date(task.completed_at).toLocaleString()}</p>` : ''}
+                    </div>
+                    ${task.location ? `
+                        <div class="detail-section">
+                            <h4>Location</h4>
+                            <p>${task.location}</p>
+                        </div>
+                    ` : ''}
+                    ${task.tags && task.tags.length > 0 ? `
+                        <div class="detail-section">
+                            <h4>Tags</h4>
+                            <div class="tags-list">
+                                ${task.tags.map(tag => `<span class="tag">${tag}</span>`).join('')}
+                            </div>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+            
+            this.showProfessionalModal('Task Details', content);
+            showToast('success', 'Loaded', 'Task details loaded');
+            
+        } catch (error) {
+            console.error('Error loading task details:', error);
+            showToast('error', 'Error', 'Failed to load task details');
+        }
+    }
+
+    async markTaskCompleted(taskId) {
+        try {
+            if (!confirm('Are you sure you want to mark this task as completed?')) {
+                return;
+            }
+            
+            showToast('info', 'Processing', 'Marking task as completed...');
+            await this.apiRequest(`/tasks/complete/${taskId}`, { method: 'POST' });
+            
+            showToast('success', 'Success', 'Task marked as completed successfully!');
+            this.closeProfessionalModal();
+            await this.loadDashboardData();
+            
+        } catch (error) {
+            console.error('Error completing task:', error);
+            showToast('error', 'Error', 'Failed to complete task. Please try again.');
+        }
+    }
+
+    async confirmDeleteTask(taskId) {
+        try {
+            if (!confirm('Are you sure you want to delete this task? This action cannot be undone.')) {
+                return;
+            }
+            
+            showToast('info', 'Processing', 'Deleting task...');
+            await this.apiRequest(`/tasks/${taskId}`, { method: 'DELETE' });
+            
+            showToast('success', 'Success', 'Task deleted successfully!');
+            this.closeProfessionalModal();
+            await this.loadDashboardData();
+            
+        } catch (error) {
+            console.error('Error deleting task:', error);
+            showToast('error', 'Error', 'Failed to delete task. Please try again.');
+        }
+    }
+
+    async rateTask(taskId) {
+        try {
+            showToast('info', 'Opening', 'Opening rating interface...');
+            // Navigate to ratings page with the specific task
+            const ratingsPage = document.querySelector('[data-page="ratings.html"]');
+            if (ratingsPage) {
+                ratingsPage.click();
+                // Store task ID for rating
+                localStorage.setItem('pending_rating_task', taskId);
+                this.closeProfessionalModal();
+                showToast('success', 'Redirected', 'Opening ratings page for task evaluation');
+            } else {
+                showToast('error', 'Error', 'Ratings page not found');
+            }
+        } catch (error) {
+            console.error('Error opening rating interface:', error);
+            showToast('error', 'Error', 'Failed to open rating interface');
+        }
+    }
+
+    // Placeholder methods for future functionality
+    editTask(taskId) {
+        showToast('info', 'Feature', `Edit functionality for task ${taskId} will be implemented soon`);
+    }
+
+    downloadTaskReport(taskId) {
+        showToast('info', 'Feature', 'Task report download will be available soon');
+    }
+
+    viewTaskRatings(taskId) {
+        showToast('info', 'Feature', `Viewing ratings for task ${taskId} - feature coming soon`);
+    }
+
+    downloadCertificate(taskId) {
+        showToast('info', 'Feature', 'Certificate download will be available soon');
+    }
+
+    downloadInvoice(taskId) {
+        showToast('info', 'Feature', 'Invoice download will be available soon');
+    }
+
+    updateProgress(taskId) {
+        showToast('info', 'Feature', 'Progress update feature coming soon');
+    }
+
+    messageClient(clientId, taskId) {
+        showToast('info', 'Feature', 'Messaging system will be available soon');
+    }
+
+    submitWork(taskId) {
+        showToast('info', 'Feature', 'Work submission system coming soon');
+    }
+
+    bulkManageTasks(type) {
+        showToast('info', 'Feature', `Bulk ${type} management coming soon`);
+    }
+
+    exportTaskData() {
+        showToast('info', 'Feature', 'Data export functionality coming soon');
     }
 }
 

@@ -1273,6 +1273,108 @@
         const addBtn = document.getElementById('add-social-link-btn');
         if (addBtn) {
             addBtn.addEventListener('click', addSocialLink);
+            console.log('✅ Add Social Link button event listener attached');
+        } else {
+            console.warn('⚠️ Add Social Link button not found');
+        }
+    }
+
+    // Update Profile button setup
+    function setupUpdateProfileButton() {
+        const updateBtn = document.getElementById('update-profile-btn');
+        if (updateBtn) {
+            updateBtn.addEventListener('click', async function() {
+                const btnText = this.querySelector('.btn-text');
+                const btnLoading = this.querySelector('.btn-loading');
+                
+                // Show loading state
+                btnText.style.display = 'none';
+                btnLoading.style.display = 'flex';
+                this.disabled = true;
+                
+                try {
+                    await updateProfile();
+                } finally {
+                    // Hide loading state
+                    btnText.style.display = 'block';
+                    btnLoading.style.display = 'none';
+                    this.disabled = false;
+                }
+            });
+            console.log('✅ Update Profile button event listener attached');
+        } else {
+            console.warn('⚠️ Update Profile button not found');
+        }
+    }
+
+    // Account deactivation button setup
+    function setupDeactivateAccountButton() {
+        const deactivateBtn = document.getElementById('deactivate-account-btn');
+        if (deactivateBtn) {
+            deactivateBtn.addEventListener('click', function() {
+                const confirmation = confirm(
+                    'Are you sure you want to deactivate your account?\n\n' +
+                    'This will:\n' +
+                    '• Make your profile invisible to other users\n' +
+                    '• Remove your access to post or accept tasks\n' +
+                    '• Keep your data but make your account inactive\n\n' +
+                    'You can reactivate your account by contacting support.\n\n' +
+                    'Type "DEACTIVATE" to confirm:'
+                );
+                
+                if (confirmation) {
+                    const finalConfirm = prompt('Please type "DEACTIVATE" to confirm account deactivation:');
+                    if (finalConfirm === 'DEACTIVATE') {
+                        deactivateAccount();
+                    } else {
+                        showToast('info', 'Cancelled', 'Account deactivation was cancelled.');
+                    }
+                }
+            });
+            console.log('✅ Deactivate Account button event listener attached');
+        } else {
+            console.warn('⚠️ Deactivate Account button not found');
+        }
+    }
+
+    // Comprehensive initialization function for all settings page features
+    function initializeAllSettingsFeatures() {
+        console.log('🎯 Initializing all settings page features...');
+        
+        try {
+            // Setup all interactive elements and event listeners
+            setupBioCounter();
+            console.log('✅ Bio counter initialized');
+            
+            setupFormValidation();
+            console.log('✅ Form validation initialized');
+            
+            setupAutoSave();
+            console.log('✅ Auto-save initialized');
+            
+            setupSkillsInput();
+            console.log('✅ Skills input initialized');
+            
+            setupSocialLinksHandlers();
+            console.log('✅ Social links handlers initialized');
+            
+            setupUpdateProfileButton();
+            console.log('✅ Update profile button initialized');
+            
+            setupDeactivateAccountButton();
+            console.log('✅ Deactivate account button initialized');
+            
+            // Load user data after all event listeners are set up
+            loadUserData();
+            console.log('✅ User data loading initiated');
+            
+            console.log('🎉 All settings page features initialized successfully');
+            return true;
+            
+        } catch (error) {
+            console.error('❌ Error initializing settings page features:', error);
+            showToast('error', 'Initialization Error', 'Some features may not work properly: ' + error.message);
+            return false;
         }
     }
 
@@ -1280,7 +1382,14 @@
     async function loadUserData() {
         try {
             console.log('🚀 Starting loadUserData...');
-            console.log('🔗 API_BASE_URL:', window.API_BASE_URL);
+            
+            // Ensure API_BASE_URL is set
+            if (!window.API_BASE_URL) {
+                window.API_BASE_URL = 'http://127.0.0.1:8000';
+                console.log('🔗 API_BASE_URL not set, using default:', window.API_BASE_URL);
+            } else {
+                console.log('🔗 API_BASE_URL:', window.API_BASE_URL);
+            }
 
             // Check if user is logged in
             const sessionToken = localStorage.getItem('session_token');
@@ -1294,13 +1403,22 @@
                 return;
             }
             
-            // Load user profile data
-            const headers = window.getAuthHeaders ? window.getAuthHeaders() : {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${sessionToken}`,
-                'x-session-token': sessionToken,
-                'x-user-id': userId
-            };
+            // Load user profile data - use robust authentication method
+            let headers;
+            if (window.getAuthHeaders && typeof window.getAuthHeaders === 'function') {
+                console.log('🔑 Using window.getAuthHeaders()');
+                headers = window.getAuthHeaders();
+            } else {
+                console.log('🔑 Using fallback authentication headers');
+                headers = {
+                    'Content-Type': 'application/json',
+                    'x-user-id': userId
+                };
+                // Only add Authorization header if we have a real session token
+                if (sessionToken && sessionToken !== userId) {
+                    headers['Authorization'] = `Bearer ${sessionToken}`;
+                }
+            }
             
             const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
                 method: 'GET',
@@ -1461,12 +1579,19 @@
                 social_links: socialLinks
             };
             
-            const headers = window.getAuthHeaders ? window.getAuthHeaders() : {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${sessionToken}`,
-                'x-session-token': sessionToken,
-                'x-user-id': userId
-            };
+            // Use robust authentication method for profile update
+            let headers;
+            if (window.getAuthHeaders && typeof window.getAuthHeaders === 'function') {
+                headers = window.getAuthHeaders();
+            } else {
+                headers = {
+                    'Content-Type': 'application/json',
+                    'x-user-id': userId
+                };
+                if (sessionToken && sessionToken !== userId) {
+                    headers['Authorization'] = `Bearer ${sessionToken}`;
+                }
+            }
             
             const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
                 method: 'PUT',
@@ -1532,12 +1657,19 @@
             
             showToast('info', 'Processing', 'Deactivating your account...');
             
-            const headers = window.getAuthHeaders ? window.getAuthHeaders() : {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${sessionToken}`,
-                'x-session-token': sessionToken,
-                'x-user-id': userId
-            };
+            // Use robust authentication method for account deactivation
+            let headers;
+            if (window.getAuthHeaders && typeof window.getAuthHeaders === 'function') {
+                headers = window.getAuthHeaders();
+            } else {
+                headers = {
+                    'Content-Type': 'application/json',
+                    'x-user-id': userId
+                };
+                if (sessionToken && sessionToken !== userId) {
+                    headers['Authorization'] = `Bearer ${sessionToken}`;
+                }
+            }
             
             const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
                 method: 'DELETE',
@@ -1774,6 +1906,37 @@
         setSocialLinks: function(links) { 
             socialLinks = links; 
             renderSocialLinks(); 
+        },
+        // Initialize the settings page
+        initialize: function() {
+            console.log('🎯 SettingsPage.initialize() called');
+            return initializeAllSettingsFeatures();
         }
     };
+
+    // Global initialization function for dashboard compatibility
+    window.initializeSettingsPage = function() {
+        console.log('🎯 Global initializeSettingsPage() called');
+        if (window.SettingsPage && window.SettingsPage.initialize) {
+            return window.SettingsPage.initialize();
+        } else {
+            console.log('🔄 SettingsPage not ready, calling initializeAllSettingsFeatures directly');
+            return initializeAllSettingsFeatures();
+        }
+    };
+
+    // Auto-initialize when script loads (works for direct page access)
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', function() {
+            console.log('🚀 Settings page DOM ready, auto-initializing...');
+            initializeAllSettingsFeatures();
+        });
+    } else {
+        // DOM already loaded (for dynamic loading in dashboard)
+        console.log('🚀 Settings page script loaded, initializing...');
+        // Small delay to ensure all elements are rendered when loaded dynamically
+        setTimeout(() => {
+            initializeAllSettingsFeatures();
+        }, 100);
+    }
 </script>
