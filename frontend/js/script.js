@@ -4,9 +4,12 @@ const API_BASE_URL = "http://127.0.0.1:8000";
 // Make API_BASE_URL available globally for settings.html
 window.API_BASE_URL = API_BASE_URL;
 
-// Global variables for skills management
+// Global variables for skills and settings management
 let skillsOffered = [];
 let skillsWanted = [];
+let socialLinks = [];
+
+
 
 
 // ========== TOAST NOTIFICATION SYSTEM ========
@@ -136,6 +139,75 @@ function getUserId() {
 
 function isLoggedIn() {
   return !!(getSessionToken() && getUserId());
+}
+
+// ========== OTP RETRY HELPER ==========
+async function sendOTPWithRetry(email, endpoint = 'send-otp', maxRetries = 3, retryDelay = 2000) {
+  /**
+   * Send OTP with automatic retry logic
+   * @param {string} email - Email address to send OTP to
+   * @param {string} endpoint - API endpoint (send-otp or resend-otp)
+   * @param {number} maxRetries - Maximum number of retry attempts
+   * @param {number} retryDelay - Delay between retries in milliseconds
+   * @returns {Promise} - Response data or throws error
+   */
+  
+  let lastError = null;
+  
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      console.log(`📤 OTP attempt ${attempt}/${maxRetries} to ${email}`);
+      
+      const response = await fetch(`${API_BASE_URL}/${endpoint}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        body: JSON.stringify({ email })
+      });
+
+      if (!response.ok) {
+        const errData = await response.json();
+        
+        // Don't retry certain error types
+        if (response.status === 400) {
+          throw new Error(errData.detail || "Invalid email format. Please use your PUP webmail address.");
+        }
+        
+        throw new Error(errData.detail || `Server error (${response.status})`);
+      }
+
+      const result = await response.json();
+      console.log(`✅ OTP sent successfully on attempt ${attempt}:`, result);
+      
+      return {
+        success: true,
+        data: result,
+        attempts: attempt
+      };
+      
+    } catch (error) {
+      console.warn(`❌ OTP attempt ${attempt} failed:`, error.message);
+      lastError = error;
+      
+      // Don't retry on validation errors (400 status)
+      if (error.message.includes("Invalid email") || error.message.includes("PUP email")) {
+        throw error;
+      }
+      
+      // If this isn't the last attempt, wait before retrying
+      if (attempt < maxRetries) {
+        const waitTime = retryDelay * Math.pow(1.5, attempt - 1); // Exponential backoff
+        console.log(`⏳ Waiting ${waitTime}ms before retry...`);
+        await new Promise(resolve => setTimeout(resolve, waitTime));
+      }
+    }
+  }
+  
+  // All attempts failed
+  console.error(`❌ All ${maxRetries} OTP attempts failed for ${email}`);
+  throw new Error(`Failed to send OTP after ${maxRetries} attempts. ${lastError?.message || 'Please try again later.'}`);
 }
 
 function getAuthHeaders() {
@@ -601,7 +673,7 @@ function showToast(type, title, message) {
       .toast-message { font-size: 14px; opacity: 0.9; }
       .toast-close { background: none; border: none; font-size: 18px; cursor: pointer; padding: 0; color: inherit; opacity: 0.7; }
       .toast-close:hover { opacity: 1; }
-      @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+      /* Slide animations removed for cleaner look */
     `;
     document.head.appendChild(styles);
   }
@@ -619,156 +691,934 @@ function showToast(type, title, message) {
 
 // ========== ENHANCED USER PROFILE FUNCTIONS ==========
 async function loadUserProfile() {
-  try {
-    
-    // Get authentication headers
-    const sessionToken = getSessionToken();
-    const userId = getUserId();
-    
-    const headers = {
-      "Content-Type": "application/json"
-    };
-    
-    if (sessionToken) {
-      headers["Authorization"] = `Bearer ${sessionToken}`;
-      headers["x-session-token"] = sessionToken;
-    }
-    
-    if (userId) {
-      headers["x-user-id"] = userId;
-    }
-
-    const response = await fetch(`${API_BASE_URL}/users/me`, {
-      method: "GET",
-      headers: headers
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.detail || `Request failed with status ${response.status}`);
-    }
-
-    const profile = await response.json();
-    
-    // Populate profile form if elements exist
-    const firstNameEl = document.getElementById("profile-firstName");
-    const lastNameEl = document.getElementById("profile-lastName");
-    const emailEl = document.getElementById("profile-email");
-    const skillEl = document.getElementById("profile-skill");
-    const bioEl = document.getElementById("profile-bio");
-
-    if (profile.full_name && firstNameEl && lastNameEl) {
-      const nameParts = profile.full_name.split(" ");
-      firstNameEl.value = nameParts[0] || "";
-      lastNameEl.value = nameParts.slice(1).join(" ") || "";
-    }
-    
-    if (emailEl) emailEl.value = profile.email || "";
-    if (skillEl) skillEl.value = profile.skill || "";
-    if (bioEl) bioEl.value = profile.bio || "";
-
-    // Load user stats
     try {
-      const statsResponse = await fetch(`${API_BASE_URL}/users/me/stats`, {
-        method: "GET",
-        headers: headers
-      });
-      
-      if (statsResponse.ok) {
-        const statsData = await statsResponse.json();
-        const stats = statsData.statistics;
+        console.log('🚀 Starting comprehensive loadUserProfile...');
         
-        const tasksCompleted = document.getElementById("tasks-completed");
-        const tasksPosted = document.getElementById("tasks-posted");
-        const ratingScore = document.getElementById("rating-score");
+        // Get authentication headers
+        const sessionToken = getSessionToken();
+        const userId = getUserId();
         
-        if (tasksCompleted) tasksCompleted.textContent = stats.tasks.accepted.completed || "0";
-        if (tasksPosted) tasksPosted.textContent = stats.tasks.posted.total || "0";
-        if (ratingScore) ratingScore.textContent = stats.ratings.received.average || "N/A";
-      }
-    } catch (statsError) {
-      console.warn("Could not load user stats:", statsError);
-      const tasksCompleted = document.getElementById("tasks-completed");
-      const tasksPosted = document.getElementById("tasks-posted");
-      const ratingScore = document.getElementById("rating-score");
-      
-      if (tasksCompleted) tasksCompleted.textContent = "0";
-      if (tasksPosted) tasksPosted.textContent = "0";
-      if (ratingScore) ratingScore.textContent = "N/A";
-    }
+        console.log('🔑 Session token exists:', !!sessionToken);
+        console.log('👤 User ID:', userId);
+            
+        if (!sessionToken || !userId) {
+            showSettingsToast('error', 'Authentication Required', 'Please log in to view your profile.');
+            return;
+        }
+        
+        const headers = {
+            "Content-Type": "application/json"
+        };
+        
+        if (sessionToken) {
+            headers["Authorization"] = `Bearer ${sessionToken}`;
+            headers["x-session-token"] = sessionToken;
+        }
+        
+        if (userId) {
+            headers["x-user-id"] = userId;
+        }
 
-    return profile;
-  } catch (error) {
-    console.error("Error loading profile:", error);
-    if (typeof showToast === 'function') {
-      showToast('error', 'Profile Load Failed', 'Failed to load profile information. Please refresh the page.');
+        const response = await fetch(`${API_BASE_URL}/users/me`, {
+            method: "GET",
+            headers: headers
+        });
+
+        if (!response.ok) {
+            let errorMessage = 'Failed to load profile data';
+            
+            if (response.status === 401 || response.status === 403) {
+                showSettingsToast('error', 'Session Expired', 'Please log in again to continue.');
+                setTimeout(() => {
+                    if (window.location.pathname.includes('dashboard.html')) {
+                        window.location.href = 'index.html';
+                    } else {
+                        window.location.href = '/index.html';
+                    }
+                }, 3000);
+                return;
+            } else if (response.status === 404) {
+                errorMessage = 'Your profile was not found. Please contact support.';
+            } else if (response.status === 500) {
+                errorMessage = 'Server error occurred. Please try again in a few moments.';
+            } else if (response.status >= 400 && response.status < 500) {
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.detail || errorMessage;
+                } catch (e) {
+                    errorMessage = `Request failed with status ${response.status}`;
+                }
+            } else {
+                errorMessage = 'Network error. Please check your connection.';
+            }
+            
+            console.error('API Error:', response.status, errorMessage);
+            throw new Error(errorMessage);
+        }
+
+        const userData = await response.json();
+        console.log('📋 FULL USER DATA:', userData);
+        
+        // Split full_name into firstName and lastName
+        const nameParts = userData.full_name ? userData.full_name.split(' ') : ['', ''];
+        const firstName = nameParts[0] || '';
+        const lastName = nameParts.slice(1).join(' ') || '';
+        
+        // Populate form fields
+        const firstNameEl = document.getElementById('profile-firstName');
+        const lastNameEl = document.getElementById('profile-lastName');
+        const emailEl = document.getElementById('profile-email');
+        const branchEl = document.getElementById('profile-branch');
+        const yearLevelEl = document.getElementById('profile-yearLevel');
+        const programEl = document.getElementById('profile-program');
+        const skillEl = document.getElementById('profile-skill');
+        const bioEl = document.getElementById('profile-bio');
+        const memberSinceEl = document.getElementById('member-since');
+        
+        if (firstNameEl) firstNameEl.value = firstName;
+        if (lastNameEl) lastNameEl.value = lastName;
+        if (emailEl) emailEl.value = userData.email || '';
+        if (branchEl) branchEl.value = userData.branch || '';
+        if (yearLevelEl) yearLevelEl.value = userData.year_level || '';
+        if (programEl) programEl.value = userData.program || '';
+        if (skillEl) skillEl.value = userData.skill || '';
+        if (bioEl) bioEl.value = userData.bio || '';
+        
+        // Set member since date
+        if (memberSinceEl) {
+            memberSinceEl.value = 'Welcome to SkillSwap!';
+        }
+        
+        // Load skills offered
+        if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
+            skillsOffered = [...userData.skills_offered];
+            renderSkillTags('offered');
+        }
+        
+        // Load skills wanted
+        if (userData.skills_wanted && Array.isArray(userData.skills_wanted)) {
+            skillsWanted = [...userData.skills_wanted];
+            renderSkillTags('wanted');
+        }
+        
+        // Load social links
+        if (userData.social_links && Array.isArray(userData.social_links)) {
+            socialLinks = [...userData.social_links];
+            renderSocialLinks();
+        } else {
+            socialLinks = [];
+            renderSocialLinks();
+        }
+
+        // Load user stats
+        try {
+            const statsResponse = await fetch(`${API_BASE_URL}/users/me/stats`, {
+                method: "GET",
+                headers: headers
+            });
+            
+            if (statsResponse.ok) {
+                const statsData = await statsResponse.json();
+                const stats = statsData.statistics;
+                
+                const tasksCompleted = document.getElementById("tasks-completed");
+                const tasksPosted = document.getElementById("tasks-posted");
+                const ratingScore = document.getElementById("rating-score");
+                
+                if (tasksCompleted) tasksCompleted.textContent = stats.tasks.accepted.completed || "0";
+                if (tasksPosted) tasksPosted.textContent = stats.tasks.posted.total || "0";
+                if (ratingScore) ratingScore.textContent = stats.ratings.received.average || "N/A";
+            }
+        } catch (statsError) {
+            console.warn("Could not load user stats:", statsError);
+            const tasksCompleted = document.getElementById("tasks-completed");
+            const tasksPosted = document.getElementById("tasks-posted");
+            const ratingScore = document.getElementById("rating-score");
+            
+            if (tasksCompleted) tasksCompleted.textContent = "0";
+            if (tasksPosted) tasksPosted.textContent = "0";
+            if (ratingScore) ratingScore.textContent = "N/A";
+        }
+
+        return userData;
+    } catch (error) {
+        console.error('Error loading user data:', error);
+        showSettingsToast('error', 'Loading Error', 'Failed to load your profile data.');
+        return null;
     }
-    return null;
-  }
 }
 
-async function updateUserProfile(formData) {
-  try {
-    
-    const updateData = {};
-    
-    if (formData.firstName && formData.lastName) {
-      updateData.full_name = `${formData.firstName.trim()} ${formData.lastName.trim()}`;
+async function updateUserProfile() {
+    try {
+        const sessionToken = getSessionToken();
+        const userId = getUserId();
+        
+        if (!sessionToken || !userId) {
+            showSettingsToast('error', 'Authentication Required', 'Please log in to update your profile.');
+            return;
+        }
+        
+        // Get form values
+        const firstNameEl = document.getElementById('profile-firstName');
+        const lastNameEl = document.getElementById('profile-lastName');
+        const branchEl = document.getElementById('profile-branch');
+        const yearLevelEl = document.getElementById('profile-yearLevel');
+        const programEl = document.getElementById('profile-program');
+        const skillEl = document.getElementById('profile-skill');
+        const bioEl = document.getElementById('profile-bio');
+        
+        const firstName = firstNameEl?.value?.trim() || '';
+        const lastName = lastNameEl?.value?.trim() || '';
+        const branch = branchEl?.value || '';
+        const yearLevel = yearLevelEl?.value || '';
+        const program = programEl?.value?.trim() || '';
+        const skill = skillEl?.value?.trim() || '';
+        const bio = bioEl?.value?.trim() || '';
+        
+        // Validate required fields
+        if (!firstName || !lastName || !branch || !yearLevel || !program) {
+            showSettingsToast('error', 'Validation Error', 'Please fill in all required fields.');
+            return;
+        }
+        
+        if (skillsOffered.length === 0) {
+            showSettingsToast('error', 'Skills Required', 'Please add at least one skill you can offer.');
+            return;
+        }
+        
+        // Validate social links
+        const socialLinkErrors = validateSocialLinks();
+        if (socialLinkErrors.length > 0) {
+            showSettingsToast('error', 'Social Links Error', socialLinkErrors[0]);
+            return;
+        }
+        
+        // Prepare update data
+        const updateData = {
+            full_name: `${firstName} ${lastName}`,
+            branch: branch,
+            year_level: yearLevel,
+            program: program,
+            skill: skill || null,
+            bio: bio || null,
+            skills_offered: skillsOffered,
+            skills_wanted: skillsWanted,
+            social_links: socialLinks
+        };
+        
+        const headers = {
+            "Content-Type": "application/json"
+        };
+        
+        if (sessionToken) {
+            headers["Authorization"] = `Bearer ${sessionToken}`;
+            headers["x-session-token"] = sessionToken;
+        }
+        
+        if (userId) {
+            headers["x-user-id"] = userId;
+        }
+        
+        const response = await fetch(`${API_BASE_URL}/users/me`, {
+            method: 'PUT',
+            headers: headers,
+            body: JSON.stringify(updateData)
+        });
+        
+        if (!response.ok) {
+            let errorMessage = 'Failed to update profile';
+            
+            if (response.status === 401 || response.status === 403) {
+                showSettingsToast('error', 'Session Expired', 'Please log in again to continue.');
+                setTimeout(() => {
+                    if (window.location.pathname.includes('dashboard.html')) {
+                        window.location.href = 'index.html';
+                    } else {
+                        window.location.href = '/index.html';
+                    }
+                }, 3000);
+                return;
+            } else if (response.status === 422) {
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.detail || 'Validation error. Please check your input fields.';
+                } catch (e) {
+                    errorMessage = 'Validation error. Please check your input fields.';
+                }
+            } else if (response.status === 500) {
+                errorMessage = 'Server error occurred. Please try again in a few moments.';
+            } else if (response.status >= 400 && response.status < 500) {
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.detail || errorMessage;
+                } catch (e) {
+                    errorMessage = `Update failed with status ${response.status}`;
+                }
+            } else {
+                errorMessage = 'Network error. Please check your connection and try again.';
+            }
+            
+            console.error('Update API Error:', response.status, errorMessage);
+            throw new Error(errorMessage);
+        }
+        
+        showSettingsToast('success', 'Profile Updated!', 'Your profile information has been successfully updated.');
+        
+        // Update local storage
+        if (updateData.full_name) {
+            localStorage.setItem("user_name", updateData.full_name);
+        }
+        
+        return await response.json();
+        
+    } catch (error) {
+        console.error('Error updating profile:', error);
+        showSettingsToast('error', 'Update Failed', error.message || 'Failed to update profile. Please try again.');
+        throw error;
     }
-    
-    if (formData.skill !== undefined && formData.skill !== null) {
-      updateData.skill = formData.skill.trim();
-    }
-    
-    if (formData.bio !== undefined && formData.bio !== null) {
-      updateData.bio = formData.bio.trim();
-    }
+}
 
-    console.log("Updating profile with data:", updateData);
+// ========== COMPREHENSIVE SETTINGS PAGE FUNCTIONALITY ==========
 
-    const sessionToken = getSessionToken();
-    const userId = getUserId();
+// Global variables for settings management (all declared at top of file)
+
+// Toast notification system for settings
+function showSettingsToast(type, title, message, duration = 5000) {
+    let toastContainer = document.getElementById('toast-container');
+    if (!toastContainer) {
+        toastContainer = document.createElement('div');
+        toastContainer.id = 'toast-container';
+        toastContainer.style.cssText = `
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        `;
+        document.body.appendChild(toastContainer);
+    }
     
-    const headers = {
-      "Content-Type": "application/json"
+    const toast = document.createElement('div');
+    toast.className = `toast ${type}`;
+    
+    const icons = {
+        success: '✓',
+        error: '✖',
+        warning: '⚠',
+        info: 'ℹ'
     };
     
-    if (sessionToken) {
-      headers["Authorization"] = `Bearer ${sessionToken}`;
-      headers["x-session-token"] = sessionToken;
+    toast.innerHTML = `
+        <div class="toast-icon">${icons[type]}</div>
+        <div class="toast-content">
+            <div class="toast-title">${title}</div>
+            <div class="toast-message">${message}</div>
+        </div>
+        <button class="toast-close" onclick="removeSettingsToast(this.parentElement)">×</button>
+        <div class="toast-progress"></div>
+    `;
+    
+    // Add toast styles if not present
+    if (!document.getElementById('toast-styles')) {
+        const style = document.createElement('style');
+        style.id = 'toast-styles';
+        style.textContent = `
+            .toast {
+                min-width: 350px;
+                padding: 1rem 1.25rem;
+                border-radius: 12px;
+                color: white;
+                font-weight: 500;
+                box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+                backdrop-filter: blur(10px);
+                border: 1px solid rgba(255, 255, 255, 0.2);
+                display: flex;
+                align-items: center;
+                gap: 0.75rem;
+                transform: translateX(400px);
+                opacity: 0;
+                transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+                position: relative;
+                overflow: hidden;
+            }
+            .toast.show { transform: translateX(0); opacity: 1; }
+            .toast.success { background: linear-gradient(135deg, #48bb78, #38a169); }
+            .toast.error { background: linear-gradient(135deg, #f56565, #e53e3e); }
+            .toast.warning { background: linear-gradient(135deg, #ed8936, #dd6b20); }
+            .toast.info { background: linear-gradient(135deg, #4299e1, #3182ce); }
+            .toast-icon { font-size: 1.5rem; flex-shrink: 0; }
+            .toast-content { flex: 1; }
+            .toast-title { font-size: 1rem; font-weight: 600; margin-bottom: 0.25rem; }
+            .toast-message { font-size: 0.9rem; opacity: 0.95; line-height: 1.4; }
+            .toast-close { background: none; border: none; color: white; font-size: 1.25rem; cursor: pointer; padding: 0.25rem; border-radius: 4px; opacity: 0.8; transition: opacity 0.2s ease; flex-shrink: 0; }
+            .toast-close:hover { opacity: 1; }
+            .toast-progress { position: absolute; bottom: 0; left: 0; height: 3px; background: rgba(255, 255, 255, 0.3); transition: width linear; }
+        `;
+        document.head.appendChild(style);
     }
     
-    if (userId) {
-      headers["x-user-id"] = userId;
+    toastContainer.appendChild(toast);
+    
+    // Trigger animation
+    setTimeout(() => toast.classList.add('show'), 10);
+    
+    // Progress bar animation
+    const progress = toast.querySelector('.toast-progress');
+    progress.style.width = '100%';
+    setTimeout(() => {
+        progress.style.width = '0%';
+        progress.style.transition = `width ${duration}ms linear`;
+    }, 100);
+    
+    // Auto remove
+    setTimeout(() => removeSettingsToast(toast), duration);
+}
+
+function removeSettingsToast(toast) {
+    toast.classList.remove('show');
+    setTimeout(() => {
+        if (toast.parentElement) {
+            toast.parentElement.removeChild(toast);
+        }
+    }, 400);
+}
+
+// Skills management functions
+function addSkill(type, skill) {
+    if (!skill || skill.length < 2) {
+        showSettingsToast('warning', 'Invalid Skill', 'Skill must be at least 2 characters long.');
+        return false;
+    }
+    
+    if (skill.length > 50) {
+        showSettingsToast('warning', 'Skill Too Long', 'Skill must be less than 50 characters.');
+        return false;
     }
 
-    const response = await fetch(`${API_BASE_URL}/users/me`, {
-      method: "PUT",
-      headers: headers,
-      body: JSON.stringify(updateData)
+    const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+    const maxSkills = 10;
+    
+    if (skillsArray.length >= maxSkills) {
+        showSettingsToast('warning', 'Maximum Skills Reached', `You can add maximum ${maxSkills} skills.`);
+        return false;
+    }
+    
+    const skillLower = skill.toLowerCase().trim();
+    if (skillsArray.some(s => s.toLowerCase() === skillLower)) {
+        showSettingsToast('warning', 'Duplicate Skill', 'This skill is already added.');
+        return false;
+    }
+    
+    skillsArray.push(skill.trim());
+    renderSkillTags(type);
+    return true;
+}
+
+function removeSkill(type, index) {
+    const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+    skillsArray.splice(index, 1);
+    renderSkillTags(type);
+}
+
+function renderSkillTags(type) {
+    const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
+    const containerId = type === 'offered' ? 'skills-offered-tags' : 'skills-wanted-tags';
+    const container = document.getElementById(containerId);
+    
+    if (!container) {
+        console.warn(`Container ${containerId} not found`);
+        return;
+    }
+    
+    container.innerHTML = skillsArray.map((skill, index) => `
+        <div class="skill-tag">
+            <span>${skill}</span>
+            <button class="skill-tag-remove" onclick="removeSkill('${type}', ${index})" type="button">×</button>
+        </div>
+    `).join('');
+}
+
+// Social Links Management Functions
+function addSocialLink() {
+    if (socialLinks.length >= 10) {
+        showSettingsToast('warning', 'Maximum Links Reached', 'You can add maximum 10 social links.');
+        return;
+    }
+    
+    socialLinks.push({ platform: '', url: '' });
+    renderSocialLinks();
+    
+    // Focus on the platform input of the newly added link
+    const newInputs = document.querySelectorAll('.social-link-platform input');
+    if (newInputs.length > 0) {
+        newInputs[newInputs.length - 1].focus();
+    }
+}
+
+function removeSocialLink(index) {
+    if (index >= 0 && index < socialLinks.length) {
+        socialLinks.splice(index, 1);
+        renderSocialLinks();
+        showSettingsToast('info', 'Link Removed', 'Social link has been removed.');
+    }
+}
+
+function updateSocialLink(index, field, value) {
+    if (index >= 0 && index < socialLinks.length) {
+        socialLinks[index][field] = value.trim();
+    }
+}
+
+function renderSocialLinks() {
+    const container = document.getElementById('social-links-container');
+    if (!container) return;
+    
+    if (socialLinks.length === 0) {
+        container.innerHTML = '<p style="color: #666; font-style: italic; text-align: center; padding: 1rem;">No social links added yet. Click "Add Social Link" to get started.</p>';
+        return;
+    }
+    
+    container.innerHTML = socialLinks.map((link, index) => `
+        <div class="social-link-item">
+            <div class="social-link-inputs">
+                <div class="social-link-platform">
+                    <label>Platform</label>
+                    <input 
+                        type="text" 
+                        placeholder="e.g., LinkedIn, GitHub, Twitter"
+                        value="${link.platform || ''}"
+                        maxlength="50"
+                        onchange="updateSocialLink(${index}, 'platform', this.value)"
+                        onblur="updateSocialLink(${index}, 'platform', this.value)"
+                    >
+                </div>
+                <div class="social-link-url">
+                    <label>URL</label>
+                    <input 
+                        type="url" 
+                        placeholder="https://www.example.com/your-profile"
+                        value="${link.url || ''}"
+                        onchange="updateSocialLink(${index}, 'url', this.value)"
+                        onblur="updateSocialLink(${index}, 'url', this.value)"
+                    >
+                </div>
+            </div>
+            <button 
+                type="button" 
+                class="social-link-remove" 
+                onclick="removeSocialLink(${index})"
+                title="Remove this social link"
+            >
+                🗑️ Remove
+            </button>
+        </div>
+    `).join('');
+}
+
+function validateSocialLinks() {
+    const errors = [];
+    
+    socialLinks.forEach((link, index) => {
+        const platform = link.platform?.trim();
+        const url = link.url?.trim();
+        
+        if (!platform && !url) {
+            // Empty link - remove it
+            return;
+        }
+        
+        if (!platform) {
+            errors.push(`Social link ${index + 1}: Platform name is required`);
+        } else if (platform.length < 2) {
+            errors.push(`Social link ${index + 1}: Platform name must be at least 2 characters`);
+        }
+        
+        if (!url) {
+            errors.push(`Social link ${index + 1}: URL is required`);
+        } else if (!url.match(/^https?:\/\/.+\..+/)) {
+            errors.push(`Social link ${index + 1}: Please enter a valid URL starting with http:// or https://`);
+        }
     });
-
-    if (response.status === 401) {
-      throw new Error("Authentication failed - please log in again");
-    }
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.detail || `Request failed with status ${response.status}`);
-    }
-
-    const updatedProfile = await response.json();
-    console.log("Profile updated successfully:", updatedProfile);
     
-    if (updateData.full_name) {
-      localStorage.setItem("user_name", updateData.full_name);
+    // Remove empty links
+    socialLinks = socialLinks.filter(link => 
+        link.platform?.trim() && link.url?.trim()
+    );
+    
+    return errors;
+}
+
+// Enhanced form validation with real-time feedback
+function setupFormValidation() {
+    const form = document.getElementById('profile-form');
+    if (!form) return;
+    
+    const inputs = form.querySelectorAll('input[required], select[required]');
+    
+    inputs.forEach(input => {
+        // Real-time validation on input
+        input.addEventListener('input', function() {
+            validateField(this);
+        });
+        
+        // Validation on blur
+        input.addEventListener('blur', function() {
+            validateField(this);
+        });
+    });
+    
+    // Add validation for optional fields with specific rules
+    const programInput = document.getElementById('profile-program');
+    if (programInput) {
+        programInput.addEventListener('input', function() {
+            validateProgramField(this);
+        });
     }
     
-    return updatedProfile;
-  } catch (error) {
-    console.error("Error updating profile:", error);
-    throw error;
-  }
+    // Add email validation (even though readonly)
+    const emailInput = document.getElementById('profile-email');
+    if (emailInput) {
+        emailInput.addEventListener('input', function() {
+            validateEmailField(this);
+        });
+    }
+}
+
+function validateField(field) {
+    const value = field.value.trim();
+    let isValid = true;
+    let errorMessage = '';
+    
+    // Required field validation
+    if (field.hasAttribute('required') && !value) {
+        isValid = false;
+        errorMessage = 'This field is required';
+    }
+    // Length validation
+    else if (value) {
+        const minLength = field.getAttribute('minlength') || 2;
+        const maxLength = field.getAttribute('maxlength');
+        
+        if (value.length < minLength) {
+            isValid = false;
+            errorMessage = `Must be at least ${minLength} characters`;
+        } else if (maxLength && value.length > maxLength) {
+            isValid = false;
+            errorMessage = `Must be less than ${maxLength} characters`;
+        }
+    }
+    
+    // Apply validation styling
+    if (isValid) {
+        field.classList.remove('input-error');
+        removeFieldError(field);
+    } else {
+        field.classList.add('input-error');
+        showFieldError(field, errorMessage);
+    }
+    
+    return isValid;
+}
+
+function validateProgramField(field) {
+    const value = field.value.trim();
+    let isValid = true;
+    let errorMessage = '';
+    
+    if (!value && field.hasAttribute('required')) {
+        isValid = false;
+        errorMessage = 'Program/Course is required';
+    } else if (value && value.length < 2) {
+        isValid = false;
+        errorMessage = 'Program name must be at least 2 characters';
+    } else if (value && value.length > 100) {
+        isValid = false;
+        errorMessage = 'Program name must be less than 100 characters';
+    }
+    
+    if (isValid) {
+        field.classList.remove('input-error');
+        removeFieldError(field);
+    } else {
+        field.classList.add('input-error');
+        showFieldError(field, errorMessage);
+    }
+    
+    return isValid;
+}
+
+function validateEmailField(field) {
+    const value = field.value.trim();
+    let isValid = true;
+    let errorMessage = '';
+    
+    if (value && !value.includes('@iskolarngbayan.pup.edu.ph')) {
+        isValid = false;
+        errorMessage = 'Must be a valid PUP email address';
+    }
+    
+    if (isValid) {
+        field.classList.remove('input-error');
+        removeFieldError(field);
+    } else {
+        field.classList.add('input-error');
+        showFieldError(field, errorMessage);
+    }
+    
+    return isValid;
+}
+
+function showFieldError(field, message) {
+    removeFieldError(field); // Remove existing error first
+    
+    const errorElement = document.createElement('div');
+    errorElement.className = 'field-error';
+    errorElement.textContent = message;
+    errorElement.style.cssText = `
+        color: #dc2626;
+        font-size: 0.75rem;
+        margin-top: 4px;
+        font-weight: 500;
+    `;
+    
+    field.parentElement.appendChild(errorElement);
+}
+
+function removeFieldError(field) {
+    const existingError = field.parentElement.querySelector('.field-error');
+    if (existingError) {
+        existingError.remove();
+    }
+}
+
+function validateSettingsForm() {
+    const form = document.getElementById('profile-form');
+    if (!form) return false;
+    
+    const requiredInputs = form.querySelectorAll('input[required], select[required]');
+    let isFormValid = true;
+    
+    requiredInputs.forEach(input => {
+        if (!validateField(input)) {
+            isFormValid = false;
+        }
+    });
+    
+    // Check if at least one skill is offered
+    if (skillsOffered.length === 0) {
+        showSettingsToast('warning', 'Skills Required', 'Please add at least one skill you can offer.');
+        isFormValid = false;
+    }
+    
+    return isFormValid;
+}
+
+// Character counter for bio
+function setupBioCounter() {
+    const bioTextarea = document.getElementById('profile-bio');
+    const counter = document.getElementById('bio-counter');
+    
+    if (bioTextarea && counter) {
+        bioTextarea.addEventListener('input', function() {
+            const remaining = 250 - this.value.length;
+            counter.textContent = `${remaining} characters remaining`;
+            counter.classList.toggle('warning', remaining < 50);
+        });
+    }
+}
+
+// Auto-save functionality
+let autoSaveTimeout;
+function setupAutoSave() {
+    const form = document.getElementById('profile-form');
+    if (!form) return;
+    
+    const inputs = form.querySelectorAll('input, select, textarea');
+    
+    inputs.forEach(input => {
+        input.addEventListener('input', function() {
+            // Clear previous timeout
+            clearTimeout(autoSaveTimeout);
+            
+            // Set new timeout for auto-save
+            autoSaveTimeout = setTimeout(() => {
+                if (validateSettingsForm()) {
+                    showSettingsToast('info', 'Auto-saving...', 'Saving your changes automatically.');
+                    updateUserProfile();
+                }
+            }, 3000); // Auto-save after 3 seconds of inactivity
+        });
+    });
+}
+
+// Skills input handlers
+function setupSkillsInput() {
+    const offeredInput = document.getElementById('skills-offered-input');
+    const wantedInput = document.getElementById('skills-wanted-input');
+    
+    if (offeredInput) {
+        offeredInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && this.value.trim()) {
+                e.preventDefault();
+                if (addSkill('offered', this.value.trim())) {
+                    this.value = '';
+                }
+            }
+        });
+    }
+    
+    if (wantedInput) {
+        wantedInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter' && this.value.trim()) {
+                e.preventDefault();
+                if (addSkill('wanted', this.value.trim())) {
+                    this.value = '';
+                }
+            }
+        });
+    }
+}
+
+// Social Links input handlers
+function setupSocialLinksHandlers() {
+    const addBtn = document.getElementById('add-social-link-btn');
+    if (addBtn) {
+        addBtn.addEventListener('click', addSocialLink);
+        console.log('✅ Add Social Link button event listener attached');
+    } else {
+        console.warn('⚠️ Add Social Link button not found');
+    }
+}
+
+// Setup Update Profile button
+function setupUpdateProfileButton() {
+    const updateBtn = document.getElementById('update-profile-btn');
+    if (updateBtn) {
+        updateBtn.addEventListener('click', async function() {
+            const btnText = this.querySelector('.btn-text');
+            const btnLoading = this.querySelector('.btn-loading');
+            
+            // Show loading state
+            if (btnText) btnText.style.display = 'none';
+            if (btnLoading) btnLoading.style.display = 'flex';
+            this.disabled = true;
+            
+            try {
+                await updateUserProfile();
+            } finally {
+                // Hide loading state
+                if (btnText) btnText.style.display = 'block';
+                if (btnLoading) btnLoading.style.display = 'none';
+                this.disabled = false;
+            }
+        });
+        console.log('✅ Update Profile button event listener attached');
+    } else {
+        console.warn('⚠️ Update Profile button not found');
+    }
+}
+
+// Setup Deactivate Account button
+function setupDeactivateAccountButton() {
+    const deactivateBtn = document.getElementById('deactivate-account-btn');
+    if (deactivateBtn) {
+        deactivateBtn.addEventListener('click', function() {
+            const confirmation = confirm(
+                'Are you sure you want to deactivate your account?\n\n' +
+                'This will:\n' +
+                '• Make your profile invisible to other users\n' +
+                '• Remove your access to post or accept tasks\n' +
+                '• Keep your data but make your account inactive\n\n' +
+                'You can reactivate your account by contacting support.\n\n' +
+                'Type "DEACTIVATE" to confirm:'
+            );
+            
+            if (confirmation) {
+                const finalConfirm = prompt('Please type "DEACTIVATE" to confirm account deactivation:');
+                if (finalConfirm === 'DEACTIVATE') {
+                    deactivateAccount();
+                } else {
+                    showSettingsToast('info', 'Cancelled', 'Account deactivation was cancelled.');
+                }
+            }
+        });
+        console.log('✅ Deactivate Account button event listener attached');
+    } else {
+        console.warn('⚠️ Deactivate Account button not found');
+    }
+}
+
+// Account deactivation function
+async function deactivateAccount() {
+    try {
+        const sessionToken = getSessionToken();
+        const userId = getUserId();
+        
+        if (!sessionToken || !userId) {
+            showSettingsToast('error', 'Authentication Required', 'Please log in to deactivate your account.');
+            return;
+        }
+        
+        showSettingsToast('info', 'Processing', 'Deactivating your account...');
+        
+        const headers = {
+            "Content-Type": "application/json"
+        };
+        
+        if (sessionToken) {
+            headers["Authorization"] = `Bearer ${sessionToken}`;
+            headers["x-session-token"] = sessionToken;
+        }
+        
+        if (userId) {
+            headers["x-user-id"] = userId;
+        }
+        
+        const response = await fetch(`${API_BASE_URL}/users/me`, {
+            method: 'DELETE',
+            headers: headers
+        });
+        
+        if (!response.ok) {
+            let errorMessage = 'Failed to deactivate account';
+            
+            if (response.status === 401 || response.status === 403) {
+                errorMessage = 'Session expired. Please log in again.';
+            } else if (response.status === 404) {
+                errorMessage = 'Account not found.';
+            } else if (response.status === 500) {
+                errorMessage = 'Server error occurred. Please try again later.';
+            } else {
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.detail || errorMessage;
+                } catch (e) {
+                    errorMessage = `Request failed with status ${response.status}`;
+                }
+            }
+            
+            throw new Error(errorMessage);
+        }
+        
+        const result = await response.json();
+        showSettingsToast('success', 'Account Deactivated', result.message || 'Your account has been deactivated successfully.');
+        
+        // Clear local storage and redirect to login
+        setTimeout(() => {
+            localStorage.clear();
+            if (window.location.pathname.includes('dashboard.html')) {
+                window.location.href = 'index.html';
+            } else {
+                window.location.href = '/index.html';
+            }
+        }, 2000);
+        
+    } catch (error) {
+        console.error('Error deactivating account:', error);
+        showSettingsToast('error', 'Deactivation Failed', error.message || 'Failed to deactivate account. Please try again.');
+    }
 }
 
 // Helper functions for showing messages (backward compatibility)
@@ -973,41 +1823,20 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 
     try {
-      // Send OTP to email
-      const otpResponse = await fetch(`${API_BASE_URL}/send-otp`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({ email })
-      });
-
-
-      if (!otpResponse.ok) {
-        const errData = await otpResponse.json();
-        
-        // Provide specific error messages based on status code
-        let errorMessage = "Unable to send OTP.";
-        if (otpResponse.status === 400) {
-          errorMessage = "Invalid email format. Please use your PUP webmail address.";
-        } else if (otpResponse.status === 500) {
-          errorMessage = errData.detail || "Email service temporarily unavailable. Please try again.";
-        }
-        
-        throw new Error(errorMessage);
-      }
-
-      const otpResult = await otpResponse.json();
-      console.log("📩 OTP sent successfully:", otpResult);
+      // Send OTP with automatic retry logic
+      const result = await sendOTPWithRetry(email, 'send-otp', 3, 1500);
+      const otpResult = result.data;
 
       // Store email for verification page
       localStorage.setItem("login_email", email);
 
-      // Enhanced success message with provider info
+      // Enhanced success message with provider info and retry info
       let successMessage = 'Check your PUP email for the verification code.';
       if (otpResult.development_note) {
         successMessage += ' ' + otpResult.development_note;
+      }
+      if (result.attempts > 1) {
+        successMessage += ` (sent after ${result.attempts} attempts)`;
       }
 
       // Success - redirect to verification
@@ -1206,38 +2035,17 @@ document.addEventListener("DOMContentLoaded", async () => {
 
 
     try {
-      // Call backend resend OTP endpoint
-      const response = await fetch(`${API_BASE_URL}/resend-otp`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Accept": "application/json"
-        },
-        body: JSON.stringify({ email })
-      });
-
-
-      if (!response.ok) {
-        const errData = await response.json();
-        
-        // Provide specific error messages for resend
-        let errorMessage = "Failed to resend OTP.";
-        if (response.status === 400) {
-          errorMessage = "Invalid email format. Please check your PUP email address.";
-        } else if (response.status === 500) {
-          errorMessage = errData.detail || "Email service temporarily unavailable. Please try again later.";
-        }
-        
-        throw new Error(errorMessage);
-      }
-
-      const resendResult = await response.json();
-      console.log("📩 OTP resent successfully:", resendResult);
+      // Call backend resend OTP endpoint with retry logic
+      const result = await sendOTPWithRetry(email, 'resend-otp', 3, 1500);
+      const resendResult = result.data;
       
-      // Enhanced success message for resend
+      // Enhanced success message for resend with retry info
       let successMessage = 'A new verification code has been sent to your email.';
       if (resendResult.development_note) {
         successMessage += ' ' + resendResult.development_note;
+      }
+      if (result.attempts > 1) {
+        successMessage += ` (sent after ${result.attempts} attempts)`;
       }
       
       showToast('success', 'OTP Resent!', successMessage);
@@ -1352,23 +2160,10 @@ if (signupBtn) {
 
       console.log("✅ User created successfully:", newUser);
 
-      // Send OTP via Gmail endpoint
+      // Send OTP with retry logic
       try {
-        const otpResponse = await fetch(`${API_BASE_URL}/send-otp`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json"
-          },
-          body: JSON.stringify({ email })
-        });
-
-        if (!otpResponse.ok) {
-          const errData = await otpResponse.json();
-          throw new Error(errData.detail || "Failed to send OTP.");
-        }
-
-        console.log("📩 OTP sent successfully.");
+        const result = await sendOTPWithRetry(email, 'send-otp', 3, 1500);
+        const otpResult = result.data;
         
         // Store signup info temporarily
         localStorage.setItem("signup_email", email);
@@ -1377,7 +2172,16 @@ if (signupBtn) {
         localStorage.setItem("signup_program", programVal);
         localStorage.setItem("signup_year_level", yearLevelVal);
 
-        showToast('success', 'Account Created!', 'Please check your email for verification.');
+        // Enhanced success message with retry info
+        let successMessage = 'Please check your email for verification.';
+        if (otpResult.development_note) {
+          successMessage += ' ' + otpResult.development_note;
+        }
+        if (result.attempts > 1) {
+          successMessage += ` (sent after ${result.attempts} attempts)`;
+        }
+
+        showToast('success', 'Account Created!', successMessage);
         setTimeout(() => {
           goToVerification();
         }, 1500);
@@ -1417,22 +2221,9 @@ if (signupBtn) {
     function loadPage(page) {
       console.log(`📄 Loading page: ${page}`);
       
-      // Show loading indicator for settings page
-      if (page === "settings.html") {
-        mainContainer.innerHTML = `
-          <div style="
-            display: flex; 
-            flex-direction: column; 
-            align-items: center; 
-            justify-content: center; 
-            padding: 3rem; 
-            color: #667eea;
-          ">
-            <div class="loading-spinner" style="margin-bottom: 1rem;"></div>
-            <h3>⚙️ Loading Settings...</h3>
-            <p style="color: #888;">Preparing your profile settings</p>
-          </div>
-        `;
+      // Reset settings initialization when navigating away from settings
+      if (window.resetSettingsPageInitialization) {
+        window.resetSettingsPageInitialization();
       }
       
       fetch(`pages/${page}`)
@@ -1483,14 +2274,10 @@ if (signupBtn) {
           if (page === "settings.html") {
             console.log("⚙️ Loading settings page");
             setTimeout(() => {
-              // Try to use the settings page's own initialization
-              if (window.initializeSettingsPage && typeof window.initializeSettingsPage === 'function') {
-                console.log("🎯 Using settings page initialization");
-                window.initializeSettingsPage();
-              } else {
-                console.log("⚠️ Settings page initialization not found, using fallback");
-                attachProfileEvents();
-              }
+              console.log("🎯 Initializing settings functionality");
+              // Initialize all settings functionality
+              initializeSettingsPage();
+              loadUserProfile();
             }, 100);
           }
           if (page === "ratings.html") {
@@ -1554,7 +2341,7 @@ if (signupBtn) {
             }, 100); // delay ensures the HTML is rendered first
           }
 
-          console.log(`✅ Page ${page} loaded successfully`);
+          // Page loaded successfully
         })
         .catch((err) => {
           console.error(`❌ Error loading ${page}:`, err);
@@ -1971,51 +2758,46 @@ async function loadUserProfileForSettings() {
 // ========== ENHANCED PROFILE SETTINGS ==========
 function attachProfileEvents() {
   console.log("🔧 Attaching profile events...");
-  console.log("🔍 Debug: Current URL hash:", window.location.hash);
-  console.log("🔍 Debug: Profile form exists:", !!document.getElementById('profile-form'));
-  console.log("🔍 Debug: Active settings link:", !!document.querySelector('[data-page="settings.html"].active'));
   
-  // Check if we're on settings page specifically
-  const isSettingsPage = window.location.hash.includes('settings') || 
-                         document.getElementById('profile-form') || 
-                         document.querySelector('[data-page="settings.html"].active');
-  
-  if (isSettingsPage) {
-    console.log("⚙️ Detected settings page, attempting initialization...");
+  // Attach event listeners for profile form if it exists
+  const profileForm = document.getElementById('settings-form') || document.getElementById('profile-form');
+  if (profileForm) {
+    console.log("📝 Attaching settings form events");
     
-    // Try to initialize the settings page directly
-    if (window.initializeSettingsPage && typeof window.initializeSettingsPage === 'function') {
-      console.log("🎯 Using global initializeSettingsPage function");
-      window.initializeSettingsPage();
-    } else if (window.SettingsPage && window.SettingsPage.initialize) {
-      console.log("🎯 Using SettingsPage.initialize method");
-      window.SettingsPage.initialize();
-    } else {
-      console.log("⚠️ Settings page initialization functions not found, waiting and retrying...");
-      // Wait for settings script to execute, then retry
-      setTimeout(() => {
-        if (window.initializeSettingsPage) {
-          console.log("🔄 Retry: Using initializeSettingsPage after delay");
-          window.initializeSettingsPage();
-        } else if (window.SettingsPage && window.SettingsPage.initialize) {
-          console.log("🔄 Retry: Using SettingsPage.initialize after delay");
-          window.SettingsPage.initialize();
-        } else {
-          console.log("⚠️ Settings page functions still not available, using fallback");
-          // Use this fallback method for dashboard context
-          loadUserProfileForSettings();
-        }
-      }, 300);
-    }
+    // Form submission handler
+    profileForm.addEventListener('submit', function(e) {
+      e.preventDefault();
+      updateUserProfile();
+    });
     
-    return;
+    // Auto-save on input changes
+    const inputs = profileForm.querySelectorAll('input, textarea, select');
+    inputs.forEach(input => {
+      input.addEventListener('change', debounce(autoSave, 2000));
+      input.addEventListener('input', debounce(autoSave, 5000));
+    });
   }
   
-  // For other pages, load normally
-  loadUserProfile();
-  loadUserStatistics();
+  // Attach save button event if it exists
+  const saveBtn = document.getElementById('save-profile-btn');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', function(e) {
+      e.preventDefault();
+      updateUserProfile();
+    });
+  }
+  
+  // Attach deactivate account button if it exists
+  const deactivateBtn = document.getElementById('deactivate-account-btn');
+  if (deactivateBtn) {
+    deactivateBtn.addEventListener('click', function() {
+      if (confirm('Are you sure you want to deactivate your account? This action cannot be undone.')) {
+        deactivateAccount();
+      }
+    });
+  }
 
-  console.log("✅ Profile events attached successfully");
+  // Profile events attached
 }
 
 
@@ -2459,22 +3241,153 @@ async function fetchWithAuth(url, options = {}) {
 }
 
 // ========== INITIALIZATION ==========
+// Initialization guard to prevent multiple calls
+let settingsPageInitialized = false;
+
 // Call this function when the settings page loads
 function initializeSettingsPage() {
+  if (settingsPageInitialized) {
+    console.log("⚠️ Settings page already initialized, skipping...");
+    return;
+  }
+  
   console.log("🎯 Initializing settings page...");
+  settingsPageInitialized = true;
+  
+  // Initialize skills arrays
+  skillsOffered = [];
+  skillsWanted = [];
+  socialLinks = [];
   
   // Attach all event listeners
   attachProfileEvents();
   
-  console.log("✅ Settings page initialized successfully");
+  // Set up skills management
+  setupSkillsManagement();
+  
+  // Set up social links management
+  setupSocialLinksManagement();
+  
+  // Set up auto-save functionality
+  setupAutoSave();
+  
+  // Set up form validation
+  setupFormValidation();
+  
+  // Settings page initialized
+}
+
+// Reset initialization flag (call when navigating away from settings)
+function resetSettingsPageInitialization() {
+  settingsPageInitialized = false;
+  console.log("🔄 Settings page initialization reset");
 }
 
 // Export for global use
 window.initializeSettingsPage = initializeSettingsPage;
+window.resetSettingsPageInitialization = resetSettingsPageInitialization;
+
+// Helper functions for settings initialization
+function setupSkillsManagement() {
+  // Set up skills input event listeners
+  const skillsOfferedInput = document.getElementById('skills-offered-input');
+  const skillsWantedInput = document.getElementById('skills-wanted-input');
+  
+  if (skillsOfferedInput) {
+    skillsOfferedInput.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const skill = this.value.trim();
+        if (skill) {
+          addSkill('offered', skill);
+          this.value = '';
+        }
+      }
+    });
+  }
+  
+  if (skillsWantedInput) {
+    skillsWantedInput.addEventListener('keypress', function(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const skill = this.value.trim();
+        if (skill) {
+          addSkill('wanted', skill);
+          this.value = '';
+        }
+      }
+    });
+  }
+}
+
+function setupSocialLinksManagement() {
+  const addSocialLinkBtn = document.getElementById('add-social-link-btn');
+  if (addSocialLinkBtn) {
+    addSocialLinkBtn.addEventListener('click', addSocialLink);
+  }
+}
+
+function setupAutoSave() {
+  // Auto-save functionality - save form data periodically
+  const form = document.getElementById('settings-form');
+  if (form) {
+    const inputs = form.querySelectorAll('input, textarea, select');
+    inputs.forEach(input => {
+      input.addEventListener('change', debounce(autoSave, 2000));
+      input.addEventListener('input', debounce(autoSave, 5000));
+    });
+  }
+}
+
+function setupFormValidation() {
+  // Set up real-time form validation
+  const form = document.getElementById('settings-form');
+  if (form) {
+    form.addEventListener('submit', function(e) {
+      e.preventDefault();
+      updateUserProfile();
+    });
+  }
+}
+
+// Debounce function for auto-save
+function debounce(func, wait) {
+  let timeout;
+  return function executedFunction(...args) {
+    const later = () => {
+      clearTimeout(timeout);
+      func(...args);
+    };
+    clearTimeout(timeout);
+    timeout = setTimeout(later, wait);
+  };
+}
+
+// Auto-save function with spam prevention
+let autoSaveInProgress = false;
+
+function autoSave() {
+  if (autoSaveInProgress) {
+    return; // Prevent multiple simultaneous auto-saves
+  }
+  
+  autoSaveInProgress = true;
+  
+  // Only log if in debug mode or first time
+  if (window.DEBUG_MODE) {
+    console.log('🔄 Auto-saving profile...');
+  }
+  
+  // Implement actual auto-save logic here if needed
+  // For now, just reset the flag after a brief delay
+  setTimeout(() => {
+    autoSaveInProgress = false;
+  }, 1000);
+}
 
 // ========== LOAD TASK FEED ==========
 // Enhanced loadTaskFeed function that properly fetches and displays user details
-// Complete loadTaskFeed function with proper user fetching and UI
+// Complete loadTaskFeed function with proper user loading and UI
 // Global flag to prevent duplicate loads
 // ========== ENHANCED TASK FEED WITH SEARCH FUNCTIONALITY ==========
 
@@ -2484,7 +3397,8 @@ window.initializeSettingsPage = initializeSettingsPage;
 let currentSearchQuery = '';
 let currentSearchFilters = {};
 let currentSortBy = 'relevance';
-let isSearchMode = false;
+// Global search state - make it accessible as window property to avoid conflicts
+window.isSearchMode = false;
 let searchCache = new Map();
 let searchAbortController = null;
 
@@ -2546,7 +3460,8 @@ async function loadTaskFeed(searchParams = null) {
     // Determine if this is a search request or regular load
     if (searchParams && searchParams.query && searchParams.query.trim().length > 0) {
       console.log("🔍 Performing SEARCH with params:", searchParams);
-      isSearchMode = true;
+      // Set global search mode state
+      window.isSearchMode = true;
       
       // Validate search input
       if (searchParams.query.trim().length < 1) {
@@ -2585,8 +3500,9 @@ async function loadTaskFeed(searchParams = null) {
       currentSearchFilters = searchParams.filters || {};
       currentSortBy = searchParams.sort_by || 'relevance';
     } else {
-      console.log("📡 Fetching REGULAR open tasks from /tasks/open");
-      isSearchMode = false;
+      console.log("📡 Loading REGULAR open tasks from /tasks/open");
+      // Reset global search mode state (using global variable, not local const)
+      window.isSearchMode = false;
       
       // Regular task feed load - get all open tasks
       data = await apiRequest("/tasks/open?limit=100", {
@@ -2776,6 +3692,7 @@ async function loadTaskFeed(searchParams = null) {
     if (loadingElement) {
       loadingElement.classList.add("hidden");
     }
+    
   }
 }
 
@@ -3267,8 +4184,7 @@ function handleViewDetails(e) {
         <!-- Task Title -->
         <h2 class="modal-title">${highlightSearchTerms(task.title, currentSearchQuery)}</h2>
         
-        <!-- Task ID -->
-        <div class="task-id-display">Task ID: ${taskId.substring(0, 12)}...</div>
+        <!-- Task ID removed for cleaner display -->
         
         <!-- Tags -->
         <div class="modal-tags">
@@ -3498,7 +4414,7 @@ function setupEnhancedTabSwitching(container) {
       const targetTab = button.dataset.tab;
       
       // Add click animation
-      button.style.transform = 'scale(0.95)';
+      // Removed scale animation for cleaner look
       setTimeout(() => {
         button.style.transform = '';
       }, 150);
@@ -3796,10 +4712,9 @@ function handleSearchInput(e) {
     if (query.length > 0) {
       clearBtn.classList.remove('hidden');
       clearBtn.style.opacity = '1';
-      clearBtn.style.transform = 'scale(1)';
+      // Removed scale animations for cleaner look
     } else {
       clearBtn.style.opacity = '0';
-      clearBtn.style.transform = 'scale(0.8)';
       setTimeout(() => clearBtn.classList.add('hidden'), 150);
     }
   }
@@ -3944,7 +4859,7 @@ function clearSearch() {
   
   // Reset to regular task feed (open tasks only)
   currentSearchQuery = '';
-  isSearchMode = false;
+  window.isSearchMode = false;
   hideSearchSuggestions();
   
   console.log("🧹 Search cleared, loading all open tasks");
@@ -4381,7 +5296,7 @@ async function getCompletedTasks() {
     
     // Method 1: Get all tasks
     try {
-      console.log("📥 Method 1: Fetching all tasks from /tasks/");
+      console.log("📥 Method 1: Loading all tasks from /tasks/");
       const allTasksResponse = await apiRequest("/tasks/");
       console.log("📊 All tasks response structure:", {
         hasData: !!allTasksResponse,
@@ -4618,8 +5533,8 @@ function updatePerformanceMetrics(statistics) {
 function createReviewCard(rating, type = 'received') {
   const isGiven = type === 'given';
   const userInfo = isGiven ? 
-    { id: rating.to_user_id, name: `User ${rating.to_user_id.substring(0, 8)}` } : 
-    { id: rating.from_user_id, name: `User ${rating.from_user_id.substring(0, 8)}` };
+    { id: rating.to_user_id, name: rating.to_user_name || 'Anonymous User' } : 
+    { id: rating.from_user_id, name: rating.from_user_name || 'Anonymous User' };
   
   const flaggedClass = rating.is_flagged ? 'flagged' : '';
   const givenClass = isGiven ? 'given' : '';
@@ -4774,11 +5689,8 @@ function updateSearchSummary(searchResponse, searchTime) {
   
   // Update results count with animation
   if (resultsCount) {
-    resultsCount.style.transform = 'scale(1.2)';
+    // Removed scale animations for cleaner look
     resultsCount.textContent = metadata.total_results || 0;
-    setTimeout(() => {
-      resultsCount.style.transform = 'scale(1)';
-    }, 150);
   }
   
   // Update search query display
@@ -5299,12 +6211,11 @@ function initializeRatingForm() {
         option.value = user.id;
         
         // Create display name with role(s)
-        const userDisplayId = user.id.substring(0, 8);
         const roleText = user.roles.length > 1 ? 
           `(${user.roles.join(' & ')})` : 
           `(${user.roles[0]})`;
         
-        const userDisplayName = `User ${userDisplayId}... ${roleText}`;
+        const userDisplayName = user.name || `User ${roleText}`;
         option.textContent = userDisplayName;
         
         userSelect.appendChild(option);
@@ -5740,7 +6651,7 @@ async function fetchAcceptedTasks() {
     const data = await response.json();
     return data.tasks || [];
   } catch (error) {
-    console.error("❌ Error fetching accepted tasks:", error);
+    console.error("❌ Error loading accepted tasks:", error);
     return [];
   }
 }
@@ -5768,7 +6679,7 @@ async function loadAcceptedTasksPopup() {
   if (tasks.length > 0) {
     tasks.forEach((task) => {
       const card = document.createElement("div");
-      card.className = "accepted-task-card animate-slideUp";
+      card.className = "accepted-task-card";
 
       card.innerHTML = `
         <div class="task-card-left">
@@ -6044,7 +6955,7 @@ async function debugPosterRatingIssue() {
   }
   
   // Test 1: Check if we can fetch tasks at all
-  console.log("\n📋 TEST 1: Fetching all tasks");
+  console.log("\n📋 TEST 1: Loading all tasks");
   try {
     const allTasks = await apiRequest("/tasks/");
     console.log("✅ Tasks fetched successfully:", {
@@ -6276,7 +7187,7 @@ async function fetchAcceptedByOthersTasks() {
 
     return finalTasks;
   } catch (error) {
-    console.error("❌ Error fetching tasks:", error);
+    console.error("❌ Error loading tasks:", error);
     return [];
   }
 }
@@ -6316,7 +7227,7 @@ async function fetchMyGivenRatings() {
     const data = await response.json();
     return new Set(data.ratings.map(r => r.task_id));
   } catch (err) {
-    console.error("❌ Error fetching given ratings:", err);
+    console.error("❌ Error loading given ratings:", err);
     return new Set();
   }
 }
@@ -6342,7 +7253,7 @@ async function loadAcceptedByOthersTasks() {
 
   tasks.forEach((task) => {
     const card = document.createElement("div");
-    card.className = "accepted-by-others-card animate-slideUp";
+    card.className = "accepted-by-others-card";
     card.dataset.taskId = task.task_id;
     card.dataset.acceptedBy = task.accepted_by || "";
     card.dataset.taskStatus = task.status;
@@ -6519,7 +7430,7 @@ function highlightStars(rating) {
   document.querySelectorAll(".star-rating .star").forEach(star => {
     const value = parseInt(star.dataset.value);
     star.style.color = value <= rating ? "#ffc107" : "#ccc";
-    star.style.transform = value <= rating ? "scale(1.2)" : "scale(1)";
+    // Removed scale animations for cleaner look
   });
 }
 
@@ -6657,7 +7568,7 @@ async function fetchAcceptedTasks() {
     const data = await response.json();
     return data.tasks || [];
   } catch (error) {
-    console.error("❌ Error fetching accepted tasks:", error);
+    console.error("❌ Error loading accepted tasks:", error);
     return [];
   }
 }
@@ -6678,7 +7589,7 @@ async function loadAcceptedTasksPopup() {
   if (tasks.length > 0) {
     tasks.forEach((task) => {
       const card = document.createElement("div");
-      card.className = "accepted-task-card animate-slideUp";
+      card.className = "accepted-task-card";
 
 
       card.innerHTML = `
@@ -6815,7 +7726,7 @@ async function fetchDeletePostedTasks() {
     const data = await response.json();
     return data.tasks || [];
   } catch (error) {
-    console.error("❌ Error fetching posted tasks:", error);
+    console.error("❌ Error loading posted tasks:", error);
     return [];
   }
 }
@@ -6832,7 +7743,7 @@ async function loadDeletePostedPopup() {
   if (tasks.length > 0) {
     tasks.forEach((task) => {
       const card = document.createElement("div");
-      card.className = "posted-task-card animate-slideUp";
+      card.className = "posted-task-card";
 
 
       card.innerHTML = `
@@ -7018,7 +7929,7 @@ async function fetchMyPostedTasks() {
     const data = await response.json();
     return data.tasks || [];
   } catch (error) {
-    console.error("❌ Error fetching posted tasks:", error);
+    console.error("❌ Error loading posted tasks:", error);
     return [];
   }
 }
@@ -7154,7 +8065,7 @@ function createTasksControls() {
 // Create enhanced task card with professional design for posted tasks
 function createPostedTaskCard(task, index) {
   const card = document.createElement("div");
-  card.className = "posted-task-card-enhanced animate-slideUp";
+  card.className = "posted-task-card-enhanced";
   card.style.animationDelay = `${index * 50}ms`;
   card.dataset.status = task.status || 'open';
   card.dataset.title = (task.title || '').toLowerCase();
@@ -7182,7 +8093,7 @@ function createPostedTaskCard(task, index) {
           <span class="status-dot"></span>
           ${statusConfig.label}
         </div>
-        <div class="task-id-badge">ID: ${taskId.substring(0, 8)}</div>
+        <!-- Task ID badge removed for cleaner display -->
       </div>
 
       <!-- Task Title and Description -->
@@ -7477,7 +8388,7 @@ async function fetchMyPostedTasks() {
     const data = await response.json();
     return data.tasks || data;
   } catch (error) {
-    console.error('Error fetching posted tasks:', error);
+    console.error('Error loading posted tasks:', error);
     throw error;
   }
 }
@@ -7636,7 +8547,7 @@ async function fetchMyCompletedTasks() {
     const data = await response.json();
     return data.tasks || [];
   } catch (error) {
-    console.error("❌ Error fetching completed tasks:", error);
+    console.error("❌ Error loading completed tasks:", error);
     return [];
   }
 }
@@ -7665,7 +8576,7 @@ async function fetchRatingForTask(task_id) {
     const givenRating = data.ratings.find(r => r.from_user_id === user_id);
     return givenRating ? givenRating.rating : null;
   } catch (error) {
-    console.error(`❌ Error fetching rating for task ${task_id}:`, error);
+    console.error(`❌ Error loading rating for task ${task_id}:`, error);
     return null;
   }
 }
@@ -7693,7 +8604,7 @@ async function loadMyCompletedTasksPopup() {
 
 
       const card = document.createElement("div");
-      card.className = "completed-task-card animate-slideUp";
+      card.className = "completed-task-card";
 
 
       card.innerHTML = `
@@ -8324,7 +9235,7 @@ function rebuildSkillsUI() {
   const wantedContainer = document.getElementById('skillsWantedList');
   
   if (!offeredContainer || !wantedContainer) {
-    console.log('Skills containers not found, skipping UI rebuild');
+    // Skills containers not found - this is expected on pages without skills UI
     return;
   }
   
@@ -8374,18 +9285,7 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 });
 
-// Utility function for debouncing
-function debounce(func, wait) {
-  let timeout;
-  return function executedFunction(...args) {
-    const later = () => {
-      clearTimeout(timeout);
-      func(...args);
-    };
-    clearTimeout(timeout);
-    timeout = setTimeout(later, wait);
-  };
-}
+// Debounce function is already defined above, no need for duplicate
 
 
 // ============================
@@ -8601,7 +9501,7 @@ function populateModalData(task) {
     document.getElementById('modal-exchange-duration').textContent = task.exchange_duration || 'Not specified';
     
     // Details Tab
-    document.getElementById('modal-task-id').textContent = task.task_id || 'Unknown';
+    // Task ID removed for cleaner display
     document.getElementById('modal-task-status').textContent = currentStatus.label;
     document.getElementById('modal-created-date').textContent = formatDate(task.timestamp);
     document.getElementById('modal-updated-date').textContent = formatDate(task.updated_at || task.timestamp);
@@ -8613,6 +9513,8 @@ function populateModalData(task) {
     
     document.getElementById('modal-poster-name').textContent = posterName;
     document.getElementById('modal-poster-email').textContent = posterEmail;
+    document.getElementById('modal-poster-program').textContent = task.poster_program || 'Program not specified';
+    document.getElementById('modal-poster-year').textContent = task.poster_year || 'Year not specified';
     
     // Generate initials for avatar
     const initials = generateInitials(posterName);
@@ -8871,21 +9773,6 @@ class ProfessionalDashboard {
         this.bindEnhancedClick('pending-evaluations', () => this.handlePendingEvaluations());
         this.bindEnhancedClick('completed-contributions', () => this.handleCompletedContributions());
 
-        // Performance Analytics
-        this.bindClick('performance-overview', () => this.handlePerformanceOverview());
-        this.bindClick('industry-rankings', () => this.handleIndustryRankings());
-        this.bindClick('evaluation-management', () => this.handleEvaluationManagement());
-        this.bindClick('view-full-ratings', () => this.handleViewFullRatings());
-
-        // Professional Network
-        this.bindClick('professional-directory', () => this.handleProfessionalDirectory());
-        this.bindClick('exchange-history', () => this.handleExchangeHistory());
-        this.bindClick('market-intelligence', () => this.handleMarketIntelligence());
-
-        // Business Intelligence
-        this.bindClick('search-intelligence', () => this.handleSearchIntelligence());
-        this.bindClick('profile-settings', () => this.handleProfileSettings());
-        this.bindClick('export-data', () => this.handleExportData());
 
         // Modal controls
         this.bindClick('close-professional-modal', () => this.closeProfessionalModal());
@@ -8960,7 +9847,7 @@ class ProfessionalDashboard {
     // Progressive disclosure setup
     setupProgressiveDisclosure() {
         this.setupCollapsibleSections();
-        this.setupTabNavigation();
+        // setupTabNavigation is called from initializeModalEnhancements with contentEl parameter
         this.setupFilteringSorting();
     }
 
@@ -9710,13 +10597,12 @@ class ProfessionalDashboard {
             contentEl.innerHTML = content;
             modal.style.display = 'flex';
             
-            // Add modern modal entrance animation
-            modal.classList.add('modal-entering-modern');
+            // Simple modal entrance animation
+            modal.classList.add('modal-entering');
             document.body.classList.add('modal-open');
             
             setTimeout(() => {
-                modal.classList.remove('modal-entering-modern');
-                modal.classList.add('modal-visible-modern');
+                modal.classList.remove('modal-entering');
                 
                 // Initialize modal-specific enhancements
                 this.initializeModalEnhancements(contentEl);
@@ -9732,15 +10618,13 @@ class ProfessionalDashboard {
     }
 
     initializeModalEnhancements(contentEl) {
-        // Add stagger animations to modal content
-        const items = contentEl.querySelectorAll('.task-card, .evaluation-card, .admin-task-card');
-        items.forEach((item, index) => {
-            item.style.animationDelay = `${index * 0.05}s`;
-            item.classList.add('modal-item-animate');
-        });
+        // Simple content initialization (animations removed for cleaner look)
         
         // Setup search functionality if present
         this.setupModalSearch(contentEl);
+        
+        // Setup tab navigation if present
+        this.setupTabNavigation(contentEl);
         
         // Setup filtering if present
         this.setupModalFiltering(contentEl);
@@ -9756,6 +10640,34 @@ class ProfessionalDashboard {
                 this.filterModalContent(e.target.value, contentEl);
             });
         }
+    }
+
+    setupTabNavigation(contentEl) {
+        if (!contentEl) {
+            console.warn('setupTabNavigation called without contentEl parameter');
+            return;
+        }
+        
+        const tabButtons = contentEl.querySelectorAll('.tab-btn');
+        const tabContents = contentEl.querySelectorAll('.tab-content');
+        
+        tabButtons.forEach(button => {
+            button.addEventListener('click', (e) => {
+                const targetTab = button.dataset.tab;
+                
+                // Update active tab button
+                tabButtons.forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                
+                // Update active tab content
+                tabContents.forEach(content => {
+                    content.classList.remove('active');
+                    if (content.id === `${targetTab}-tab`) {
+                        content.classList.add('active');
+                    }
+                });
+            });
+        });
     }
 
     filterModalContent(searchTerm, contentEl) {
@@ -9845,14 +10757,13 @@ class ProfessionalDashboard {
     closeProfessionalModal() {
         const modal = document.getElementById('professional-modal');
         if (modal) {
-            modal.classList.remove('modal-visible-modern');
-            modal.classList.add('modal-leaving-modern');
+            modal.classList.add('modal-leaving');
             document.body.classList.remove('modal-open');
             
             setTimeout(() => {
                 modal.style.display = 'none';
-                modal.classList.remove('modal-leaving-modern');
-            }, 300);
+                modal.classList.remove('modal-leaving');
+            }, 200);
         }
     }
 
@@ -9927,7 +10838,7 @@ class ProfessionalDashboard {
     // Enhanced Project Management Button Handlers with Modern UI
     async handleActiveInitiatedProjects() {
         try {
-            showToast('info', 'Loading', 'Fetching your active projects...');
+            showToast('info', 'Loading', 'Getting your active projects...');
             
             const openResponse = await this.apiRequest('/tasks/my/posted?status=open&limit=50');
             const openTasks = openResponse.tasks || [];
@@ -9979,7 +10890,7 @@ class ProfessionalDashboard {
 
     async handleCompletedInitiatedProjects() {
         try {
-            showToast('info', 'Loading', 'Fetching your completed projects...');
+            showToast('info', 'Loading', 'Loading your completed work...');
             
             const response = await this.apiRequest('/tasks/my/posted?status=completed&limit=100');
             const completedTasks = response.tasks || [];
@@ -10132,91 +11043,110 @@ class ProfessionalDashboard {
     }
 
     createTaskCard(task, index, cardType) {
+        // Compact SVG Icons for dashboard cards
+        const icons = {
+            exchange: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17,1 21,5 17,9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7,23 3,19 7,15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+            eye: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>`
+        };
+        
         const delay = index * 0.05;
+        
+        // Simplified status indicator system
+        const status = task.status || 'open';
+        const statusConfig = {
+            'open': { label: 'OPEN', class: 'status-open', icon: '🟢' },
+            'accepted': { label: 'ACCEPTED', class: 'status-accepted', icon: '🟡' },
+            'completed': { label: 'COMPLETED', class: 'status-completed', icon: '✅' },
+            'pending_completion': { label: 'PENDING', class: 'status-pending', icon: '🟠' }
+        };
+        const currentStatus = statusConfig[status] || statusConfig['open'];
+        
+        // Truncate description to 10 words for compact display
+        let displayDescription = task.description || 'No description provided';
+        const words = displayDescription.split(' ');
+        if (words.length > 10) {
+            displayDescription = words.slice(0, 10).join(' ') + '...';
+        }
+        
+        // Skill exchange data with truncation for compact display
+        let skillOffered = task.skill_offered || 'Not specified';
+        let skillWanted = task.skill_wanted || 'Not specified';
+        if (skillOffered.length > 15) skillOffered = skillOffered.substring(0, 12) + '...';
+        if (skillWanted.length > 15) skillWanted = skillWanted.substring(0, 12) + '...';
+        
         return `
-            <div class="task-card-modern ${task.status} ${cardType}" 
+            <div class="task-card-dashboard" 
                  style="animation-delay: ${delay}s"
-                 data-task-id="${task.task_id}">
-                <div class="task-card-header">
-                    <div class="task-checkbox-container">
-                        <label class="checkbox-modern">
-                            <input type="checkbox" class="item-checkbox" data-task-id="${task.task_id}" />
-                            <span class="checkmark-modern"></span>
-                        </label>
-                    </div>
-                    <h4 class="task-title-modern">${task.title}</h4>
-                    <span class="status-badge-modern ${task.status}">${task.status.toUpperCase()}</span>
+                 data-task-id="${task.task_id}"
+                 data-status="${status}">
+                
+                <!-- Status Badge -->
+                <div class="task-status-badge-dashboard ${currentStatus.class}">
+                    <span class="status-icon">${currentStatus.icon}</span>
+                    <span class="status-text">${currentStatus.label}</span>
                 </div>
                 
-                <div class="task-description-modern">
-                    ${task.description.substring(0, 120)}${task.description.length > 120 ? '...' : ''}
-                </div>
-                
-                <div class="task-meta-modern">
-                    <div class="meta-item-modern">
-                        <i class="fas fa-calendar"></i>
-                        <span>${new Date(task.timestamp).toLocaleDateString()}</span>
-                    </div>
-                    ${task.accepted_by ? `
-                        <div class="meta-item-modern">
-                            <i class="fas fa-user"></i>
-                            <span>${task.accepted_by}</span>
+                <!-- SIMPLIFIED 2-COLUMN LAYOUT -->
+                <div class="task-card-container-dashboard">
+                    
+                    <!-- LEFT COLUMN: Core Information -->
+                    <div class="task-left-dashboard">
+                        <h4 class="task-title-dashboard">${task.title}</h4>
+                        <p class="task-description-dashboard">${displayDescription}</p>
+                        
+                        <!-- Skill Exchange Info -->
+                        <div class="skill-exchange-compact">
+                            <span class="exchange-icon">${icons.exchange}</span>
+                            <span class="skill-text">${skillOffered} ↔ ${skillWanted}</span>
                         </div>
-                    ` : ''}
-                    <div class="meta-item-modern">
-                        <i class="fas fa-exchange-alt"></i>
-                        <span>${task.skill_offered} ↔ ${task.skill_wanted}</span>
                     </div>
-                </div>
-                
-                <div class="task-actions-modern">
-                    <button class="btn-modern small secondary" 
-                            onclick="window.professionalDashboard.viewTaskDetails('${task.task_id}')">
-                        <i class="fas fa-eye"></i> View
-                    </button>
-                    ${this.getTaskSpecificActions(task)}
-                </div>
-                
-                <div class="task-progress-indicator">
-                    <div class="progress-bar-modern ${task.status}"></div>
+                    
+                    <!-- RIGHT COLUMN: Actions -->
+                    <div class="task-right-dashboard">
+                        <div class="task-actions-dashboard">
+                            <button class="btn-primary-dashboard" 
+                                    onclick="window.professionalDashboard && window.professionalDashboard.viewTaskDetails('${task.task_id}')">
+                                <span class="btn-icon">${icons.eye}</span>
+                                View Details
+                            </button>
+                            ${this.getTaskSpecificActions(task)}
+                        </div>
+                    </div>
                 </div>
             </div>
         `;
     }
 
     getTaskSpecificActions(task) {
+        const icons = {
+            edit: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`,
+            check: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20,6 9,17 4,12"/></svg>`,
+            star: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12,2 15.09,8.26 22,9.27 17,14.14 18.18,21.02 12,17.77 5.82,21.02 7,14.14 2,9.27 8.91,8.26 12,2"/></svg>`
+        };
+        
         switch (task.status) {
             case 'open':
                 return `
-                    <button class="btn-modern small outline" 
-                            onclick="window.professionalDashboard.editTask('${task.task_id}')">
-                        <i class="fas fa-edit"></i> Edit
-                    </button>
-                    <button class="btn-modern small danger" 
-                            onclick="window.professionalDashboard.confirmDeleteTask('${task.task_id}')">
-                        <i class="fas fa-trash"></i> Delete
+                    <button class="btn-secondary-dashboard" 
+                            onclick="window.professionalDashboard && window.professionalDashboard.editTask && window.professionalDashboard.editTask('${task.task_id}')">
+                        <span class="btn-icon">${icons.edit}</span>
+                        Edit
                     </button>
                 `;
             case 'accepted':
                 return `
-                    <button class="btn-modern small primary" 
-                            onclick="window.professionalDashboard.markTaskCompleted('${task.task_id}')">
-                        <i class="fas fa-check"></i> Complete
-                    </button>
-                    <button class="btn-modern small outline" 
-                            onclick="window.professionalDashboard.messageParticipant('${task.accepted_by}', '${task.task_id}')">
-                        <i class="fas fa-comments"></i> Message
+                    <button class="btn-secondary-dashboard" 
+                            onclick="window.professionalDashboard && window.professionalDashboard.markTaskCompleted && window.professionalDashboard.markTaskCompleted('${task.task_id}')">
+                        <span class="btn-icon">${icons.check}</span>
+                        Complete
                     </button>
                 `;
             case 'completed':
                 return `
-                    <button class="btn-modern small success" 
-                            onclick="window.professionalDashboard.viewTaskRatings('${task.task_id}')">
-                        <i class="fas fa-star"></i> Ratings
-                    </button>
-                    <button class="btn-modern small outline" 
-                            onclick="window.professionalDashboard.downloadTaskReport('${task.task_id}')">
-                        <i class="fas fa-download"></i> Report
+                    <button class="btn-secondary-dashboard" 
+                            onclick="window.professionalDashboard && window.professionalDashboard.viewTaskRatings && window.professionalDashboard.viewTaskRatings('${task.task_id}')">
+                        <span class="btn-icon">${icons.star}</span>
+                        Ratings
                     </button>
                 `;
             default:
@@ -10383,7 +11313,7 @@ class ProfessionalDashboard {
     // Continue with remaining handlers and methods...
     async handleActiveContributions() {
         try {
-            showToast('info', 'Loading', 'Fetching your active engagements...');
+            showToast('info', 'Loading', 'Checking your current activities...');
             
             const response = await this.apiRequest('/tasks/my/accepted?status=accepted&limit=100');
             const activeEngagements = response.tasks || [];
@@ -10429,7 +11359,7 @@ class ProfessionalDashboard {
 
     async handlePendingEvaluations() {
         try {
-            showToast('info', 'Loading', 'Fetching pending evaluations...');
+            showToast('info', 'Loading', 'Loading pending reviews...');
             
             const response = await this.apiRequest('/ratings/pending');
             const pendingTasks = response.tasks || [];
@@ -10597,7 +11527,7 @@ class ProfessionalDashboard {
 
     async handleCompletedContributions() {
         try {
-            showToast('info', 'Loading', 'Fetching your completed work...');
+            showToast('info', 'Loading', 'Retrieving your work history...');
             
             const response = await this.apiRequest('/tasks/my/accepted?status=completed&limit=100');
             const completedWork = response.tasks || [];
@@ -10792,7 +11722,10 @@ class ProfessionalDashboard {
                 if (alert) alert.style.display = 'none';
             }
         } catch (error) {
-            console.error('Error loading skill matches:', error);
+            console.warn('Skill matches endpoint not available (404), hiding alerts:', error.message);
+            // Hide skill matches alert if endpoint is not available
+            const alert = document.getElementById('skill-matches-alert');
+            if (alert) alert.style.display = 'none';
         }
     }
 
@@ -11013,7 +11946,7 @@ class ProfessionalDashboard {
 
     async viewTaskDetails(taskId) {
         try {
-            showToast('info', 'Loading', 'Fetching task details...');
+            showToast('info', 'Loading', 'Loading task information...');
             const response = await this.apiRequest(`/tasks/${taskId}`);
             const task = response;
             
@@ -11028,87 +11961,241 @@ class ProfessionalDashboard {
     }
 
     createTaskDetailsContent(task) {
+        // Professional SVG Icons
+        const icons = {
+            location: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>`,
+            clock: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12,6 12,12 16,14"/></svg>`,
+            calendar: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>`,
+            user: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`,
+            graduation: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>`,
+            book: `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`
+        };
+
+        // Format the deadline properly
+        const formattedDeadline = this.formatTaskDeadline(task.time || task.deadline);
+        
         return `
-            <div class="task-details-modern">
-                <div class="detail-header-modern">
-                    <div class="task-title-section">
-                        <h3><i class="fas fa-info-circle"></i> ${task.title}</h3>
-                        <span class="status-badge-modern ${task.status}">${task.status.toUpperCase()}</span>
+            <div class="enhanced-modal-dashboard">
+                <!-- Modal Header with Status Badge -->
+                <div class="modal-header-enhanced">
+                    <div class="status-badge-modal ${task.status || 'open'}">
+                        <span class="status-dot"></span>
+                        ${(task.status || 'open').toUpperCase()}
                     </div>
-                    <div class="task-id">ID: ${task.task_id.substring(0, 8)}...</div>
+                    
+                    <h2 class="modal-title">${task.title}</h2>
+                    
+                    <!-- Tags if available -->
+                    ${task.tags && task.tags.length > 0 ? `
+                        <div class="modal-tags">
+                            ${task.tags.map(tag => 
+                                `<span class="modal-tag">${tag}</span>`
+                            ).join('')}
+                        </div>
+                    ` : ''}
                 </div>
                 
-                <div class="detail-content-modern">
-                    <div class="detail-section-modern">
-                        <h4><i class="fas fa-align-left"></i> Description</h4>
-                        <div class="description-content">${task.description}</div>
-                    </div>
-                    
-                    <div class="detail-section-modern">
-                        <h4><i class="fas fa-exchange-alt"></i> Skill Exchange</h4>
-                        <div class="skill-exchange-modern">
-                            <div class="skill-item-modern offering">
-                                <div class="skill-label">Offering</div>
-                                <div class="skill-value">${task.skill_offered}</div>
+                <!-- Tab Navigation -->
+                <div class="tab-navigation">
+                    <button class="tab-btn active" data-tab="overview">Overview</button>
+                    <button class="tab-btn" data-tab="skill-exchange">Skill Exchange</button>
+                    <button class="tab-btn" data-tab="details">Details</button>
+                    <button class="tab-btn" data-tab="contact">Contact</button>
+                </div>
+                
+                <!-- Tab Content -->
+                <div class="tab-content-container">
+                    <!-- Overview Tab -->
+                    <div class="tab-content active" id="overview-tab">
+                        <div class="overview-section">
+                            <h3 class="section-title">Description</h3>
+                            <div class="description-content">
+                                <p>${task.description || 'No description provided.'}</p>
                             </div>
-                            <div class="exchange-arrow-modern">⇄</div>
-                            <div class="skill-item-modern seeking">
-                                <div class="skill-label">Seeking</div>
-                                <div class="skill-value">${task.skill_wanted}</div>
-                            </div>
-                        </div>
-                        ${task.exchange_duration ? `
-                            <div class="duration-info">
-                                <i class="fas fa-clock"></i>
-                                Duration: ${task.exchange_duration}
-                            </div>
-                        ` : ''}
-                    </div>
-                    
-                    <div class="detail-section-modern">
-                        <h4><i class="fas fa-info"></i> Status Information</h4>
-                        <div class="status-grid-modern">
-                            <div class="status-item-modern">
-                                <span class="label">Status:</span>
-                                <span class="value status-${task.status}">${task.status}</span>
-                            </div>
-                            <div class="status-item-modern">
-                                <span class="label">Posted:</span>
-                                <span class="value">${new Date(task.timestamp).toLocaleString()}</span>
-                            </div>
-                            ${task.accepted_by ? `
-                                <div class="status-item-modern">
-                                    <span class="label">Accepted by:</span>
-                                    <span class="value">${task.accepted_by}</span>
+                            
+                            <div class="quick-info-grid">
+                                <div class="info-item">
+                                    <div class="info-icon">${icons.location}</div>
+                                    <div class="info-content">
+                                        <span class="info-label">Location</span>
+                                        <span class="info-value">${task.location || 'Online'}</span>
+                                    </div>
                                 </div>
-                            ` : ''}
-                            ${task.completed_at ? `
-                                <div class="status-item-modern">
-                                    <span class="label">Completed:</span>
-                                    <span class="value">${new Date(task.completed_at).toLocaleString()}</span>
+                                
+                                <div class="info-item">
+                                    <div class="info-icon">${icons.calendar}</div>
+                                    <div class="info-content">
+                                        <span class="info-label">Preferred Start</span>
+                                        <span class="info-value">${formattedDeadline}</span>
+                                    </div>
                                 </div>
-                            ` : ''}
+                            </div>
                         </div>
                     </div>
                     
-                    ${task.location ? `
-                        <div class="detail-section-modern">
-                            <h4><i class="fas fa-map-marker-alt"></i> Location</h4>
-                            <div class="location-info">${task.location}</div>
-                        </div>
-                    ` : ''}
-                    
-                    ${task.tags && task.tags.length > 0 ? `
-                        <div class="detail-section-modern">
-                            <h4><i class="fas fa-tags"></i> Tags</h4>
-                            <div class="tags-list-modern">
-                                ${task.tags.map(tag => `<span class="tag-modern">${tag}</span>`).join('')}
+                    <!-- Skill Exchange Tab -->
+                    <div class="tab-content" id="skill-exchange-tab">
+                        <div class="skill-exchange-section">
+                            <div class="skills-container">
+                                <div class="skill-box teach-skill">
+                                    <div class="skill-header">
+                                        <div class="skill-icon">${icons.graduation}</div>
+                                        <div>
+                                            <div class="skill-title">They Can Teach</div>
+                                        </div>
+                                    </div>
+                                    <div class="skill-name">${task.skill_offered || 'Not specified'}</div>
+                                </div>
+                                
+                                <div class="exchange-arrow">⇄</div>
+                                
+                                <div class="skill-box learn-skill">
+                                    <div class="skill-header">
+                                        <div class="skill-icon">${icons.book}</div>
+                                        <div>
+                                            <div class="skill-title">They Want to Learn</div>
+                                        </div>
+                                    </div>
+                                    <div class="skill-name">${task.skill_wanted || 'Not specified'}</div>
+                                </div>
+                            </div>
+                            
+                            <div class="time-commitment-section">
+                                <div class="commitment-icon">${icons.clock}</div>
+                                <div class="commitment-content">
+                                    <span class="commitment-label">Time Commitment</span>
+                                    <span class="commitment-value">${task.exchange_duration || '2 hours each'}</span>
+                                </div>
                             </div>
                         </div>
-                    ` : ''}
+                    </div>
+                    
+                    <!-- Details Tab -->
+                    <div class="tab-content" id="details-tab">
+                        <div class="details-content">
+                            <div class="details-section">
+                                <h3 class="section-title">Task Information</h3>
+                                <div class="details-grid">
+                                    <div class="detail-row">
+                                        <span class="detail-label">Status:</span>
+                                        <span class="detail-value">${(task.status || 'open').charAt(0).toUpperCase() + (task.status || 'open').slice(1)}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span class="detail-label">Created:</span>
+                                        <span class="detail-value">${new Date(task.timestamp).toLocaleDateString()}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span class="detail-label">Last Updated:</span>
+                                        <span class="detail-value">${new Date(task.updated_at || task.timestamp).toLocaleDateString()}</span>
+                                    </div>
+                                    <div class="detail-row">
+                                        <span class="detail-label">Task Type:</span>
+                                        <span class="detail-value">${task.task_type === 'skill_exchange' ? 'Skill Exchange' : 'Help Request'}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Contact Tab -->
+                    <div class="tab-content" id="contact-tab">
+                        <div class="contact-content">
+                            <!-- Task Creator Section -->
+                            <div class="user-profile-section">
+                                <h3 class="section-title">Task Creator</h3>
+                                <div class="user-profile-card">
+                                    <div class="user-avatar">
+                                        <span class="avatar-initials">${this.generateInitials(task.poster_details?.full_name || 'Unknown User')}</span>
+                                    </div>
+                                    <div class="user-info">
+                                        <h4 class="user-name">${task.poster_details?.full_name || 'Unknown User'}</h4>
+                                        <p class="user-email">${task.poster_details?.email || 'No email provided'}</p>
+                                        <p class="user-program">${task.poster_details?.program || 'Computer Science'}</p>
+                                        <p class="user-year">${task.poster_details?.year || '3rd Year'}</p>
+                                        <span class="user-role-badge creator">Creator</span>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            ${task.accepted_by && task.accepter_details ? `
+                            <!-- Task Accepter Section -->
+                            <div class="user-profile-section">
+                                <h3 class="section-title">Task Accepter</h3>
+                                <div class="user-profile-card">
+                                    <div class="user-avatar">
+                                        <span class="avatar-initials">${this.generateInitials(task.accepter_details?.full_name || 'Unknown User')}</span>
+                                    </div>
+                                    <div class="user-info">
+                                        <h4 class="user-name">${task.accepter_details?.full_name || 'Unknown User'}</h4>
+                                        <p class="user-email">${task.accepter_details?.email || 'No email provided'}</p>
+                                        <p class="user-program">${task.accepter_details?.program || 'Computer Science'}</p>
+                                        <p class="user-year">${task.accepter_details?.year || '3rd Year'}</p>
+                                        <span class="user-role-badge accepter">Accepter</span>
+                                    </div>
+                                </div>
+                            </div>
+                            ` : ''}
+                            
+                            <!-- Communication Guidelines -->
+                            <div class="guidelines-section">
+                                <h3 class="section-title">Communication Guidelines</h3>
+                                <div class="guidelines-content">
+                                    <ul class="guidelines-list">
+                                        <li>
+                                            <span class="guideline-icon">💬</span>
+                                            Always communicate through the platform initially
+                                        </li>
+                                        <li>
+                                            <span class="guideline-icon">🤝</span>
+                                            Meet in public spaces for in-person skill exchanges
+                                        </li>
+                                        <li>
+                                            <span class="guideline-icon">⏰</span>
+                                            Be clear about expectations and timeline
+                                        </li>
+                                        <li>
+                                            <span class="guideline-icon">🚫</span>
+                                            Report any inappropriate behavior immediately
+                                        </li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
                 </div>
             </div>
         `;
+    }
+
+    generateInitials(name) {
+        return name
+            .split(' ')
+            .map(word => word.charAt(0))
+            .join('')
+            .substring(0, 2)
+            .toUpperCase();
+    }
+
+    formatTaskDeadline(deadline) {
+        if (!deadline) return 'Flexible timing';
+        
+        try {
+            const date = new Date(deadline);
+            if (isNaN(date.getTime())) return 'Flexible timing';
+            
+            const now = new Date();
+            const diffTime = date - now;
+            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+            
+            if (diffDays < 0) return 'Past due';
+            if (diffDays === 0) return 'Today';
+            if (diffDays === 1) return 'Tomorrow';
+            if (diffDays < 7) return `In ${diffDays} days`;
+            
+            return date.toLocaleDateString();
+        } catch (error) {
+            return 'Flexible timing';
+        }
     }
 
     // Additional handler methods
@@ -11261,19 +12348,7 @@ class ProfessionalDashboard {
         showToast('info', 'Feature', 'Bulk delete functionality coming soon');
     }
 
-    // Original handlers for other dashboard features
-    handlePerformanceOverview() { 
-        showToast('info', 'Feature', 'Performance overview details'); 
-    }
-    
-    handleIndustryRankings() { 
-        showToast('info', 'Feature', 'Industry rankings details'); 
-    }
-    
-    handleEvaluationManagement() { 
-        showToast('info', 'Feature', 'Evaluation management details'); 
-    }
-    
+    // Quick access handlers that remain useful
     handleViewFullRatings() {
         const ratingsLink = document.querySelector('[data-page="ratings.html"]');
         if (ratingsLink) {
@@ -11286,26 +12361,6 @@ class ProfessionalDashboard {
         if (settingsLink) {
             settingsLink.click();
         }
-    }
-    
-    handleProfessionalDirectory() { 
-        showToast('info', 'Feature', 'Professional directory coming soon'); 
-    }
-    
-    handleExchangeHistory() { 
-        showToast('info', 'Feature', 'Exchange history details'); 
-    }
-    
-    handleMarketIntelligence() { 
-        showToast('info', 'Feature', 'Market intelligence insights'); 
-    }
-    
-    handleSearchIntelligence() { 
-        showToast('info', 'Feature', 'Search intelligence analytics'); 
-    }
-    
-    handleExportData() { 
-        showToast('info', 'Feature', 'Data export functionality'); 
     }
 }
 
@@ -11604,22 +12659,21 @@ const modernDashboardStyles = `
     font-weight: bold;
 }
 
-/* Modern Modal Styles */
-.professional-modal.modal-entering-modern .modal-container {
-    opacity: 0;
-    transform: scale(0.85) translateY(-30px);
-}
-
-.professional-modal.modal-visible-modern .modal-container {
+/* Simplified Modal Styles */
+.professional-modal .modal-container {
     opacity: 1;
     transform: scale(1) translateY(0);
-    transition: all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1);
+    transition: opacity 0.2s ease, transform 0.2s ease;
 }
 
-.professional-modal.modal-leaving-modern .modal-container {
+.professional-modal.modal-entering .modal-container {
     opacity: 0;
-    transform: scale(0.9) translateY(20px);
-    transition: all 0.3s ease;
+    transform: scale(0.95) translateY(-10px);
+}
+
+.professional-modal.modal-leaving .modal-container {
+    opacity: 0;
+    transform: scale(0.95) translateY(10px);
 }
 
 .modal-open {
@@ -11633,10 +12687,7 @@ const modernDashboardStyles = `
     opacity: 0;
 }
 
-.modal-item-animate {
-    opacity: 1;
-    transform: translateY(0);
-}
+/* Simplified modal content styling */
 
 /* Modern Content Layouts */
 .empty-state-modern {
@@ -13052,16 +14103,7 @@ const modernDashboardStyles = `
     50% { box-shadow: 0 8px 30px rgba(245, 158, 11, 0.6); }
 }
 
-@keyframes modalItemSlide {
-    from {
-        opacity: 0;
-        transform: translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
-}
+/* Complex animations removed for cleaner professional look */
 
 @keyframes fadeInScale {
     from {
@@ -13472,7 +14514,7 @@ function initializeProfessionalDashboard() {
         const userId = localStorage.getItem('user_id');
         const sessionToken = localStorage.getItem('session_token');
         
-        if (userId && sessionToken && !window.professionalDashboard) {
+        if (userId && sessionToken) {
             console.log('🚀 Initializing Enhanced Professional Dashboard (dynamic load) for user:', userId);
             
             // Add enhanced styles if not already added
@@ -13483,7 +14525,10 @@ function initializeProfessionalDashboard() {
                 document.head.appendChild(styleSheet);
             }
             
-            window.professionalDashboard = new ProfessionalDashboard();
+            // Always ensure window.professionalDashboard is available
+            if (!window.professionalDashboard) {
+                window.professionalDashboard = new ProfessionalDashboard();
+            }
         }
     }
 }

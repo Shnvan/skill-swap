@@ -168,161 +168,6 @@
             </div>
         </div>
     </div>
-
-    <!-- Section 3: Performance Analytics Center -->
-    <div class="dashboard-section performance-analytics">
-        <h3 class="section-title">
-            <i class="fas fa-chart-line"></i>
-            Performance Analytics Center
-        </h3>
-        <div class="analytics-grid">
-            <div class="analytics-card" id="performance-overview">
-                <div class="card-header">
-                    <i class="fas fa-tachometer-alt"></i>
-                    <h4>Performance Overview</h4>
-                </div>
-                <div class="analytics-content">
-                    <div class="metric-row">
-                        <span class="metric-label">Success Rate:</span>
-                        <span class="metric-value" id="success-rate">--</span>
-                    </div>
-                    <div class="metric-row">
-                        <span class="metric-label">Avg. Response Time:</span>
-                        <span class="metric-value" id="response-time">--</span>
-                    </div>
-                    <div class="metric-row">
-                        <span class="metric-label">Completion Rate:</span>
-                        <span class="metric-value" id="completion-percentage">--</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="analytics-card" id="industry-rankings">
-                <div class="card-header">
-                    <i class="fas fa-trophy"></i>
-                    <h4>Industry Rankings</h4>
-                </div>
-                <div class="analytics-content">
-                    <div class="ranking-info">
-                        <div class="rank-position" id="user-rank">--</div>
-                        <div class="rank-label">Current Position</div>
-                    </div>
-                    <div class="leaderboard-preview" id="leaderboard-preview">
-                        <div class="preview-label">Top Performers</div>
-                        <div class="top-performers-list" id="top-performers">Loading...</div>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="analytics-card" id="evaluation-management">
-                <div class="card-header">
-                    <i class="fas fa-star"></i>
-                    <h4>Evaluation Management</h4>
-                </div>
-                <div class="analytics-content">
-                    <div class="evaluation-stats">
-                        <div class="eval-stat">
-                            <span class="stat-value" id="avg-rating">--</span>
-                            <span class="stat-label">Average Rating</span>
-                        </div>
-                        <div class="eval-stat">
-                            <span class="stat-value" id="total-reviews">--</span>
-                            <span class="stat-label">Total Reviews</span>
-                        </div>
-                    </div>
-                    <button class="view-ratings-btn" id="view-full-ratings">
-                        <i class="fas fa-external-link-alt"></i>
-                        View Detailed Ratings
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Section 4: Professional Network -->
-    <div class="dashboard-section professional-network">
-        <h3 class="section-title">
-            <i class="fas fa-users"></i>
-            Professional Network
-        </h3>
-        <div class="network-grid">
-            <div class="network-card" id="professional-directory">
-                <div class="card-icon">
-                    <i class="fas fa-address-book"></i>
-                </div>
-                <div class="card-content">
-                    <h4>Professional Directory</h4>
-                    <p>Search expert network</p>
-                    <button class="network-action-btn">Browse Professionals</button>
-                </div>
-            </div>
-            
-            <div class="network-card" id="exchange-history">
-                <div class="card-icon">
-                    <i class="fas fa-history"></i>
-                </div>
-                <div class="card-content">
-                    <h4>Exchange History</h4>
-                    <p>Track collaboration relationships</p>
-                    <button class="network-action-btn">View History</button>
-                </div>
-            </div>
-            
-            <div class="network-card" id="market-intelligence">
-                <div class="card-icon">
-                    <i class="fas fa-chart-bar"></i>
-                </div>
-                <div class="card-content">
-                    <h4>Market Intelligence</h4>
-                    <p>Community analytics & trends</p>
-                    <button class="network-action-btn">View Insights</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Section 5: Business Intelligence Suite -->
-    <div class="dashboard-section business-intelligence">
-        <h3 class="section-title">
-            <i class="fas fa-analytics"></i>
-            Business Intelligence Suite
-        </h3>
-        <div class="intelligence-grid">
-            <div class="intelligence-card" id="search-intelligence">
-                <div class="card-header">
-                    <i class="fas fa-search-plus"></i>
-                    <h4>Search Intelligence</h4>
-                </div>
-                <div class="intelligence-content">
-                    <div class="insight-metric">
-                        <span class="metric-label">Popular Skills:</span>
-                        <span class="metric-value" id="trending-skills">Loading...</span>
-                    </div>
-                    <div class="insight-metric">
-                        <span class="metric-label">Search Efficiency:</span>
-                        <span class="metric-value" id="search-efficiency">--</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="intelligence-card" id="account-management">
-                <div class="card-header">
-                    <i class="fas fa-user-cog"></i>
-                    <h4>Account Management</h4>
-                </div>
-                <div class="intelligence-content">
-                    <button class="management-btn" id="profile-settings">
-                        <i class="fas fa-cog"></i>
-                        Profile Settings
-                    </button>
-                    <button class="management-btn" id="export-data">
-                        <i class="fas fa-download"></i>
-                        Export Data
-                    </button>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>
 
 
@@ -749,6 +594,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 16px;
 }
 
 .modal-backdrop {
@@ -757,54 +603,524 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background: rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(4px);
+    background: rgba(0, 0, 0, 0.4);
 }
 
 .modal-container {
-    background: white;
-    border-radius: 12px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-    max-width: 600px;
-    width: 90%;
-    max-height: 80vh;
+    background: #ffffff;
+    border-radius: 8px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+    max-width: 800px;
+    width: 100%;
+    max-height: calc(100vh - 32px);
     overflow: hidden;
     position: relative;
     z-index: 1;
+    display: flex;
+    flex-direction: column;
 }
 
 .modal-header {
-    padding: 1.5rem;
-    border-bottom: 1px solid #e2e8f0;
+    padding: 24px 24px 16px 24px;
+    border-bottom: 1px solid #e5e7eb;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-shrink: 0;
 }
 
 .modal-title {
-    font-size: 1.25rem;
+    font-size: 18px;
     font-weight: 600;
-    color: #1e293b;
+    color: #111827;
     margin: 0;
+    line-height: 1.3;
 }
 
 .modal-close {
     background: none;
     border: none;
-    font-size: 1.25rem;
-    color: #64748b;
+    font-size: 20px;
+    color: #6b7280;
     cursor: pointer;
-    padding: 0.5rem;
-    border-radius: 6px;
-    transition: all 0.3s ease;
+    padding: 8px;
+    border-radius: 4px;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
 }
 
 .modal-close:hover {
-    background: #f1f5f9;
+    background: #f3f4f6;
     color: #374151;
 }
 
-/* Responsive Design */
+.modal-content {
+    flex: 1;
+    overflow-y: auto;
+    padding: 24px;
+}
+
+/* Professional Modal Content Styles */
+.project-list-modern {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+.project-header-modern {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 16px;
+}
+
+.project-title-modern {
+    font-size: 16px;
+    font-weight: 600;
+    color: #111827;
+    margin: 0;
+    line-height: 1.4;
+}
+
+.project-stats-modern {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.stat-card-modern {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 12px 16px;
+    text-align: center;
+    min-width: 80px;
+}
+
+.stat-value-modern {
+    display: block;
+    font-size: 18px;
+    font-weight: 700;
+    color: #1f2937;
+    margin-bottom: 4px;
+}
+
+.stat-label-modern {
+    font-size: 12px;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.header-actions-modern {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.btn-modern {
+    background: #ffffff;
+    border: 1px solid #d1d5db;
+    color: #374151;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    text-decoration: none;
+}
+
+.btn-modern:hover {
+    background: #f9fafb;
+    border-color: #9ca3af;
+}
+
+.btn-modern.primary {
+    background: #3b82f6;
+    border-color: #3b82f6;
+    color: #ffffff;
+}
+
+.btn-modern.primary:hover {
+    background: #2563eb;
+    border-color: #2563eb;
+}
+
+.project-controls-modern {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.search-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex: 1;
+    min-width: 200px;
+}
+
+.modal-search {
+    flex: 1;
+    padding: 8px 12px;
+    border: 1px solid #d1d5db;
+    border-radius: 4px;
+    font-size: 14px;
+    background: #ffffff;
+}
+
+.modal-search:focus {
+    outline: none;
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 1px #3b82f6;
+}
+
+.filter-controls {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.task-grid-modern {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 12px;
+}
+
+.task-card-modern {
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 6px;
+    padding: 16px;
+    transition: all 0.2s ease;
+    cursor: pointer;
+}
+
+.task-card-modern:hover {
+    border-color: #d1d5db;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.task-header-modern {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 8px;
+    gap: 12px;
+}
+
+.task-title-modern {
+    font-size: 14px;
+    font-weight: 600;
+    color: #111827;
+    margin: 0;
+    line-height: 1.4;
+    flex: 1;
+}
+
+.task-status-modern {
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    flex-shrink: 0;
+}
+
+.task-status-modern.open {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.task-status-modern.assigned {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.task-status-modern.completed {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.task-description-modern {
+    font-size: 13px;
+    color: #6b7280;
+    line-height: 1.5;
+    margin-bottom: 12px;
+}
+
+.task-meta-modern {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #9ca3af;
+    gap: 12px;
+}
+
+.task-date-modern {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.task-actions-modern {
+    display: flex;
+    gap: 6px;
+}
+
+.task-action-btn {
+    padding: 4px 8px;
+    border: 1px solid #d1d5db;
+    background: #ffffff;
+    color: #374151;
+    border-radius: 4px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.task-action-btn:hover {
+    background: #f9fafb;
+    border-color: #9ca3af;
+}
+
+.empty-state-modern {
+    text-align: center;
+    padding: 40px 20px;
+    color: #6b7280;
+}
+
+.empty-icon-modern {
+    font-size: 48px;
+    margin-bottom: 16px;
+    opacity: 0.6;
+}
+
+.empty-title-modern {
+    font-size: 18px;
+    font-weight: 600;
+    color: #374151;
+    margin: 0 0 8px 0;
+}
+
+.empty-description-modern {
+    font-size: 14px;
+    line-height: 1.5;
+    margin: 0 0 20px 0;
+    max-width: 400px;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.empty-actions-modern {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+/* Fix overflow and alignment issues */
+.project-header-modern .header-content {
+    flex: 1;
+    min-width: 0; /* Allows flex shrinking */
+}
+
+.project-title-modern {
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.task-title-modern {
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    max-width: 100%;
+}
+
+.task-description-modern {
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+}
+
+.modal-search {
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.project-stats-modern {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.stat-card-modern {
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+.task-meta-modern {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.poster-profile-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.poster-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.poster-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #111827;
+    margin: 0 0 4px 0;
+    word-wrap: break-word;
+}
+
+.poster-email {
+    font-size: 14px;
+    color: #6b7280;
+    margin: 0 0 4px 0;
+    word-wrap: break-word;
+}
+
+.poster-program {
+    font-size: 14px;
+    color: #6b7280;
+    margin: 0 0 4px 0;
+    word-wrap: break-word;
+}
+
+.poster-year {
+    font-size: 14px;
+    color: #6b7280;
+    margin: 0 0 8px 0;
+}
+
+.poster-role {
+    display: inline-block;
+    background: #dbeafe;
+    color: #1e40af;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.poster-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #3b82f6;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: 600;
+    font-size: 18px;
+    flex-shrink: 0;
+}
+
+/* Modal Responsive Design */
+@media (max-width: 768px) {
+    .professional-modal {
+        padding: 8px;
+    }
+    
+    .modal-container {
+        max-width: 100%;
+        max-height: calc(100vh - 16px);
+        border-radius: 6px;
+    }
+    
+    .modal-header {
+        padding: 16px 16px 12px 16px;
+    }
+    
+    .modal-content {
+        padding: 16px;
+    }
+    
+    .modal-title {
+        font-size: 16px;
+    }
+    
+    .project-header-modern {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+    
+    .project-stats-modern {
+        justify-content: space-between;
+    }
+    
+    .project-controls-modern {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+        padding: 12px;
+    }
+    
+    .search-controls {
+        min-width: auto;
+    }
+    
+    .stat-card-modern {
+        min-width: 70px;
+        padding: 8px 12px;
+    }
+    
+    .stat-value-modern {
+        font-size: 16px;
+    }
+    
+    .btn-modern {
+        padding: 6px 12px;
+        font-size: 13px;
+    }
+    
+    .poster-profile-card {
+        flex-direction: column;
+        text-align: center;
+        gap: 12px;
+    }
+    
+    .poster-avatar {
+        align-self: center;
+    }
+}
+
+/* Existing Responsive Design */
 @media (max-width: 1200px) {
     .analytics-grid {
         grid-template-columns: 1fr;
@@ -834,6 +1150,365 @@
     
     .intelligence-grid {
         grid-template-columns: 1fr;
+    }
+}
+
+/* Enhanced Modal Design from Task Feed */
+.enhanced-modal-dashboard {
+    padding: 0;
+    margin: 0;
+}
+
+.modal-header-enhanced {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+    padding: 24px;
+    border-radius: 8px 8px 0 0;
+    margin: -24px -24px 0 -24px;
+}
+
+.status-badge-modal {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.2);
+    padding: 6px 12px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    backdrop-filter: blur(10px);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10b981;
+}
+
+.modal-header-enhanced .modal-title {
+    font-size: 24px;
+    font-weight: 700;
+    margin: 0 0 12px 0;
+    color: white;
+}
+
+.modal-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.modal-tag {
+    background: rgba(255, 255, 255, 0.15);
+    color: white;
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 500;
+    backdrop-filter: blur(10px);
+}
+
+.tab-navigation {
+    display: flex;
+    border-bottom: 1px solid #e5e7eb;
+    background: #f9fafb;
+    margin: 0 -24px;
+    padding: 0 24px;
+}
+
+.tab-btn {
+    background: none;
+    border: none;
+    padding: 16px 20px;
+    font-size: 14px;
+    font-weight: 500;
+    color: #6b7280;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    border-bottom: 3px solid transparent;
+}
+
+.tab-btn:hover {
+    color: #374151;
+    background: rgba(255, 255, 255, 0.5);
+}
+
+.tab-btn.active {
+    color: #3b82f6;
+    border-bottom-color: #3b82f6;
+    background: white;
+}
+
+.tab-content-container {
+    margin-top: 24px;
+}
+
+.tab-content {
+    display: none;
+}
+
+.tab-content.active {
+    display: block;
+}
+
+.overview-section {
+    padding: 0;
+}
+
+.section-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #111827;
+    margin: 0 0 16px 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.description-content {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 16px;
+    margin-bottom: 24px;
+}
+
+.description-content p {
+    margin: 0;
+    line-height: 1.6;
+    color: #374151;
+}
+
+.quick-info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.info-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.info-icon {
+    color: #3b82f6;
+    flex-shrink: 0;
+}
+
+.info-content {
+    flex: 1;
+}
+
+.info-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+}
+
+.info-value {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #111827;
+}
+
+.skill-exchange-section {
+    padding: 0;
+}
+
+.skills-container {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 24px;
+}
+
+.skill-box {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 20px;
+    text-align: center;
+}
+
+.teach-skill {
+    border-left: 4px solid #10b981;
+}
+
+.learn-skill {
+    border-left: 4px solid #3b82f6;
+}
+
+.skill-header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.skill-icon {
+    color: #6b7280;
+}
+
+.skill-title {
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.skill-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #111827;
+}
+
+.exchange-arrow {
+    font-size: 24px;
+    color: #6b7280;
+    text-align: center;
+}
+
+.time-commitment-section {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px;
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+}
+
+.commitment-icon {
+    color: #3b82f6;
+    flex-shrink: 0;
+}
+
+.commitment-content {
+    flex: 1;
+}
+
+.commitment-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 500;
+    color: #6b7280;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 4px;
+}
+
+.commitment-value {
+    display: block;
+    font-size: 14px;
+    font-weight: 600;
+    color: #111827;
+}
+
+.details-content {
+    padding: 0;
+}
+
+.details-section {
+    margin-bottom: 24px;
+}
+
+.details-grid {
+    background: #f9fafb;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    padding: 16px;
+}
+
+.detail-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.detail-row:last-child {
+    border-bottom: none;
+}
+
+.detail-label {
+    font-size: 14px;
+    font-weight: 500;
+    color: #6b7280;
+}
+
+.detail-value {
+    font-size: 14px;
+    font-weight: 600;
+    color: #111827;
+    text-align: right;
+}
+
+.contact-content {
+    padding: 0;
+}
+
+/* Enhanced Modal Responsive Design */
+@media (max-width: 768px) {
+    .modal-header-enhanced {
+        padding: 16px;
+        margin: -16px -16px 0 -16px;
+    }
+    
+    .modal-header-enhanced .modal-title {
+        font-size: 20px;
+    }
+    
+    .tab-navigation {
+        margin: 0 -16px;
+        padding: 0 16px;
+    }
+    
+    .tab-btn {
+        padding: 12px 16px;
+        font-size: 13px;
+    }
+    
+    .skills-container {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    
+    .exchange-arrow {
+        transform: rotate(90deg);
+        font-size: 20px;
+    }
+    
+    .quick-info-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    
+    .detail-row {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    
+    .detail-value {
+        text-align: left;
     }
 }
 </style>

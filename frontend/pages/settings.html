@@ -12,7 +12,7 @@
     <div class="profile-section">
         <h2 class="section-title">Profile Information</h2>
         
-        <form id="profile-form">
+        <form id="settings-form">
             <!-- Basic Information -->
             <div class="form-row">
                 <div class="form-group">
@@ -54,41 +54,6 @@
                 <small class="field-hint">Your PUP webmail address (read-only)</small>
             </div>
 
-            <!-- PUP Academic Information -->
-            <div class="form-row">
-                <div class="form-group">
-                    <label for="profile-branch">PUP Branch *</label>
-                    <select id="profile-branch" name="branch" required>
-                        <option value="">Select your PUP branch</option>
-                        <option value="Manila">Manila</option>
-                        <option value="Taguig">Taguig</option>
-                        <option value="Quezon City">Quezon City</option>
-                        <option value="San Juan">San Juan</option>
-                        <option value="Makati">Makati</option>
-                        <option value="Parañaque">Parañaque</option>
-                        <option value="Lopez">Lopez</option>
-                        <option value="Mulanay">Mulanay</option>
-                        <option value="Ragay">Ragay</option>
-                        <option value="Sariaya">Sariaya</option>
-                        <option value="Sto. Tomas (Batangas)">Sto. Tomas (Batangas)</option>
-                        <option value="Cabiao">Cabiao</option>
-                        <option value="Pulilan">Pulilan</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label for="profile-yearLevel">Year Level *</label>
-                    <select id="profile-yearLevel" name="yearLevel" required>
-                        <option value="">Select year level</option>
-                        <option value="1st Year">1st Year</option>
-                        <option value="2nd Year">2nd Year</option>
-                        <option value="3rd Year">3rd Year</option>
-                        <option value="4th Year">4th Year</option>
-                        <option value="5th Year">5th Year</option>
-                        <option value="Graduate">Graduate</option>
-                    </select>
-                </div>
-            </div>
-
             <div class="form-group">
                 <label for="profile-program">Program/Course *</label>
                 <input 
@@ -102,28 +67,41 @@
                 <small class="field-hint">Your degree program (2-100 characters)</small>
             </div>
 
-            <!-- Legacy Skill Field (for backward compatibility) -->
             <div class="form-group">
-                <label for="profile-skill">Primary Skill/Expertise</label>
-                <select id="profile-skill" name="skill">
-                    <option value="">Select your primary skill</option>
-                    <option value="Academic Tutoring">Academic Tutoring</option>
-                    <option value="Writing & Editing">Writing & Editing</option>
-                    <option value="Graphic Design">Graphic Design</option>
-                    <option value="Web Development">Web Development</option>
-                    <option value="Data Analysis">Data Analysis</option>
-                    <option value="Translation">Translation</option>
-                    <option value="Research">Research</option>
-                    <option value="Photography">Photography</option>
-                    <option value="Video Editing">Video Editing</option>
-                    <option value="Social Media Management">Social Media Management</option>
-                    <option value="Event Planning">Event Planning</option>
-                    <option value="Administrative Tasks">Administrative Tasks</option>
-                    <option value="Customer Service">Customer Service</option>
-                    <option value="Marketing">Marketing</option>
-                    <option value="Other">Other</option>
-                </select>
-                <small class="field-hint">Optional: Your main area of expertise</small>
+                <label for="profile-year">Year *</label>
+                <input 
+                    type="text" 
+                    id="profile-year" 
+                    name="year" 
+                    required
+                    placeholder="e.g., 2024, 3rd Year"
+                    maxlength="20"
+                >
+                <small class="field-hint">Your current year/level</small>
+            </div>
+
+            <div class="form-group">
+                <label for="profile-location">Location</label>
+                <input 
+                    type="text" 
+                    id="profile-location" 
+                    name="location" 
+                    placeholder="e.g., Manila, Quezon City"
+                    maxlength="100"
+                >
+                <small class="field-hint">Your city/location (optional)</small>
+            </div>
+
+            <div class="form-group">
+                <label for="profile-phone">Phone Number</label>
+                <input 
+                    type="tel" 
+                    id="profile-phone" 
+                    name="phone" 
+                    placeholder="e.g., +63 9XX XXX XXXX"
+                    maxlength="20"
+                >
+                <small class="field-hint">Your contact number (optional)</small>
             </div>
 
             <!-- Skills Exchange System -->
@@ -141,7 +119,7 @@
                         >
                         <div class="skills-tags" id="skills-offered-tags"></div>
                     </div>
-                    <small class="field-hint">Add skills you can help others with (1-10 skills, 2-50 characters each)</small>
+                    <small class="field-hint">Add skills you can help others with (1-20 skills, 2-50 characters each) <span id="offered-skills-count">0/20</span></small>
                 </div>
 
                 <div class="form-group">
@@ -155,9 +133,8 @@
                         >
                         <div class="skills-tags skills-wanted-tags" id="skills-wanted-tags"></div>
                     </div>
-                    <small class="field-hint">Add skills you want to learn from others (optional, up to 10 skills)</small>
+                    <small class="field-hint">Add skills you want to learn from others (optional, up to 20 skills) <span id="wanted-skills-count">0/20</span></small>
                 </div>
-
             </div>
 
             <!-- Social Links Section -->
@@ -165,13 +142,39 @@
                 <h3>Social Links & Profiles</h3>
                 <div class="form-group">
                     <label>Your Social Links</label>
-                    <div class="social-links-container" id="social-links-container">
+                    <div class="social-links-list" id="social-links-list">
                         <!-- Social links will be dynamically added here -->
                     </div>
-                    <button type="button" class="btn-add-social" id="add-social-link-btn">
-                        <span>➕ Add Social Link</span>
-                    </button>
-                    <small class="field-hint">Add your social media profiles and portfolio links (max 10)</small>
+                    <div class="add-social-link-form">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <select id="social-platform-select">
+                                    <option value="">Select platform</option>
+                                    <option value="LinkedIn">LinkedIn</option>
+                                    <option value="GitHub">GitHub</option>
+                                    <option value="Facebook">Facebook</option>
+                                    <option value="Instagram">Instagram</option>
+                                    <option value="Twitter">Twitter</option>
+                                    <option value="Portfolio">Portfolio Website</option>
+                                    <option value="Behance">Behance</option>
+                                    <option value="Dribbble">Dribbble</option>
+                                    <option value="YouTube">YouTube</option>
+                                    <option value="Other">Other</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <input 
+                                    type="url" 
+                                    id="social-url-input" 
+                                    placeholder="https://example.com/yourprofile"
+                                >
+                            </div>
+                        </div>
+                        <button type="button" class="btn-add-social" id="add-social-link-btn">
+                            <span>➕ Add Social Link</span>
+                        </button>
+                    </div>
+                    <small class="field-hint">Add your social media profiles and portfolio links (max 10) <span id="social-links-count">0/10</span></small>
                 </div>
             </div>
 
@@ -181,12 +184,12 @@
                     id="profile-bio" 
                     name="bio" 
                     placeholder="Tell others about yourself, your skills, and what kind of tasks you're interested in..."
-                    maxlength="250"
+                    maxlength="500"
                 ></textarea>
-                <small class="character-count" id="bio-counter">250 characters remaining</small>
+                <small class="character-count" id="bio-counter">500 characters remaining</small>
             </div>
 
-            <button type="button" class="btn-primary" id="update-profile-btn">
+            <button type="submit" class="btn-primary" id="save-profile-btn">
                 <span class="btn-text">Update Profile</span>
                 <span class="btn-loading" style="display: none;">
                     <div class="loading-spinner"></div>
@@ -313,6 +316,18 @@
         transform: translateY(-1px);
     }
 
+    input.error, textarea.error, select.error {
+        border-color: #e53e3e;
+        box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.1);
+    }
+
+    .field-error {
+        color: #e53e3e;
+        font-size: 0.8rem;
+        margin-top: 0.25rem;
+        display: block;
+    }
+
     textarea {
         min-height: 120px;
         resize: vertical;
@@ -378,7 +393,7 @@
         animation: slideIn 0.3s ease;
     }
 
-    .skill-tag-remove {
+    .skill-remove {
         background: rgba(255, 255, 255, 0.3);
         border: none;
         color: white;
@@ -393,21 +408,13 @@
         transition: background 0.2s ease;
     }
 
-    .skill-tag-remove:hover {
+    .skill-remove:hover {
         background: rgba(255, 255, 255, 0.5);
     }
 
     /* Skills Wanted specific styling */
     .skills-wanted-tags .skill-tag {
         background: linear-gradient(135deg, #10b981, #059669);
-    }
-
-    .skills-wanted-tags .skill-tag-remove {
-        background: rgba(255, 255, 255, 0.3);
-    }
-
-    .skills-wanted-tags .skill-tag-remove:hover {
-        background: rgba(255, 255, 255, 0.5);
     }
 
     @keyframes slideIn {
@@ -444,22 +451,19 @@
         font-size: 1.2rem;
     }
 
-    .social-links-container {
-        display: flex;
-        flex-direction: column;
-        gap: 1rem;
+    .social-links-list {
         margin-bottom: 1rem;
     }
 
     .social-link-item {
         display: flex;
-        gap: 0.75rem;
-        align-items: flex-start;
+        justify-content: space-between;
+        align-items: center;
         background: white;
         padding: 1rem;
         border-radius: 10px;
         border: 2px solid #e5e7eb;
-        transition: all 0.3s ease;
+        margin-bottom: 0.5rem;
         animation: slideIn 0.3s ease;
     }
 
@@ -469,32 +473,26 @@
         box-shadow: 0 4px 12px rgba(234, 88, 12, 0.1);
     }
 
-    .social-link-inputs {
+    .social-link-info {
         display: flex;
-        gap: 0.75rem;
-        flex: 1;
+        flex-direction: column;
+        gap: 0.25rem;
     }
 
-    .social-link-platform {
-        flex: 0 0 150px;
-    }
-
-    .social-link-url {
-        flex: 1;
-    }
-
-    .social-link-platform input,
-    .social-link-url input {
-        margin-bottom: 0;
-        padding: 0.75rem;
+    .social-platform {
+        font-weight: 600;
+        color: #ea580c;
         font-size: 0.9rem;
     }
 
-    .social-link-platform label,
-    .social-link-url label {
-        font-size: 0.8rem;
-        margin-bottom: 0.25rem;
+    .social-url {
         color: #4b5563;
+        text-decoration: none;
+        font-size: 0.85rem;
+    }
+
+    .social-url:hover {
+        text-decoration: underline;
     }
 
     .social-link-remove {
@@ -506,14 +504,19 @@
         cursor: pointer;
         transition: all 0.2s ease;
         font-size: 0.9rem;
-        height: fit-content;
-        margin-top: 1.25rem;
     }
 
     .social-link-remove:hover {
         background: #fecaca;
         border-color: #f87171;
         transform: scale(1.05);
+    }
+
+    .add-social-link-form {
+        background: white;
+        padding: 1rem;
+        border-radius: 10px;
+        border: 2px solid #e5e7eb;
     }
 
     .btn-add-social {
@@ -698,19 +701,19 @@
         opacity: 1;
     }
 
-    .toast.success {
+    .toast-success {
         background: linear-gradient(135deg, #48bb78, #38a169);
     }
 
-    .toast.error {
+    .toast-error {
         background: linear-gradient(135deg, #f56565, #e53e3e);
     }
 
-    .toast.warning {
+    .toast-warning {
         background: linear-gradient(135deg, #ed8936, #dd6b20);
     }
 
-    .toast.info {
+    .toast-info {
         background: linear-gradient(135deg, #4299e1, #3182ce);
     }
 
@@ -719,17 +722,8 @@
         flex-shrink: 0;
     }
 
-    .toast-content {
-        flex: 1;
-    }
-
-    .toast-title {
-        font-size: 1rem;
-        font-weight: 600;
-        margin-bottom: 0.25rem;
-    }
-
     .toast-message {
+        flex: 1;
         font-size: 0.9rem;
         opacity: 0.95;
         line-height: 1.4;
@@ -752,20 +746,6 @@
         opacity: 1;
     }
 
-    .toast-progress {
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        height: 3px;
-        background: rgba(255, 255, 255, 0.3);
-        transition: width linear;
-    }
-
-    .input-error {
-        border-color: #e53e3e !important;
-        box-shadow: 0 0 0 3px rgba(229, 62, 62, 0.1) !important;
-    }
-
     @media (max-width: 768px) {
         .settings-content {
             padding: 2rem 1.5rem;
@@ -774,20 +754,6 @@
 
         .form-row {
             grid-template-columns: 1fr;
-        }
-
-        .social-link-inputs {
-            flex-direction: column;
-            gap: 0.5rem;
-        }
-
-        .social-link-platform {
-            flex: 1;
-        }
-
-        .social-link-remove {
-            margin-top: 0.5rem;
-            align-self: flex-start;
         }
 
         .settings-header h1 {
@@ -805,1138 +771,3 @@
         }
     }
 </style>
-
-<script>
-    // Use global API_BASE_URL set by main script.js, fallback to default
-    if (typeof window.API_BASE_URL === 'undefined') {
-        console.warn('API_BASE_URL not set by main script.js, using fallback');
-        window.API_BASE_URL = 'http://127.0.0.1:8000';
-    }
-    console.log('🔗 Settings page API_BASE_URL:', window.API_BASE_URL);
-
-    // Global variables for skills management
-    let skillsOffered = [];
-    let skillsWanted = [];
-    let socialLinks = [];
-
-    // Toast notification system
-    function showToast(type, title, message, duration = 5000) {
-        const toastContainer = document.getElementById('toast-container');
-        const toast = document.createElement('div');
-        toast.className = `toast ${type}`;
-        
-        const icons = {
-            success: '✓',
-            error: '✖',
-            warning: '⚠',
-            info: 'ℹ'
-        };
-        
-        toast.innerHTML = `
-            <div class="toast-icon">${icons[type]}</div>
-            <div class="toast-content">
-                <div class="toast-title">${title}</div>
-                <div class="toast-message">${message}</div>
-            </div>
-            <button class="toast-close" onclick="removeToast(this.parentElement)">×</button>
-            <div class="toast-progress"></div>
-        `;
-        
-        toastContainer.appendChild(toast);
-        
-        // Trigger animation
-        setTimeout(() => {
-            toast.classList.add('show');
-        }, 10);
-        
-        // Progress bar animation
-        const progress = toast.querySelector('.toast-progress');
-        progress.style.width = '100%';
-        setTimeout(() => {
-            progress.style.width = '0%';
-            progress.style.transition = `width ${duration}ms linear`;
-        }, 100);
-        
-        // Auto remove
-        setTimeout(() => {
-            removeToast(toast);
-        }, duration);
-    }
-
-    function removeToast(toast) {
-        toast.classList.remove('show');
-        setTimeout(() => {
-            if (toast.parentElement) {
-                toast.parentElement.removeChild(toast);
-            }
-        }, 400);
-    }
-
-    // Skills management functions
-    function addSkill(type, skill) {
-        if (!skill || skill.length < 2) {
-            showToast('warning', 'Invalid Skill', 'Skill must be at least 2 characters long.');
-            return false;
-        }
-        
-        if (skill.length > 50) {
-            showToast('warning', 'Skill Too Long', 'Skill must be less than 50 characters.');
-            return false;
-        }
-
-        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-        const maxSkills = 10;
-        
-        if (skillsArray.length >= maxSkills) {
-            showToast('warning', 'Maximum Skills Reached', `You can add maximum ${maxSkills} skills.`);
-            return false;
-        }
-        
-        const skillLower = skill.toLowerCase().trim();
-        if (skillsArray.some(s => s.toLowerCase() === skillLower)) {
-            showToast('warning', 'Duplicate Skill', 'This skill is already added.');
-            return false;
-        }
-        
-        skillsArray.push(skill.trim());
-        renderSkillTags(type);
-        return true;
-    }
-
-    function removeSkill(type, index) {
-        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-        skillsArray.splice(index, 1);
-        renderSkillTags(type);
-    }
-
-    function renderSkillTags(type) {
-        const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-        const containerId = type === 'offered' ? 'skills-offered-tags' : 'skills-wanted-tags';
-        const container = document.getElementById(containerId);
-        
-        if (!container) {
-            console.warn(`Container ${containerId} not found`);
-            return;
-        }
-        
-        container.innerHTML = skillsArray.map((skill, index) => `
-            <div class="skill-tag">
-                <span>${skill}</span>
-                <button class="skill-tag-remove" onclick="removeSkill('${type}', ${index})" type="button">×</button>
-            </div>
-        `).join('');
-    }
-
-    // Social Links Management Functions
-    function addSocialLink() {
-        if (socialLinks.length >= 10) {
-            showToast('warning', 'Maximum Links Reached', 'You can add maximum 10 social links.');
-            return;
-        }
-        
-        socialLinks.push({ platform: '', url: '' });
-        renderSocialLinks();
-        
-        // Focus on the platform input of the newly added link
-        const newInputs = document.querySelectorAll('.social-link-platform input');
-        if (newInputs.length > 0) {
-            newInputs[newInputs.length - 1].focus();
-        }
-    }
-
-    function removeSocialLink(index) {
-        if (index >= 0 && index < socialLinks.length) {
-            socialLinks.splice(index, 1);
-            renderSocialLinks();
-            showToast('info', 'Link Removed', 'Social link has been removed.');
-        }
-    }
-
-    function updateSocialLink(index, field, value) {
-        if (index >= 0 && index < socialLinks.length) {
-            socialLinks[index][field] = value.trim();
-        }
-    }
-
-    function renderSocialLinks() {
-        const container = document.getElementById('social-links-container');
-        
-        if (socialLinks.length === 0) {
-            container.innerHTML = '<p style="color: #666; font-style: italic; text-align: center; padding: 1rem;">No social links added yet. Click "Add Social Link" to get started.</p>';
-            return;
-        }
-        
-        container.innerHTML = socialLinks.map((link, index) => `
-            <div class="social-link-item">
-                <div class="social-link-inputs">
-                    <div class="social-link-platform">
-                        <label>Platform</label>
-                        <input 
-                            type="text" 
-                            placeholder="e.g., LinkedIn, GitHub, Twitter"
-                            value="${link.platform || ''}"
-                            maxlength="50"
-                            onchange="updateSocialLink(${index}, 'platform', this.value)"
-                            onblur="updateSocialLink(${index}, 'platform', this.value)"
-                        >
-                    </div>
-                    <div class="social-link-url">
-                        <label>URL</label>
-                        <input 
-                            type="url" 
-                            placeholder="https://www.example.com/your-profile"
-                            value="${link.url || ''}"
-                            onchange="updateSocialLink(${index}, 'url', this.value)"
-                            onblur="updateSocialLink(${index}, 'url', this.value)"
-                        >
-                    </div>
-                </div>
-                <button 
-                    type="button" 
-                    class="social-link-remove" 
-                    onclick="removeSocialLink(${index})"
-                    title="Remove this social link"
-                >
-                    🗑️ Remove
-                </button>
-            </div>
-        `).join('');
-    }
-
-    function validateSocialLinks() {
-        const errors = [];
-        
-        socialLinks.forEach((link, index) => {
-            const platform = link.platform?.trim();
-            const url = link.url?.trim();
-            
-            if (!platform && !url) {
-                // Empty link - remove it
-                return;
-            }
-            
-            if (!platform) {
-                errors.push(`Social link ${index + 1}: Platform name is required`);
-            } else if (platform.length < 2) {
-                errors.push(`Social link ${index + 1}: Platform name must be at least 2 characters`);
-            }
-            
-            if (!url) {
-                errors.push(`Social link ${index + 1}: URL is required`);
-            } else if (!url.match(/^https?:\/\/.+\..+/)) {
-                errors.push(`Social link ${index + 1}: Please enter a valid URL starting with http:// or https://`);
-            }
-        });
-        
-        // Remove empty links
-        socialLinks = socialLinks.filter(link => 
-            link.platform?.trim() && link.url?.trim()
-        );
-        
-        return errors;
-    }
-
-    // Character counter for bio
-    function setupBioCounter() {
-        const bioTextarea = document.getElementById('profile-bio');
-        const counter = document.getElementById('bio-counter');
-        
-        if (bioTextarea && counter) {
-            bioTextarea.addEventListener('input', function() {
-                const remaining = 250 - this.value.length;
-                counter.textContent = `${remaining} characters remaining`;
-                counter.classList.toggle('warning', remaining < 50);
-            });
-        }
-    }
-
-    // Enhanced form validation with real-time feedback
-    function setupFormValidation() {
-        const form = document.getElementById('profile-form');
-        if (!form) return;
-        
-        const inputs = form.querySelectorAll('input[required], select[required]');
-        
-        inputs.forEach(input => {
-            // Real-time validation on input
-            input.addEventListener('input', function() {
-                validateField(this);
-            });
-            
-            // Validation on blur
-            input.addEventListener('blur', function() {
-                validateField(this);
-            });
-        });
-        
-        // Add validation for optional fields with specific rules
-        const programInput = document.getElementById('profile-program');
-        if (programInput) {
-            programInput.addEventListener('input', function() {
-                validateProgramField(this);
-            });
-        }
-        
-        // Add email validation (even though readonly)
-        const emailInput = document.getElementById('profile-email');
-        if (emailInput) {
-            emailInput.addEventListener('input', function() {
-                validateEmailField(this);
-            });
-        }
-    }
-    
-    function validateField(field) {
-        const value = field.value.trim();
-        const fieldName = field.name || field.id;
-        let isValid = true;
-        let errorMessage = '';
-        
-        // Required field validation
-        if (field.hasAttribute('required') && !value) {
-            isValid = false;
-            errorMessage = 'This field is required';
-        }
-        // Length validation
-        else if (value) {
-            const minLength = field.getAttribute('minlength') || 2;
-            const maxLength = field.getAttribute('maxlength');
-            
-            if (value.length < minLength) {
-                isValid = false;
-                errorMessage = `Must be at least ${minLength} characters`;
-            } else if (maxLength && value.length > maxLength) {
-                isValid = false;
-                errorMessage = `Must be less than ${maxLength} characters`;
-            }
-        }
-        
-        // Apply validation styling
-        if (isValid) {
-            field.classList.remove('input-error');
-            removeFieldError(field);
-        } else {
-            field.classList.add('input-error');
-            showFieldError(field, errorMessage);
-        }
-        
-        return isValid;
-    }
-    
-    function validateProgramField(field) {
-        const value = field.value.trim();
-        let isValid = true;
-        let errorMessage = '';
-        
-        if (!value && field.hasAttribute('required')) {
-            isValid = false;
-            errorMessage = 'Program/Course is required';
-        } else if (value && value.length < 2) {
-            isValid = false;
-            errorMessage = 'Program name must be at least 2 characters';
-        } else if (value && value.length > 100) {
-            isValid = false;
-            errorMessage = 'Program name must be less than 100 characters';
-        }
-        
-        if (isValid) {
-            field.classList.remove('input-error');
-            removeFieldError(field);
-        } else {
-            field.classList.add('input-error');
-            showFieldError(field, errorMessage);
-        }
-        
-        return isValid;
-    }
-    
-    function validateEmailField(field) {
-        const value = field.value.trim();
-        let isValid = true;
-        let errorMessage = '';
-        
-        if (value && !value.includes('@iskolarngbayan.pup.edu.ph')) {
-            isValid = false;
-            errorMessage = 'Must be a valid PUP email address';
-        }
-        
-        if (isValid) {
-            field.classList.remove('input-error');
-            removeFieldError(field);
-        } else {
-            field.classList.add('input-error');
-            showFieldError(field, errorMessage);
-        }
-        
-        return isValid;
-    }
-    
-    function showFieldError(field, message) {
-        removeFieldError(field); // Remove existing error first
-        
-        const errorElement = document.createElement('div');
-        errorElement.className = 'field-error';
-        errorElement.textContent = message;
-        errorElement.style.cssText = `
-            color: #dc2626;
-            font-size: 0.75rem;
-            margin-top: 4px;
-            font-weight: 500;
-        `;
-        
-        field.parentElement.appendChild(errorElement);
-    }
-    
-    function removeFieldError(field) {
-        const existingError = field.parentElement.querySelector('.field-error');
-        if (existingError) {
-            existingError.remove();
-        }
-    }
-    
-    // Auto-save functionality
-    let autoSaveTimeout;
-    function setupAutoSave() {
-        const form = document.getElementById('profile-form');
-        if (!form) return;
-        
-        const inputs = form.querySelectorAll('input, select, textarea');
-        
-        inputs.forEach(input => {
-            input.addEventListener('input', function() {
-                // Clear previous timeout
-                clearTimeout(autoSaveTimeout);
-                
-                // Set new timeout for auto-save
-                autoSaveTimeout = setTimeout(() => {
-                    if (validateForm()) {
-                        showToast('info', 'Auto-saving...', 'Saving your changes automatically.');
-                        updateProfile();
-                    }
-                }, 3000); // Auto-save after 3 seconds of inactivity
-            });
-        });
-    }
-    
-    function validateForm() {
-        const form = document.getElementById('profile-form');
-        if (!form) return false;
-        
-        const requiredInputs = form.querySelectorAll('input[required], select[required]');
-        let isFormValid = true;
-        
-        requiredInputs.forEach(input => {
-            if (!validateField(input)) {
-                isFormValid = false;
-            }
-        });
-        
-        // Check if at least one skill is offered
-        if (skillsOffered.length === 0) {
-            showToast('warning', 'Skills Required', 'Please add at least one skill you can offer.');
-            isFormValid = false;
-        }
-        
-        return isFormValid;
-    }
-
-    // Skills input handlers
-    function setupSkillsInput() {
-        const offeredInput = document.getElementById('skills-offered-input');
-        const wantedInput = document.getElementById('skills-wanted-input');
-        
-        if (offeredInput) {
-            offeredInput.addEventListener('keypress', function(e) {
-                if (e.key === 'Enter' && this.value.trim()) {
-                    e.preventDefault();
-                    if (addSkill('offered', this.value.trim())) {
-                        this.value = '';
-                    }
-                }
-            });
-        }
-        
-        if (wantedInput) {
-            wantedInput.addEventListener('keypress', function(e) {
-                if (e.key === 'Enter' && this.value.trim()) {
-                    e.preventDefault();
-                    if (addSkill('wanted', this.value.trim())) {
-                        this.value = '';
-                    }
-                }
-            });
-        }
-    }
-
-    // Social Links input handlers
-    function setupSocialLinksHandlers() {
-        const addBtn = document.getElementById('add-social-link-btn');
-        if (addBtn) {
-            addBtn.addEventListener('click', addSocialLink);
-            console.log('✅ Add Social Link button event listener attached');
-        } else {
-            console.warn('⚠️ Add Social Link button not found');
-        }
-    }
-
-    // Update Profile button setup
-    function setupUpdateProfileButton() {
-        const updateBtn = document.getElementById('update-profile-btn');
-        if (updateBtn) {
-            updateBtn.addEventListener('click', async function() {
-                const btnText = this.querySelector('.btn-text');
-                const btnLoading = this.querySelector('.btn-loading');
-                
-                // Show loading state
-                btnText.style.display = 'none';
-                btnLoading.style.display = 'flex';
-                this.disabled = true;
-                
-                try {
-                    await updateProfile();
-                } finally {
-                    // Hide loading state
-                    btnText.style.display = 'block';
-                    btnLoading.style.display = 'none';
-                    this.disabled = false;
-                }
-            });
-            console.log('✅ Update Profile button event listener attached');
-        } else {
-            console.warn('⚠️ Update Profile button not found');
-        }
-    }
-
-    // Account deactivation button setup
-    function setupDeactivateAccountButton() {
-        const deactivateBtn = document.getElementById('deactivate-account-btn');
-        if (deactivateBtn) {
-            deactivateBtn.addEventListener('click', function() {
-                const confirmation = confirm(
-                    'Are you sure you want to deactivate your account?\n\n' +
-                    'This will:\n' +
-                    '• Make your profile invisible to other users\n' +
-                    '• Remove your access to post or accept tasks\n' +
-                    '• Keep your data but make your account inactive\n\n' +
-                    'You can reactivate your account by contacting support.\n\n' +
-                    'Type "DEACTIVATE" to confirm:'
-                );
-                
-                if (confirmation) {
-                    const finalConfirm = prompt('Please type "DEACTIVATE" to confirm account deactivation:');
-                    if (finalConfirm === 'DEACTIVATE') {
-                        deactivateAccount();
-                    } else {
-                        showToast('info', 'Cancelled', 'Account deactivation was cancelled.');
-                    }
-                }
-            });
-            console.log('✅ Deactivate Account button event listener attached');
-        } else {
-            console.warn('⚠️ Deactivate Account button not found');
-        }
-    }
-
-    // Comprehensive initialization function for all settings page features
-    function initializeAllSettingsFeatures() {
-        console.log('🎯 Initializing all settings page features...');
-        
-        try {
-            // Setup all interactive elements and event listeners
-            setupBioCounter();
-            console.log('✅ Bio counter initialized');
-            
-            setupFormValidation();
-            console.log('✅ Form validation initialized');
-            
-            setupAutoSave();
-            console.log('✅ Auto-save initialized');
-            
-            setupSkillsInput();
-            console.log('✅ Skills input initialized');
-            
-            setupSocialLinksHandlers();
-            console.log('✅ Social links handlers initialized');
-            
-            setupUpdateProfileButton();
-            console.log('✅ Update profile button initialized');
-            
-            setupDeactivateAccountButton();
-            console.log('✅ Deactivate account button initialized');
-            
-            // Load user data after all event listeners are set up
-            loadUserData();
-            console.log('✅ User data loading initiated');
-            
-            console.log('🎉 All settings page features initialized successfully');
-            return true;
-            
-        } catch (error) {
-            console.error('❌ Error initializing settings page features:', error);
-            showToast('error', 'Initialization Error', 'Some features may not work properly: ' + error.message);
-            return false;
-        }
-    }
-
-    // Load user data and statistics
-    async function loadUserData() {
-        try {
-            console.log('🚀 Starting loadUserData...');
-            
-            // Ensure API_BASE_URL is set
-            if (!window.API_BASE_URL) {
-                window.API_BASE_URL = 'http://127.0.0.1:8000';
-                console.log('🔗 API_BASE_URL not set, using default:', window.API_BASE_URL);
-            } else {
-                console.log('🔗 API_BASE_URL:', window.API_BASE_URL);
-            }
-
-            // Check if user is logged in
-            const sessionToken = localStorage.getItem('session_token');
-            const userId = localStorage.getItem('user_id');
-
-            console.log('🔑 Session token exists:', !!sessionToken);
-            console.log('👤 User ID:', userId);
-                
-            if (!sessionToken || !userId) {
-                showToast('error', 'Authentication Required', 'Please log in to view your profile.');
-                return;
-            }
-            
-            // Load user profile data - use robust authentication method
-            let headers;
-            if (window.getAuthHeaders && typeof window.getAuthHeaders === 'function') {
-                console.log('🔑 Using window.getAuthHeaders()');
-                headers = window.getAuthHeaders();
-            } else {
-                console.log('🔑 Using fallback authentication headers');
-                headers = {
-                    'Content-Type': 'application/json',
-                    'x-user-id': userId
-                };
-                // Only add Authorization header if we have a real session token
-                if (sessionToken && sessionToken !== userId) {
-                    headers['Authorization'] = `Bearer ${sessionToken}`;
-                }
-            }
-            
-            const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
-                method: 'GET',
-                headers: headers
-            });
-            
-            if (!response.ok) {
-                let errorMessage = 'Failed to load profile data';
-                
-                if (response.status === 401 || response.status === 403) {
-                    showToast('error', 'Session Expired', 'Please log in again to continue.');
-                    setTimeout(() => {
-                        if (window.location.pathname.includes('dashboard.html')) {
-                            window.location.href = 'index.html';
-                        } else {
-                            window.location.href = '/index.html';
-                        }
-                    }, 3000);
-                    return;
-                } else if (response.status === 404) {
-                    errorMessage = 'Your profile was not found. Please contact support.';
-                } else if (response.status === 500) {
-                    errorMessage = 'Server error occurred. Please try again in a few moments.';
-                } else if (response.status >= 400 && response.status < 500) {
-                    try {
-                        const errorData = await response.json();
-                        errorMessage = errorData.detail || errorMessage;
-                    } catch (e) {
-                        errorMessage = `Request failed with status ${response.status}`;
-                    }
-                } else {
-                    errorMessage = 'Network error. Please check your connection.';
-                }
-                
-                console.error('API Error:', response.status, errorMessage);
-                throw new Error(errorMessage);
-            }
-            
-            const userData = await response.json();
-            console.log('📋 FULL USER DATA:', userData);
-            console.log('🏫 Branch value:', userData.branch);
-            console.log('📚 Program value:', userData.program);
-            console.log('📊 Year level value:', userData.year_level);
-            console.log('🎯 Skills offered:', userData.skills_offered);
-            console.log('💼 Primary skill:', userData.skill);
-            console.log('🔗 Social links:', userData.social_links);
-            
-            // Split full_name into firstName and lastName
-            const nameParts = userData.full_name.split(' ');
-            const firstName = nameParts[0] || '';
-            const lastName = nameParts.slice(1).join(' ') || '';
-            
-            // Populate form fields
-            document.getElementById('profile-firstName').value = firstName;
-            document.getElementById('profile-lastName').value = lastName;
-            document.getElementById('profile-email').value = userData.email;
-
-            // PUP fields with logging
-            const branch = userData.branch || '';
-            const yearLevel = userData.year_level || '';
-            const program = userData.program || '';
-            const skill = userData.skill || '';
-            const bio = userData.bio || '';
-
-            console.log('📝 Setting branch:', branch);
-            console.log('📝 Setting year level:', yearLevel);
-            console.log('📝 Setting program:', program);
-            console.log('📝 Setting skill:', skill);
-
-            document.getElementById('profile-branch').value = branch;
-            document.getElementById('profile-yearLevel').value = yearLevel;
-            document.getElementById('profile-program').value = program;
-            document.getElementById('profile-skill').value = skill;
-            document.getElementById('profile-bio').value = bio;
-            
-            // Set member since date (placeholder for now since backend doesn't store creation date)
-            const memberSinceEl = document.getElementById('member-since');
-            if (memberSinceEl) {
-                // For now, show a generic message since we don't have creation timestamp from backend
-                memberSinceEl.value = 'Welcome to SkillSwap!';
-            }
-            
-            // Load skills offered
-            if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
-                skillsOffered = [...userData.skills_offered];
-                renderSkillTags('offered');
-            }
-            
-            // Load skills wanted
-            if (userData.skills_wanted && Array.isArray(userData.skills_wanted)) {
-                skillsWanted = [...userData.skills_wanted];
-                renderSkillTags('wanted');
-            }
-            
-            // Load social links
-            if (userData.social_links && Array.isArray(userData.social_links)) {
-                socialLinks = [...userData.social_links];
-                renderSocialLinks();
-            } else {
-                socialLinks = [];
-                renderSocialLinks();
-            }
-            
-        } catch (error) {
-            console.error('Error loading user data:', error);
-            showToast('error', 'Loading Error', 'Failed to load your profile data.');
-        }
-    }
-
-    // Update profile function
-    async function updateProfile() {
-        try {
-            const sessionToken = localStorage.getItem('session_token');
-            const userId = localStorage.getItem('user_id');
-            
-            if (!sessionToken || !userId) {
-                showToast('error', 'Authentication Required', 'Please log in to update your profile.');
-                return;
-            }
-            
-            // Get form values
-            const firstName = document.getElementById('profile-firstName').value.trim();
-            const lastName = document.getElementById('profile-lastName').value.trim();
-            const branch = document.getElementById('profile-branch').value;
-            const yearLevel = document.getElementById('profile-yearLevel').value;
-            const program = document.getElementById('profile-program').value.trim();
-            const skill = document.getElementById('profile-skill').value.trim();
-            const bio = document.getElementById('profile-bio').value.trim();
-            
-            // Validate required fields
-            if (!firstName || !lastName || !branch || !yearLevel || !program) {
-                showToast('error', 'Validation Error', 'Please fill in all required fields.');
-                return;
-            }
-            
-            if (skillsOffered.length === 0) {
-                showToast('error', 'Skills Required', 'Please add at least one skill you can offer.');
-                return;
-            }
-            
-            // Validate social links
-            const socialLinkErrors = validateSocialLinks();
-            if (socialLinkErrors.length > 0) {
-                showToast('error', 'Social Links Error', socialLinkErrors[0]);
-                return;
-            }
-            
-            // Prepare update data
-            const updateData = {
-                full_name: `${firstName} ${lastName}`,
-                branch: branch,
-                year_level: yearLevel,
-                program: program,
-                skill: skill || null,
-                bio: bio || null,
-                skills_offered: skillsOffered,
-                skills_wanted: skillsWanted,
-                social_links: socialLinks
-            };
-            
-            // Use robust authentication method for profile update
-            let headers;
-            if (window.getAuthHeaders && typeof window.getAuthHeaders === 'function') {
-                headers = window.getAuthHeaders();
-            } else {
-                headers = {
-                    'Content-Type': 'application/json',
-                    'x-user-id': userId
-                };
-                if (sessionToken && sessionToken !== userId) {
-                    headers['Authorization'] = `Bearer ${sessionToken}`;
-                }
-            }
-            
-            const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
-                method: 'PUT',
-                headers: headers,
-                body: JSON.stringify(updateData)
-            });
-            
-            if (!response.ok) {
-                let errorMessage = 'Failed to update profile';
-                
-                if (response.status === 401 || response.status === 403) {
-                    showToast('error', 'Session Expired', 'Please log in again to continue.');
-                    setTimeout(() => {
-                        if (window.location.pathname.includes('dashboard.html')) {
-                            window.location.href = 'index.html';
-                        } else {
-                            window.location.href = '/index.html';
-                        }
-                    }, 3000);
-                    return;
-                } else if (response.status === 422) {
-                    try {
-                        const errorData = await response.json();
-                        errorMessage = errorData.detail || 'Validation error. Please check your input fields.';
-                    } catch (e) {
-                        errorMessage = 'Validation error. Please check your input fields.';
-                    }
-                } else if (response.status === 500) {
-                    errorMessage = 'Server error occurred. Please try again in a few moments.';
-                } else if (response.status >= 400 && response.status < 500) {
-                    try {
-                        const errorData = await response.json();
-                        errorMessage = errorData.detail || errorMessage;
-                    } catch (e) {
-                        errorMessage = `Update failed with status ${response.status}`;
-                    }
-                } else {
-                    errorMessage = 'Network error. Please check your connection and try again.';
-                }
-                
-                console.error('Update API Error:', response.status, errorMessage);
-                throw new Error(errorMessage);
-            }
-            
-            showToast('success', 'Profile Updated!', 'Your profile information has been successfully updated.');
-            
-        } catch (error) {
-            console.error('Error updating profile:', error);
-            showToast('error', 'Update Failed', error.message || 'Failed to update profile. Please try again.');
-        }
-    }
-
-    // Account deactivation function
-    async function deactivateAccount() {
-        try {
-            const sessionToken = localStorage.getItem('session_token');
-            const userId = localStorage.getItem('user_id');
-            
-            if (!sessionToken || !userId) {
-                showToast('error', 'Authentication Required', 'Please log in to deactivate your account.');
-                return;
-            }
-            
-            showToast('info', 'Processing', 'Deactivating your account...');
-            
-            // Use robust authentication method for account deactivation
-            let headers;
-            if (window.getAuthHeaders && typeof window.getAuthHeaders === 'function') {
-                headers = window.getAuthHeaders();
-            } else {
-                headers = {
-                    'Content-Type': 'application/json',
-                    'x-user-id': userId
-                };
-                if (sessionToken && sessionToken !== userId) {
-                    headers['Authorization'] = `Bearer ${sessionToken}`;
-                }
-            }
-            
-            const response = await fetch(`${window.API_BASE_URL || 'http://127.0.0.1:8000'}/users/me`, {
-                method: 'DELETE',
-                headers: headers
-            });
-            
-            if (!response.ok) {
-                let errorMessage = 'Failed to deactivate account';
-                
-                if (response.status === 401 || response.status === 403) {
-                    errorMessage = 'Session expired. Please log in again.';
-                } else if (response.status === 404) {
-                    errorMessage = 'Account not found.';
-                } else if (response.status === 500) {
-                    errorMessage = 'Server error occurred. Please try again later.';
-                } else {
-                    try {
-                        const errorData = await response.json();
-                        errorMessage = errorData.detail || errorMessage;
-                    } catch (e) {
-                        errorMessage = `Request failed with status ${response.status}`;
-                    }
-                }
-                
-                throw new Error(errorMessage);
-            }
-            
-            const result = await response.json();
-            showToast('success', 'Account Deactivated', result.message || 'Your account has been deactivated successfully.');
-            
-            // Clear local storage and redirect to login
-            setTimeout(() => {
-                localStorage.clear();
-                if (window.location.pathname.includes('dashboard.html')) {
-                    window.location.href = 'index.html';
-                } else {
-                    window.location.href = '/index.html';
-                }
-            }, 2000);
-            
-        } catch (error) {
-            console.error('Error deactivating account:', error);
-            showToast('error', 'Deactivation Failed', error.message || 'Failed to deactivate account. Please try again.');
-        }
-    }
-
-    // Initialize page
-    document.addEventListener('DOMContentLoaded', function() {
-        setupBioCounter();
-        setupFormValidation();
-        setupAutoSave();
-        setupSkillsInput();
-        setupSocialLinksHandlers();
-        loadUserData();
-        
-        // Initialize settings page integration with main script.js if available
-        if (typeof window.initializeSettingsPage === 'function') {
-            console.log('🔗 Integrating with main dashboard script...');
-            try {
-                window.initializeSettingsPage();
-            } catch (error) {
-                console.warn('⚠️ Settings integration failed:', error);
-            }
-        }
-        
-        // Add update button event listener
-        const updateBtn = document.getElementById('update-profile-btn');
-        if (updateBtn) {
-            updateBtn.addEventListener('click', async function() {
-                const btnText = this.querySelector('.btn-text');
-                const btnLoading = this.querySelector('.btn-loading');
-                
-                // Show loading state
-                btnText.style.display = 'none';
-                btnLoading.style.display = 'flex';
-                this.disabled = true;
-                
-                try {
-                    await updateProfile();
-                } finally {
-                    // Hide loading state
-                    btnText.style.display = 'block';
-                    btnLoading.style.display = 'none';
-                    this.disabled = false;
-                }
-            });
-        }
-        
-        // Add deactivate account button event listener
-        const deactivateBtn = document.getElementById('deactivate-account-btn');
-        if (deactivateBtn) {
-            deactivateBtn.addEventListener('click', function() {
-                const confirmation = confirm(
-                    'Are you sure you want to deactivate your account?\n\n' +
-                    'This will:\n' +
-                    '• Make your profile invisible to other users\n' +
-                    '• Remove your access to post or accept tasks\n' +
-                    '• Keep your data but make your account inactive\n\n' +
-                    'You can reactivate your account by contacting support.\n\n' +
-                    'Type "DEACTIVATE" to confirm:'
-                );
-                
-                if (confirmation) {
-                    const finalConfirm = prompt('Please type "DEACTIVATE" to confirm account deactivation:');
-                    if (finalConfirm === 'DEACTIVATE') {
-                        deactivateAccount();
-                    } else {
-                        showToast('info', 'Cancelled', 'Account deactivation was cancelled.');
-                    }
-                }
-            });
-        }
-        
-        // Test integration and log status
-        setTimeout(() => {
-            testIntegration();
-            showToast('info', 'Settings Loaded', 'Your profile settings are ready for editing with auto-save.');
-        }, 1000);
-    });
-
-    // Test integration function
-    function testIntegration() {
-        console.log('🧪 Testing Settings Integration...');
-        
-        // Test API connectivity
-        if (window.API_BASE_URL) {
-            console.log('✅ API Base URL configured:', window.API_BASE_URL);
-        } else {
-            console.warn('⚠️ API Base URL not configured');
-        }
-        
-        // Test authentication
-        const sessionToken = localStorage.getItem('session_token');
-        const userId = localStorage.getItem('user_id');
-        console.log('🔑 Authentication status:', {
-            hasSessionToken: !!sessionToken,
-            hasUserId: !!userId,
-            userId: userId
-        });
-        
-        // Test UI elements
-        const criticalElements = [
-            'profile-firstName',
-            'profile-lastName', 
-            'profile-branch',
-            'profile-yearLevel',
-            'profile-program',
-            'skills-offered-input',
-            'skills-wanted-input',
-            'update-profile-btn'
-        ];
-        
-        let missingElements = [];
-        criticalElements.forEach(id => {
-            if (!document.getElementById(id)) {
-                missingElements.push(id);
-            }
-        });
-        
-        if (missingElements.length === 0) {
-            console.log('✅ All critical UI elements found');
-        } else {
-            console.warn('⚠️ Missing UI elements:', missingElements);
-        }
-        
-        // Test SettingsPage exports
-        if (window.SettingsPage) {
-            const requiredFunctions = [
-                'addSkill', 'removeSkill', 'renderSkillTags',
-                'setSkillsOffered', 'setSkillsWanted',
-                'addSocialLink', 'removeSocialLink'
-            ];
-            
-            let missingFunctions = [];
-            requiredFunctions.forEach(funcName => {
-                if (!window.SettingsPage[funcName]) {
-                    missingFunctions.push(funcName);
-                }
-            });
-            
-            if (missingFunctions.length === 0) {
-                console.log('✅ All SettingsPage functions exported');
-            } else {
-                console.warn('⚠️ Missing SettingsPage functions:', missingFunctions);
-            }
-        } else {
-            console.warn('⚠️ SettingsPage not exported to window');
-        }
-        
-        // Test script.js integration
-        if (window.initializeSettingsPage) {
-            console.log('✅ Main script integration available');
-        } else {
-            console.warn('⚠️ Main script integration not available');
-        }
-        
-        // Summary
-        console.log('📊 Settings Integration Test Complete');
-        
-        // Test skills functionality
-        try {
-            if (skillsOffered.length >= 0 && skillsWanted.length >= 0) {
-                console.log('✅ Skills arrays initialized:', {
-                    skillsOffered: skillsOffered.length,
-                    skillsWanted: skillsWanted.length
-                });
-            }
-        } catch (e) {
-            console.warn('⚠️ Skills arrays not properly initialized:', e);
-        }
-    }
-
-    // Export functions for use in main script.js
-    window.SettingsPage = {
-        showToast: showToast,
-        addSkill: addSkill,
-        removeSkill: removeSkill,
-        renderSkillTags: renderSkillTags,
-        addSocialLink: addSocialLink,
-        removeSocialLink: removeSocialLink,
-        updateSocialLink: updateSocialLink,
-        renderSocialLinks: renderSocialLinks,
-        skillsOffered: function() { return skillsOffered; },
-        skillsWanted: function() { return skillsWanted; },
-        socialLinks: function() { return socialLinks; },
-        setSkillsOffered: function(skills) { 
-            skillsOffered = skills; 
-            renderSkillTags('offered'); 
-        },
-        setSkillsWanted: function(skills) { 
-            skillsWanted = skills; 
-            renderSkillTags('wanted'); 
-        },
-        setSocialLinks: function(links) { 
-            socialLinks = links; 
-            renderSocialLinks(); 
-        },
-        // Initialize the settings page
-        initialize: function() {
-            console.log('🎯 SettingsPage.initialize() called');
-            return initializeAllSettingsFeatures();
-        }
-    };
-
-    // Global initialization function for dashboard compatibility
-    window.initializeSettingsPage = function() {
-        console.log('🎯 Global initializeSettingsPage() called');
-        if (window.SettingsPage && window.SettingsPage.initialize) {
-            return window.SettingsPage.initialize();
-        } else {
-            console.log('🔄 SettingsPage not ready, calling initializeAllSettingsFeatures directly');
-            return initializeAllSettingsFeatures();
-        }
-    };
-
-    // Auto-initialize when script loads (works for direct page access)
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', function() {
-            console.log('🚀 Settings page DOM ready, auto-initializing...');
-            initializeAllSettingsFeatures();
-        });
-    } else {
-        // DOM already loaded (for dynamic loading in dashboard)
-        console.log('🚀 Settings page script loaded, initializing...');
-        // Small delay to ensure all elements are rendered when loaded dynamically
-        setTimeout(() => {
-            initializeAllSettingsFeatures();
-        }, 100);
-    }
-</script>
