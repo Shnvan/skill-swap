@@ -1,19 +1,16 @@
 # app/main.py
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from mangum import Mangum
 import uvicorn
 
-
 from .routes import auth, users, ratings, task, otp
-
-
 
 app = FastAPI(
     title="SkillSwap API",
     version="1.0.0",
     description="PUP SkillSwap - Student Task Exchange Platform"
 )
-
 
 # --------------------
 # MIDDLEWARES (CORS)
@@ -26,8 +23,8 @@ allowed_origins = [
     "http://localhost:8080",     # Alternative dev server
     "http://127.0.0.1:8080",     # Alternative dev server alt
     "https://pup-skillswap.vercel.app",  # Production domain (update as needed)
+    # Add your S3 static website URL here after deployment
 ]
-
 
 app.add_middleware(
     CORSMiddleware,
@@ -37,7 +34,6 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization", "x-session-token", "x-user-id"],  # FIXED: Restricted headers
 )
 
-
 # --------------------
 # INCLUDE ROUTERS
 # --------------------
@@ -46,7 +42,6 @@ app.include_router(users.router)
 app.include_router(ratings.router)
 app.include_router(task.router)
 app.include_router(otp.router)  # OTP verification routes
-
 
 # --------------------
 # ROOT + HEALTH
@@ -61,7 +56,6 @@ async def root():
         "health": "/health"
     }
 
-
 @app.get("/health")
 async def health_check():
     return {
@@ -70,6 +64,12 @@ async def health_check():
         "version": "1.0.0"
     }
 
+# --------------------
+# LAMBDA HANDLER
+# --------------------
+# This is the Lambda handler - essential for AWS Lambda deployment
+handler = Mangum(app)
 
+# For local development
 if __name__ == "__main__":
     uvicorn.run("api.main:app", host="0.0.0.0", port=8000, reload=True)

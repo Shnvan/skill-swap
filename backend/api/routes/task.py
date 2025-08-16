@@ -16,7 +16,7 @@ import html
 from api.db import task_table, user_table
 from api.routes.auth import get_current_user_id
 from api.models import (
-    TaskCreate, TaskOut, TaskCreationResponse, PosterDetails,
+    TaskCreate, TaskOut, TaskCreationResponse, PosterDetails, AccepterDetails,
     SearchRequest, SearchResponse, SearchMetadata, 
     SearchSuggestion, SearchFacet, SearchFilters
 )
@@ -734,55 +734,68 @@ async def validate_user_has_minimum_points(user_id: str, min_points: int):
     return current_points
 
 async def enrich_tasks_with_poster_details(tasks: List[Dict]) -> List[Dict]:
-    """Enrich tasks with poster details for better frontend display"""
+    """Enrich tasks with poster and accepter details for better frontend display"""
     if not tasks:
         logger.info("No tasks to enrich")
         return []
     
-    logger.info(f"Enriching {len(tasks)} tasks with poster details")
+    logger.info(f"Enriching {len(tasks)} tasks with user details")
     enriched_tasks = []
     
-    # Get unique poster IDs
-    poster_ids = set()
+    # Get unique user IDs (posters and accepters)
+    user_ids = set()
     for task in tasks:
         if task.get("posted_by"):
-            poster_ids.add(task["posted_by"])
+            user_ids.add(task["posted_by"])
+        if task.get("accepted_by"):
+            user_ids.add(task["accepted_by"])
     
-    logger.info(f"Found {len(poster_ids)} unique poster IDs: {poster_ids}")
+    logger.info(f"Found {len(user_ids)} unique user IDs: {user_ids}")
     
-    # Batch fetch poster details
-    poster_details_cache = {}
-    for poster_id in poster_ids:
+    # Batch fetch user details
+    user_details_cache = {}
+    for user_id in user_ids:
         try:
-            logger.info(f"Fetching user data for poster_id: {poster_id}")
-            response = user_table.get_item(Key={"id": poster_id})
+            logger.info(f"Fetching user data for user_id: {user_id}")
+            response = user_table.get_item(Key={"id": user_id})
             user_data = response.get("Item")
             if user_data:
-                poster_details_cache[poster_id] = {
-                    "user_id": poster_id,
+                user_details_cache[user_id] = {
+                    "user_id": user_id,
                     "full_name": user_data.get("full_name", "Unknown User"),
-                    "email": user_data.get("email", "No email")
+                    "email": user_data.get("email", "No email"),
+                    "program": user_data.get("program", "Computer Science"),
+                    "year": user_data.get("year_level", "3rd Year")
                 }
-                logger.info(f"Successfully cached poster details for {poster_id}: {poster_details_cache[poster_id]}")
+                logger.info(f"Successfully cached user details for {user_id}: {user_details_cache[user_id]}")
             else:
-                logger.warning(f"No user data found for poster_id: {poster_id}")
+                logger.warning(f"No user data found for user_id: {user_id}")
         except Exception as e:
-            logger.error(f"Failed to fetch poster details for user {poster_id}: {str(e)}")
-            poster_details_cache[poster_id] = {
-                "user_id": poster_id,
+            logger.error(f"Failed to fetch user details for user {user_id}: {str(e)}")
+            user_details_cache[user_id] = {
+                "user_id": user_id,
                 "full_name": "Unknown User", 
-                "email": "No email"
+                "email": "No email",
+                "program": "Computer Science",
+                "year": "3rd Year"
             }
     
-    # Enrich tasks with poster details
+    # Enrich tasks with user details
     for task in tasks:
         enriched_task = task.copy()
+        
+        # Add poster details
         poster_id = task.get("posted_by")
-        if poster_id and poster_id in poster_details_cache:
-            enriched_task["poster_details"] = poster_details_cache[poster_id]
+        if poster_id and poster_id in user_details_cache:
+            enriched_task["poster_details"] = user_details_cache[poster_id]
             logger.info(f"Added poster details to task {task.get('task_id')}: {enriched_task['poster_details']}")
-        else:
-            logger.warning(f"No poster details available for task {task.get('task_id')} with poster_id {poster_id}")
+        
+        # Add accepter details
+        accepter_id = task.get("accepted_by")
+        if accepter_id and accepter_id in user_details_cache:
+            enriched_task["accepter_details"] = user_details_cache[accepter_id]
+            logger.info(f"Added accepter details to task {task.get('task_id')}: {enriched_task['accepter_details']}")
+        
         enriched_tasks.append(enriched_task)
     
     logger.info(f"Enrichment complete. Returning {len(enriched_tasks)} tasks")
@@ -979,14 +992,18 @@ async def search_tasks(
         
         logger.info(f"Search completed: user={user_id}, query='{query}', results={total_results}, time={search_time_ms}ms")
         
-        # Create TaskOut objects with proper poster details handling
+        # Create TaskOut objects with proper user details handling
         task_out_list = []
         for task in enriched_clean_tasks:
-            task_out_data = {k: v for k, v in task.items() if k != 'poster_details'}
+            task_out_data = {k: v for k, v in task.items() if k not in ['poster_details', 'accepter_details']}
             
             # Handle poster details separately to ensure proper model instantiation
             if 'poster_details' in task and task['poster_details']:
                 task_out_data['poster_details'] = PosterDetails(**task['poster_details'])
+            
+            # Handle accepter details separately to ensure proper model instantiation
+            if 'accepter_details' in task and task['accepter_details']:
+                task_out_data['accepter_details'] = AccepterDetails(**task['accepter_details'])
             
             task_out_list.append(TaskOut(**task_out_data))
 
@@ -1341,14 +1358,18 @@ async def list_open_tasks(
 
         logger.info(f"Listed {len(enriched_tasks)} open tasks for user {user_id}")
 
-        # Create TaskOut objects with proper poster details handling
+        # Create TaskOut objects with proper user details handling
         task_out_list = []
         for task in enriched_tasks:
-            task_out_data = {k: v for k, v in task.items() if k != 'poster_details'}
+            task_out_data = {k: v for k, v in task.items() if k not in ['poster_details', 'accepter_details']}
             
             # Handle poster details separately to ensure proper model instantiation
             if 'poster_details' in task and task['poster_details']:
                 task_out_data['poster_details'] = PosterDetails(**task['poster_details'])
+            
+            # Handle accepter details separately to ensure proper model instantiation
+            if 'accepter_details' in task and task['accepter_details']:
+                task_out_data['accepter_details'] = AccepterDetails(**task['accepter_details'])
             
             task_out_list.append(TaskOut(**task_out_data))
 
@@ -1614,14 +1635,18 @@ async def get_my_posted_tasks(
         status_filter_msg = f" with status '{status}'" if status else ""
         logger.info(f"Retrieved {len(enriched_tasks)} posted tasks for user {user_id}{status_filter_msg}")
         
-        # Create TaskOut objects with proper poster details handling
+        # Create TaskOut objects with proper user details handling
         task_out_list = []
         for task in enriched_tasks:
-            task_out_data = {k: v for k, v in task.items() if k != 'poster_details'}
+            task_out_data = {k: v for k, v in task.items() if k not in ['poster_details', 'accepter_details']}
             
             # Handle poster details separately to ensure proper model instantiation
             if 'poster_details' in task and task['poster_details']:
                 task_out_data['poster_details'] = PosterDetails(**task['poster_details'])
+            
+            # Handle accepter details separately to ensure proper model instantiation
+            if 'accepter_details' in task and task['accepter_details']:
+                task_out_data['accepter_details'] = AccepterDetails(**task['accepter_details'])
             
             task_out_list.append(TaskOut(**task_out_data))
 

@@ -206,6 +206,17 @@ class PosterDetails(BaseModel):
     user_id: str
     full_name: str
     email: str
+    program: Optional[str] = None
+    year: Optional[str] = None
+
+
+class AccepterDetails(BaseModel):
+    """Accepter information for task display"""
+    user_id: str
+    full_name: str
+    email: str
+    program: Optional[str] = None
+    year: Optional[str] = None
 
 
 class TaskOut(BaseModel):
@@ -229,6 +240,7 @@ class TaskOut(BaseModel):
     exchange_duration: Optional[str] = None
     # ENHANCEMENT: Add poster details for frontend display
     poster_details: Optional[PosterDetails] = None
+    accepter_details: Optional[AccepterDetails] = None
 
 
 class TaskCreationResponse(BaseModel):

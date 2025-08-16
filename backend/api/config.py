@@ -19,9 +19,13 @@ class Settings:
     SESSION_EXPIRE_HOURS: int = int(os.getenv("SESSION_EXPIRE_HOURS", "24"))
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "your-secret-key-change-in-production")
     
-    # Email Configuration (for future OTP implementation)
-    AWS_SES_REGION: str = os.getenv("AWS_SES_REGION", "us-east-1")
-    FROM_EMAIL: str = os.getenv("FROM_EMAIL", "noreply@skillswap.com")
+    # Gmail SMTP Configuration for OTP
+    GMAIL_EMAIL: str = os.getenv("GMAIL_EMAIL", "noreplypupskillswap@gmail.com")
+    GMAIL_APP_PASSWORD: str = os.getenv("GMAIL_APP_PASSWORD", "")
+    GMAIL_MAX_RETRIES: int = int(os.getenv("GMAIL_MAX_RETRIES", "3"))
+    GMAIL_RETRY_DELAY: float = float(os.getenv("GMAIL_RETRY_DELAY", "2.0"))
+    GMAIL_CONNECTION_TIMEOUT: int = int(os.getenv("GMAIL_CONNECTION_TIMEOUT", "30"))
+    ENABLE_CONSOLE_OTP: bool = os.getenv("ENABLE_CONSOLE_OTP", "True").lower() == "true"
     
     # API Configuration
     API_TITLE: str = "SkillSwap API"
