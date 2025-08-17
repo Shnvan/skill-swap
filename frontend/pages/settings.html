@@ -55,54 +55,53 @@
             </div>
 
             <div class="form-group">
-                <label for="profile-program">Program/Course *</label>
+                <label for="profile-branch">Branch/Campus</label>
+                <select id="profile-branch" name="branch">
+                    <option value="">Select your PUP branch</option>
+                    <option value="Manila">Manila</option>
+                    <option value="Taguig">Taguig</option>
+                    <option value="Quezon City">Quezon City</option>
+                    <option value="San Juan">San Juan</option>
+                    <option value="Makati">Makati</option>
+                    <option value="Parañaque">Parañaque</option>
+                    <option value="Lopez">Lopez</option>
+                    <option value="Mulanay">Mulanay</option>
+                    <option value="Ragay">Ragay</option>
+                    <option value="Sariaya">Sariaya</option>
+                    <option value="Sto. Tomas (Batangas)">Sto. Tomas (Batangas)</option>
+                    <option value="Cabiao">Cabiao</option>
+                    <option value="Pulilan">Pulilan</option>
+                </select>
+                <small class="field-hint">Your PUP branch/campus</small>
+            </div>
+
+            <div class="form-group">
+                <label for="profile-program">Program/Course</label>
                 <input 
                     type="text" 
                     id="profile-program" 
                     name="program" 
-                    required
                     placeholder="e.g., BS Computer Science, BS Business Administration"
                     maxlength="100"
                 >
-                <small class="field-hint">Your degree program (2-100 characters)</small>
+                <small class="field-hint">Your degree program</small>
             </div>
 
             <div class="form-group">
-                <label for="profile-year">Year *</label>
-                <input 
-                    type="text" 
-                    id="profile-year" 
-                    name="year" 
-                    required
-                    placeholder="e.g., 2024, 3rd Year"
-                    maxlength="20"
-                >
+                <label for="profile-year">Year Level</label>
+                <select id="profile-year" name="year">
+                    <option value="">Select your year level</option>
+                    <option value="1st Year">1st Year</option>
+                    <option value="2nd Year">2nd Year</option>
+                    <option value="3rd Year">3rd Year</option>
+                    <option value="4th Year">4th Year</option>
+                    <option value="5th Year">5th Year</option>
+                    <option value="Graduate">Graduate</option>
+                </select>
                 <small class="field-hint">Your current year/level</small>
             </div>
 
-            <div class="form-group">
-                <label for="profile-location">Location</label>
-                <input 
-                    type="text" 
-                    id="profile-location" 
-                    name="location" 
-                    placeholder="e.g., Manila, Quezon City"
-                    maxlength="100"
-                >
-                <small class="field-hint">Your city/location (optional)</small>
-            </div>
 
-            <div class="form-group">
-                <label for="profile-phone">Phone Number</label>
-                <input 
-                    type="tel" 
-                    id="profile-phone" 
-                    name="phone" 
-                    placeholder="e.g., +63 9XX XXX XXXX"
-                    maxlength="20"
-                >
-                <small class="field-hint">Your contact number (optional)</small>
-            </div>
 
             <!-- Skills Exchange System -->
             <div class="skills-section">
@@ -122,19 +121,6 @@
                     <small class="field-hint">Add skills you can help others with (1-20 skills, 2-50 characters each) <span id="offered-skills-count">0/20</span></small>
                 </div>
 
-                <div class="form-group">
-                    <label for="skills-wanted">Skills You Want to Learn</label>
-                    <div class="skills-input-container">
-                        <input 
-                            type="text" 
-                            id="skills-wanted-input" 
-                            placeholder="Type a skill you want to learn and press Enter..."
-                            maxlength="50"
-                        >
-                        <div class="skills-tags skills-wanted-tags" id="skills-wanted-tags"></div>
-                    </div>
-                    <small class="field-hint">Add skills you want to learn from others (optional, up to 20 skills) <span id="wanted-skills-count">0/20</span></small>
-                </div>
             </div>
 
             <!-- Social Links Section -->
@@ -227,6 +213,7 @@
         </div>
     </div>
 </div>
+
 
 <style>
     .settings-content {
@@ -356,15 +343,15 @@
 
     /* Skills Section Styles */
     .skills-section {
-        background: #f0f7ff;
+        background: #f8f9ff;
         border-radius: 12px;
         padding: 1.5rem;
         margin: 2rem 0;
-        border: 2px solid #bfdbfe;
+        border: 2px solid #e8ecff;
     }
 
     .skills-section h3 {
-        color: #1e40af;
+        color: #4A75FF;
         margin-bottom: 1rem;
         font-size: 1.2rem;
     }
@@ -382,7 +369,7 @@
     }
 
     .skill-tag {
-        background: linear-gradient(135deg, #667eea, #764ba2);
+        background: linear-gradient(135deg, #4A75FF, #667eea);
         color: white;
         padding: 0.5rem 0.75rem;
         border-radius: 20px;
@@ -414,7 +401,7 @@
 
     /* Skills Wanted specific styling */
     .skills-wanted-tags .skill-tag {
-        background: linear-gradient(135deg, #10b981, #059669);
+        background: linear-gradient(135deg, #667eea, #764ba2);
     }
 
     @keyframes slideIn {
@@ -430,15 +417,15 @@
 
     /* Social Links Section Styles */
     .social-links-section {
-        background: #fff4e6;
+        background: #f8f9ff;
         border-radius: 12px;
         padding: 1.5rem;
         margin: 2rem 0;
-        border: 2px solid #fed7aa;
+        border: 2px solid #e8ecff;
     }
 
     .social-links-section h3 {
-        color: #ea580c;
+        color: #4A75FF;
         margin-bottom: 1rem;
         font-size: 1.2rem;
         display: flex;
@@ -468,9 +455,9 @@
     }
 
     .social-link-item:hover {
-        border-color: #ea580c;
+        border-color: #4A75FF;
         transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(234, 88, 12, 0.1);
+        box-shadow: 0 4px 12px rgba(74, 117, 255, 0.1);
     }
 
     .social-link-info {
@@ -481,7 +468,7 @@
 
     .social-platform {
         font-weight: 600;
-        color: #ea580c;
+        color: #4A75FF;
         font-size: 0.9rem;
     }
 
@@ -496,9 +483,9 @@
     }
 
     .social-link-remove {
-        background: #fee2e2;
-        border: 2px solid #fca5a5;
-        color: #dc2626;
+        background: #f0f0ff;
+        border: 2px solid #c7d2fe;
+        color: #4A75FF;
         padding: 0.5rem;
         border-radius: 8px;
         cursor: pointer;
@@ -507,8 +494,8 @@
     }
 
     .social-link-remove:hover {
-        background: #fecaca;
-        border-color: #f87171;
+        background: #e0e7ff;
+        border-color: #a5b4fc;
         transform: scale(1.05);
     }
 
@@ -520,7 +507,7 @@
     }
 
     .btn-add-social {
-        background: linear-gradient(135deg, #ea580c, #dc2626);
+        background: linear-gradient(135deg, #4A75FF, #667eea);
         color: white;
         border: none;
         padding: 0.75rem 1.5rem;
@@ -537,7 +524,7 @@
 
     .btn-add-social:hover {
         transform: translateY(-2px);
-        box-shadow: 0 8px 20px rgba(234, 88, 12, 0.3);
+        box-shadow: 0 8px 20px rgba(74, 117, 255, 0.3);
     }
 
     .btn-add-social:active {
@@ -596,8 +583,8 @@
     }
 
     .account-section {
-        background: #fff5f5;
-        border: 2px solid #fed7d7;
+        background: #f8f9ff;
+        border: 2px solid #e8ecff;
         border-radius: 15px;
         padding: 2rem;
     }

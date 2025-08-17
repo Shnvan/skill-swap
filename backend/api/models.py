@@ -62,6 +62,8 @@ class UserProfile(BaseModel):
     skills_wanted: Optional[List[str]] = Field(default_factory=list)
     # Social Links
     social_links: Optional[List[Dict[str, str]]] = Field(default_factory=list, description="Social media and other profile links")
+    location: Optional[str] = None
+    phone: Optional[str] = None
     
     # ADD THIS MISSING FIELD:
     onboarding_completed: Optional[bool] = False
@@ -98,6 +100,8 @@ class UserUpdate(BaseModel):
     year_level: Optional[YearLevel] = None
     skills_offered: Optional[List[str]] = None  # Changed from SkillName to str for flexibility
     skills_wanted: Optional[List[str]] = None
+    location: Optional[str] = None
+    phone: Optional[str] = None
     # Social Links
     social_links: Optional[List[Dict[str, str]]] = None
 

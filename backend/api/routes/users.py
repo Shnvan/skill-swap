@@ -95,15 +95,7 @@ async def validate_user_exists(user_id: str, context: str = "perform this action
                 detail=f"User with ID '{user_id}' does not exist in the system."
             )
         
-        # DEBUG: Print raw item data to console (temporarily)
         item = response["Item"]
-        print(f"DEBUG: Retrieved user item for {user_id}:")
-        print(f"  Branch: {item.get('branch', 'NOT_FOUND')}")
-        print(f"  Program: {item.get('program', 'NOT_FOUND')}")
-        print(f"  Year Level: {item.get('year_level', 'NOT_FOUND')}")
-        print(f"  Skills Offered: {item.get('skills_offered', 'NOT_FOUND')}")
-        print(f"  All keys: {list(item.keys())}")
-        
         return item
         
     except HTTPException:
@@ -846,12 +838,6 @@ async def get_own_profile(user_id: str = Depends(get_current_user_id)):
         
         logger.info(f"Profile retrieved for user {user_id}")
         
-        # DEBUG: Print what we get from database
-        print(f"DEBUG: Raw user_data keys: {list(user_data.keys())}")
-        print(f"DEBUG: Branch in DB: {user_data.get('branch', 'NOT_FOUND')}")
-        print(f"DEBUG: Program in DB: {user_data.get('program', 'NOT_FOUND')}")
-        print(f"DEBUG: onboarding_completed in DB: {user_data.get('onboarding_completed', 'NOT_FOUND')}")
-        
         # FIXED: Properly handle PUP fields with safe defaults
         profile = UserProfile(
             id=user_data["id"],
@@ -870,10 +856,12 @@ async def get_own_profile(user_id: str = Depends(get_current_user_id)):
             program=user_data.get("program"),  # Will be None if not present
             year_level=user_data.get("year_level"),  # Will be None if not present
             skills_offered=user_data.get("skills_offered", []),  # Empty list if not present
-            skills_wanted=user_data.get("skills_wanted", [])  # Empty list if not present
+            skills_wanted=user_data.get("skills_wanted", []),  # Empty list if not present
+            location=user_data.get("location"),
+            phone=user_data.get("phone"),
+            onboarding_completed=user_data.get("onboarding_completed", False)
         )
         
-        print(f"DEBUG: Profile object created: {profile}")
         return profile
 
     except HTTPException:
@@ -1041,6 +1029,17 @@ async def update_profile(
             update_parts.append("skills_wanted = :skills_wanted")
             expression_values[":skills_wanted"] = skills_wanted_clean
         
+        # Handle location and phone updates
+        if update_data.location is not None:
+            location_clean = update_data.location.strip() if update_data.location else ""
+            update_parts.append("location = :location")
+            expression_values[":location"] = location_clean
+        
+        if update_data.phone is not None:
+            phone_clean = update_data.phone.strip() if update_data.phone else ""
+            update_parts.append("phone = :phone")
+            expression_values[":phone"] = phone_clean
+        
         update_expression += ", ".join(update_parts)
         
         # Perform the update
@@ -1076,7 +1075,10 @@ async def update_profile(
             program=updated_user.get("program"),
             year_level=updated_user.get("year_level"),
             skills_offered=updated_user.get("skills_offered", []),
-            skills_wanted=updated_user.get("skills_wanted", [])
+            skills_wanted=updated_user.get("skills_wanted", []),
+            location=updated_user.get("location"),
+            phone=updated_user.get("phone"),
+            onboarding_completed=updated_user.get("onboarding_completed", False)
         )
 
     except HTTPException:

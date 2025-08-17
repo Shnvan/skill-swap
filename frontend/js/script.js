@@ -6,7 +6,6 @@ window.API_BASE_URL = API_BASE_URL;
 
 // Global variables for skills and settings management
 let skillsOffered = [];
-let skillsWanted = [];
 let socialLinks = [];
 
 
@@ -769,7 +768,7 @@ async function loadUserProfile() {
         const lastNameEl = document.getElementById('profile-lastName');
         const emailEl = document.getElementById('profile-email');
         const branchEl = document.getElementById('profile-branch');
-        const yearLevelEl = document.getElementById('profile-yearLevel');
+        const yearLevelEl = document.getElementById('profile-year');
         const programEl = document.getElementById('profile-program');
         const skillEl = document.getElementById('profile-skill');
         const bioEl = document.getElementById('profile-bio');
@@ -795,11 +794,6 @@ async function loadUserProfile() {
             renderSkillTags('offered');
         }
         
-        // Load skills wanted
-        if (userData.skills_wanted && Array.isArray(userData.skills_wanted)) {
-            skillsWanted = [...userData.skills_wanted];
-            renderSkillTags('wanted');
-        }
         
         // Load social links
         if (userData.social_links && Array.isArray(userData.social_links)) {
@@ -840,6 +834,7 @@ async function loadUserProfile() {
             if (ratingScore) ratingScore.textContent = "N/A";
         }
 
+        console.log("✅ Settings successfully loaded and populated");
         return userData;
     } catch (error) {
         console.error('Error loading user data:', error);
@@ -849,6 +844,17 @@ async function loadUserProfile() {
 }
 
 async function updateUserProfile() {
+    // Show loading state
+    const saveBtn = document.getElementById('save-profile-btn');
+    const btnText = saveBtn?.querySelector('.btn-text');
+    const btnLoading = saveBtn?.querySelector('.btn-loading');
+    
+    if (saveBtn) {
+        saveBtn.disabled = true;
+        if (btnText) btnText.style.display = 'none';
+        if (btnLoading) btnLoading.style.display = 'flex';
+    }
+    
     try {
         const sessionToken = getSessionToken();
         const userId = getUserId();
@@ -862,7 +868,7 @@ async function updateUserProfile() {
         const firstNameEl = document.getElementById('profile-firstName');
         const lastNameEl = document.getElementById('profile-lastName');
         const branchEl = document.getElementById('profile-branch');
-        const yearLevelEl = document.getElementById('profile-yearLevel');
+        const yearLevelEl = document.getElementById('profile-year');
         const programEl = document.getElementById('profile-program');
         const skillEl = document.getElementById('profile-skill');
         const bioEl = document.getElementById('profile-bio');
@@ -875,14 +881,19 @@ async function updateUserProfile() {
         const skill = skillEl?.value?.trim() || '';
         const bio = bioEl?.value?.trim() || '';
         
-        // Validate required fields
-        if (!firstName || !lastName || !branch || !yearLevel || !program) {
-            showSettingsToast('error', 'Validation Error', 'Please fill in all required fields.');
+        // Basic validation - only validate format, not required presence
+        if (firstName && firstName.length < 2) {
+            showSettingsToast('error', 'Validation Error', 'First name must be at least 2 characters.');
             return;
         }
         
-        if (skillsOffered.length === 0) {
-            showSettingsToast('error', 'Skills Required', 'Please add at least one skill you can offer.');
+        if (lastName && lastName.length < 2) {
+            showSettingsToast('error', 'Validation Error', 'Last name must be at least 2 characters.');
+            return;
+        }
+        
+        if (program && program.length < 2) {
+            showSettingsToast('error', 'Validation Error', 'Program must be at least 2 characters.');
             return;
         }
         
@@ -893,18 +904,28 @@ async function updateUserProfile() {
             return;
         }
         
-        // Prepare update data
-        const updateData = {
-            full_name: `${firstName} ${lastName}`,
-            branch: branch,
-            year_level: yearLevel,
-            program: program,
-            skill: skill || null,
-            bio: bio || null,
-            skills_offered: skillsOffered,
-            skills_wanted: skillsWanted,
-            social_links: socialLinks
-        };
+        // Prepare update data - only include fields with values
+        const updateData = {};
+        
+        // Only include name if both first and last name are provided
+        if (firstName && lastName) {
+            updateData.full_name = `${firstName} ${lastName}`;
+        } else if (firstName) {
+            updateData.full_name = firstName;
+        } else if (lastName) {
+            updateData.full_name = lastName;
+        }
+        
+        // Only include fields that have values
+        if (branch) updateData.branch = branch;
+        if (yearLevel) updateData.year_level = yearLevel;
+        if (program) updateData.program = program;
+        if (skill) updateData.skill = skill;
+        if (bio) updateData.bio = bio;
+        
+        // Include skills arrays even if empty (user might want to clear them)
+        updateData.skills_offered = skillsOffered || [];
+        updateData.social_links = socialLinks || [];
         
         const headers = {
             "Content-Type": "application/json"
@@ -975,6 +996,13 @@ async function updateUserProfile() {
         console.error('Error updating profile:', error);
         showSettingsToast('error', 'Update Failed', error.message || 'Failed to update profile. Please try again.');
         throw error;
+    } finally {
+        // Reset loading state
+        if (saveBtn) {
+            saveBtn.disabled = false;
+            if (btnText) btnText.style.display = 'inline';
+            if (btnLoading) btnLoading.style.display = 'none';
+        }
     }
 }
 
@@ -1117,14 +1145,15 @@ function addSkill(type, skill) {
 }
 
 function removeSkill(type, index) {
-    const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-    skillsArray.splice(index, 1);
+    if (type !== 'offered') return; // Only handle offered skills now
+    skillsOffered.splice(index, 1);
     renderSkillTags(type);
 }
 
 function renderSkillTags(type) {
-    const skillsArray = type === 'offered' ? skillsOffered : skillsWanted;
-    const containerId = type === 'offered' ? 'skills-offered-tags' : 'skills-wanted-tags';
+    if (type !== 'offered') return; // Only handle offered skills now
+    const skillsArray = skillsOffered;
+    const containerId = 'skills-offered-tags';
     const container = document.getElementById(containerId);
     
     if (!container) {
@@ -1172,7 +1201,7 @@ function updateSocialLink(index, field, value) {
 }
 
 function renderSocialLinks() {
-    const container = document.getElementById('social-links-container');
+    const container = document.getElementById('social-links-list');
     if (!container) return;
     
     if (socialLinks.length === 0) {
@@ -2273,10 +2302,13 @@ if (signupBtn) {
           }
           if (page === "settings.html") {
             console.log("⚙️ Loading settings page");
+            console.log("🔍 Settings Debug: Page selected, waiting for DOM");
             setTimeout(() => {
               console.log("🎯 Initializing settings functionality");
+              console.log("📋 Settings Debug: Timeout completed, starting initialization");
               // Initialize all settings functionality
               initializeSettingsPage();
+              console.log("📡 Settings Debug: About to load user profile data");
               loadUserProfile();
             }, 100);
           }
@@ -2712,12 +2744,23 @@ async function loadUserProfileForSettings() {
     const userData = await response.json();
     console.log("✅ User data loaded for settings:", userData);
     
+    // DEBUG: Log specific fields we're trying to populate
+    console.log("🔍 DEBUG - API Response Analysis:");
+    console.log("  - full_name:", userData.full_name);
+    console.log("  - email:", userData.email);
+    console.log("  - branch:", userData.branch);
+    console.log("  - program:", userData.program);
+    console.log("  - year_level:", userData.year_level);
+    console.log("  - skills_offered:", userData.skills_offered);
+    console.log("  - social_links:", userData.social_links);
+    console.log("  - bio:", userData.bio);
+    
     // Populate form fields if they exist
     const firstNameField = document.getElementById('profile-firstName');
     const lastNameField = document.getElementById('profile-lastName');
     const emailField = document.getElementById('profile-email');
     const branchField = document.getElementById('profile-branch');
-    const yearLevelField = document.getElementById('profile-yearLevel');
+    const yearLevelField = document.getElementById('profile-year');
     const programField = document.getElementById('profile-program');
     const bioField = document.getElementById('profile-bio');
     
@@ -2801,43 +2844,6 @@ function attachProfileEvents() {
 }
 
 
-// ========== PROFILE DATA LOADING ==========
-async function loadUserProfile() {
-  console.log("📋 Loading user profile...");
-  
-  try {
-    if (!isLoggedIn()) {
-      showToast('error', 'Authentication Required', 'Please log in to view your profile.');
-      return;
-    }
-
-    const response = await fetchWithAuth(`${API_BASE_URL}/users/me`);
-    
-    if (!response.ok) {
-      if (response.status === 401) {
-        showToast('error', 'Session Expired', 'Please log in again.');
-        logout();
-        return;
-      }
-      throw new Error(`Failed to load profile: ${response.status}`);
-    }
-
-    const userData = await response.json();
-    console.log("Profile loaded:", userData);
-
-    // Populate form fields
-    populateProfileForm(userData);
-    
-    // Update account status display
-    updateAccountStatusDisplay(userData);
-    
-    console.log("✅ Profile loaded successfully");
-    
-  } catch (error) {
-    console.error("Error loading profile:", error);
-    showToast('error', 'Loading Failed', 'Unable to load your profile data. Please refresh the page.');
-  }
-}
 
 async function loadUserStatistics() {
   console.log("📊 Loading user statistics...");
@@ -2901,7 +2907,7 @@ function populateProfileForm(userData) {
   
   setInputValue("profile-branch", userData.branch || "");
   setInputValue("profile-program", userData.program || "");
-  setInputValue("profile-yearLevel", userData.year_level || "");
+  setInputValue("profile-year", userData.year_level || "");
   
   // Handle skills arrays safely
   if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
@@ -2969,8 +2975,98 @@ function updateAccountStatusDisplay(userData) {
   }
 }
 
+// ========== FORM DATA COLLECTION ==========
+function collectFormData() {
+  console.log("📝 Collecting form data...");
+  
+  const form = document.getElementById('settings-form');
+  if (!form) {
+    console.warn("Settings form not found");
+    return null;
+  }
+
+  const formData = {};
+  let hasChanges = false;
+
+  // Collect basic profile data - more flexible name handling
+  const firstName = document.getElementById('profile-firstName')?.value?.trim();
+  const lastName = document.getElementById('profile-lastName')?.value?.trim();
+  
+  if (firstName || lastName) {
+    if (firstName && lastName) {
+      formData.full_name = `${firstName} ${lastName}`;
+    } else if (firstName) {
+      formData.full_name = firstName;
+    } else if (lastName) {
+      formData.full_name = lastName;
+    }
+    hasChanges = true;
+  }
+
+  const branch = document.getElementById('profile-branch')?.value?.trim();
+  if (branch && branch.length > 0) {
+    formData.branch = branch;
+    hasChanges = true;
+  }
+
+  const program = document.getElementById('profile-program')?.value?.trim();
+  if (program && program.length > 0) {
+    formData.program = program;
+    hasChanges = true;
+  }
+
+  const yearLevel = document.getElementById('profile-year')?.value?.trim();
+  if (yearLevel && yearLevel.length > 0) {
+    formData.year_level = yearLevel;
+    hasChanges = true;
+  }
+
+  const bio = document.getElementById('profile-bio')?.value?.trim();
+  if (bio && bio.length > 0) {
+    formData.bio = bio;
+    hasChanges = true;
+  }
+
+
+  // Collect skills from DOM elements
+  const skillsOfferedTags = document.querySelectorAll('#skills-offered-tags .skill-tag span');
+  const domSkillsOffered = Array.from(skillsOfferedTags).map(tag => tag.textContent.trim());
+  
+  // Use global variables as fallback, then DOM
+  const finalSkillsOffered = domSkillsOffered.length > 0 ? domSkillsOffered : (window.skillsOffered || skillsOffered || []);
+  const finalSocialLinks = window.socialLinks || socialLinks || [];
+
+  if (finalSkillsOffered.length > 0) {
+    formData.skills_offered = finalSkillsOffered;
+    hasChanges = true;
+  }
+
+  // Collect social links
+  if (finalSocialLinks.length > 0) {
+    formData.social_links = finalSocialLinks;
+    hasChanges = true;
+  }
+
+  if (!hasChanges) {
+    console.log("📝 No changes detected in form");
+    return null;
+  }
+
+  console.log("📝 Collected form data:", formData);
+  return formData;
+}
+
 // ========== PROFILE UPDATE API CALL ==========
-async function updateUserProfile(updateData) {
+async function updateUserProfile(updateData = null) {
+  // If no data provided, collect from form
+  if (!updateData) {
+    updateData = collectFormData();
+    if (!updateData) {
+      showToast('warning', 'No Changes', 'No changes detected to update.');
+      return { success: false, message: 'No changes to update' };
+    }
+  }
+
   console.log("🔄 Updating user profile...", updateData);
   
   try {
@@ -2989,11 +3085,17 @@ async function updateUserProfile(updateData) {
 
     const result = await response.json();
     console.log("✅ Profile updated successfully:", result);
+    showToast('success', 'Profile Updated', 'Your profile has been updated successfully.');
+    
+    // Refresh the profile display immediately
+    console.log("🔄 Refreshing profile display after update...");
+    await loadUserProfile();
     
     return { success: true, data: result };
     
   } catch (error) {
     console.error("Profile update error:", error);
+    showToast('error', 'Update Failed', error.message || 'Failed to update profile. Please try again.');
     throw error;
   }
 }
@@ -3054,46 +3156,6 @@ function getInitials(name) {
 }
 
 
-// Fetch current user info using /me endpoint
-async function loadUserProfile() {
-    try {
-        if (!user_id) throw new Error("No user_id found in localStorage");
-
-
-        const res = await fetch(`${API_BASE_URL}/users/me`, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-                'x-user-id': user_id
-            }
-        });
-
-
-        if (!res.ok) throw new Error('Failed to fetch user info');
-
-
-        const data = await res.json();
-
-
-        if (fullNameEl) fullNameEl.textContent = data.full_name || 'Unknown';
-        if (skillEl) skillEl.textContent = data.skill || 'No skill listed';
-        if (bioEl) bioEl.textContent = data.bio || 'No bio available';
-
-
-        const initials = getInitials(data.full_name || '??');
-        if (avatar) avatar.textContent = initials;
-        if (sidebarAvatar) sidebarAvatar.textContent = initials;
-
-
-    } catch (err) {
-        console.error(err);
-        if (avatar) avatar.textContent = '??';
-        if (sidebarAvatar) sidebarAvatar.textContent = '??';
-        if (fullNameEl) fullNameEl.textContent = 'Unknown';
-        if (skillEl) skillEl.textContent = '';
-        if (bioEl) bioEl.textContent = '';
-    }
-}
 
 
 // Open sidebar
@@ -3162,7 +3224,7 @@ function highlightMissingFields() {
     'profile-fullName',
     'profile-branch', 
     'profile-program',
-    'profile-yearLevel'
+    'profile-year'
   ];
   
   requiredFields.forEach(fieldId => {
@@ -3187,6 +3249,12 @@ function updateBioCounter() {
 
 function setInputValue(elementId, value) {
   const element = document.getElementById(elementId);
+  console.log(`🔍 DEBUG setInputValue - ${elementId}:`, { 
+    elementFound: !!element, 
+    value: value, 
+    valueType: typeof value 
+  });
+  
   if (element && value !== undefined && value !== null) {
     element.value = value;
     console.log(`✅ Set ${elementId} = "${value}"`);
@@ -3196,11 +3264,17 @@ function setInputValue(elementId, value) {
       // If the value didn't set (option doesn't exist), log a warning
       console.warn(`⚠️ Select option "${value}" not found for ${elementId}`);
     }
+    
+    // Verify the value was actually set
+    const actualValue = element.value;
+    if (actualValue !== value) {
+      console.warn(`⚠️ Value mismatch for ${elementId}: expected "${value}", got "${actualValue}"`);
+    }
   } else if (element) {
     element.value = ""; // Set empty string if value is null/undefined
-    console.log(`🔄 Cleared ${elementId}`);
+    console.log(`🔄 Cleared ${elementId} (value was null/undefined)`);
   } else {
-    console.warn(`❌ Element "${elementId}" not found`);
+    console.warn(`❌ Element "${elementId}" not found in DOM`);
   }
 }
 
@@ -3252,11 +3326,11 @@ function initializeSettingsPage() {
   }
   
   console.log("🎯 Initializing settings page...");
+  console.log("📋 Settings Page Debug: DOM ready, starting initialization");
   settingsPageInitialized = true;
   
   // Initialize skills arrays
   skillsOffered = [];
-  skillsWanted = [];
   socialLinks = [];
   
   // Attach all event listeners
@@ -3324,6 +3398,17 @@ function setupSocialLinksManagement() {
   const addSocialLinkBtn = document.getElementById('add-social-link-btn');
   if (addSocialLinkBtn) {
     addSocialLinkBtn.addEventListener('click', addSocialLink);
+    console.log('✅ Add Social Link button event listener attached');
+  } else {
+    console.warn('⚠️ Add Social Link button not found');
+  }
+}
+
+// Function to update social link data when user types
+function updateSocialLink(index, field, value) {
+  if (index >= 0 && index < socialLinks.length) {
+    socialLinks[index][field] = value.trim();
+    console.log(`📝 Updated social link ${index} ${field}:`, value);
   }
 }
 

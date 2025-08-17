@@ -15,6 +15,7 @@ import html
 
 from api.db import task_table, user_table
 from api.routes.auth import get_current_user_id
+from api.routes.users import validate_user_exists
 from api.models import (
     TaskCreate, TaskOut, TaskCreationResponse, PosterDetails, AccepterDetails,
     SearchRequest, SearchResponse, SearchMetadata, 
@@ -479,44 +480,7 @@ def decode_pagination_token(token: str) -> Dict:
             detail="Invalid pagination token format. Please use a valid token or start without pagination."
         )
 
-async def validate_user_exists(user_id: str, context: str = "perform this action") -> bool:
-    """Enhanced user validation with specific error messages"""
-    if not user_id or not user_id.strip():
-        raise HTTPException(
-            status_code=400, 
-            detail="User ID cannot be empty or contain only whitespace."
-        )
-    
-    try:
-        response = user_table.get_item(Key={"id": user_id.strip()})
-        
-        if "Item" not in response:
-            logger.warning(f"User validation failed: User {user_id} not found")
-            raise HTTPException(
-                status_code=404, 
-                detail=f"User with ID '{user_id}' does not exist in the system. Please check the user ID or create an account first."
-            )
-        
-        user_data = response["Item"]
-        
-        # Check if user is active
-        if not user_data.get("is_active", False):
-            logger.warning(f"User validation failed: User {user_id} is inactive")
-            raise HTTPException(
-                status_code=403, 
-                detail=f"User account is deactivated. Please reactivate your account to {context}."
-            )
-            
-        return True
-        
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error validating user {user_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500, 
-            detail="Unable to verify user account. Please try again later."
-        )
+# validate_user_exists function removed - now imported from api.routes.users
 
 def get_task_by_composite_key(task_id: str, status: str) -> Optional[Dict]:
     """Get task using composite key (task_id + status) with enhanced error handling"""
