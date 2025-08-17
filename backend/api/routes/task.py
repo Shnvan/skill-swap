@@ -13,10 +13,10 @@ import re
 from difflib import SequenceMatcher
 import html
 
-from api.db import task_table, user_table
-from api.routes.auth import get_current_user_id
-from api.routes.users import validate_user_exists
-from api.models import (
+from db import task_table, user_table
+from .auth import get_current_user_id
+from .users import validate_user_exists
+from models import (
     TaskCreate, TaskOut, TaskCreationResponse, PosterDetails, AccepterDetails,
     SearchRequest, SearchResponse, SearchMetadata, 
     SearchSuggestion, SearchFacet, SearchFilters

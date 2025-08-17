@@ -1,5 +1,5 @@
 // ========== CONFIGURATION ==========
-const API_BASE_URL = "http://127.0.0.1:8000";
+const API_BASE_URL = "https://alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws";
 
 // Make API_BASE_URL available globally for settings.html
 window.API_BASE_URL = API_BASE_URL;
@@ -209,35 +209,18 @@ async function sendOTPWithRetry(email, endpoint = 'send-otp', maxRetries = 3, re
   throw new Error(`Failed to send OTP after ${maxRetries} attempts. ${lastError?.message || 'Please try again later.'}`);
 }
 
-function getAuthHeaders() {
-  const sessionToken = getSessionToken();
-  const userId = getUserId();
-  
-  const headers = {
-    "Content-Type": "application/json"
-  };
-  
-  // Primary authentication: Use session token if available
-  if (sessionToken) {
-    headers["Authorization"] = `Bearer ${sessionToken}`;
-    // Don't send x-user-id if we have a valid session token
-    console.log("🔑 Using session-based authentication");
-    return headers;
-  }
-  
-  // Fallback authentication: Use user ID header only if no session token
-  if (userId) {
-    headers["x-user-id"] = userId;
-    console.log("⚠️ Using fallback user-id authentication");
-    return headers;
-  }
-  
-  console.log("❌ No authentication credentials available");
-  return headers;
-}
+// REMOVED: Duplicate function - consolidated below
 
 let authHeaderLogged = false; // ✅ cache flag
 
+// Global session error management to prevent spam
+let sessionErrorState = {
+  isHandlingAuthError: false,
+  lastAuthErrorTime: 0,
+  errorCooldownMs: 5000, // 5 seconds cooldown between auth error notifications
+  redirectScheduled: false
+};
+
 function getAuthHeaders() {
   const sessionToken = getSessionToken();
   const userId = getUserId();
@@ -246,12 +229,16 @@ function getAuthHeaders() {
     "Content-Type": "application/json"
   };
   
-  // Primary authentication
+  // Primary authentication: Send both Authorization header and x-session-token
   if (sessionToken) {
     headers["Authorization"] = `Bearer ${sessionToken}`;
+    headers["x-session-token"] = sessionToken; // Backend expects this header
+    if (userId) {
+      headers["x-user-id"] = userId; // Include user ID for additional verification
+    }
     if (!authHeaderLogged) {
-      console.log("🔑 Using session-based authentication");
-      authHeaderLogged = true; // ✅ mark as logged
+      console.log("🔑 Using session-based authentication with x-session-token header");
+      authHeaderLogged = true;
     }
     return headers;
   }
@@ -308,7 +295,22 @@ async function apiRequest(endpoint, options = {}) {
       }
     });
 
-    // Handle authentication errors
+    // Special handling for session validation endpoint
+    if (endpoint === '/auth/validate') {
+      if (response.ok) {
+        const data = await response.json();
+        return data; // Return the JSON response directly
+      } else {
+        // If validation endpoint fails, return a structured response
+        return {
+          valid: false,
+          message: `Validation failed with status ${response.status}`,
+          error: `HTTP ${response.status}`
+        };
+      }
+    }
+
+    // Handle authentication errors for other endpoints
     if (response.status === 401) {
       console.warn("Authentication failed, redirecting to login");
       showToast('error', 'Authentication Required', 'Please log in to continue.');
@@ -324,6 +326,16 @@ async function apiRequest(endpoint, options = {}) {
     return await response.json();
   } catch (error) {
     console.error(`API Error for ${endpoint}:`, error);
+    
+    // Special handling for validation endpoint network errors
+    if (endpoint === '/auth/validate') {
+      return {
+        valid: false,
+        message: "Network error during validation",
+        error: error.message
+      };
+    }
+    
     throw error;
   }
 }
@@ -407,9 +419,21 @@ async function loginWithEmail(email) {
 }
 
 let sessionChecked = false; // ✅ cache flag
+let sessionValidationAttempts = 0; // Track validation attempts
+let lastValidationTime = 0; // Prevent spam validation
+const SESSION_VALIDATION_COOLDOWN = 5000; // 5 seconds between validations
 
-async function validateSession() {
-  if (sessionChecked) return true; // ✅ skip if already validated
+async function validateSession(retryCount = 0) {
+  // Prevent spam validation calls
+  const now = Date.now();
+  if (now - lastValidationTime < SESSION_VALIDATION_COOLDOWN) {
+    console.log("⏳ Session validation on cooldown, using cached result");
+    return sessionChecked;
+  }
+  
+  if (sessionChecked && sessionValidationAttempts < 3) {
+    return true; // ✅ skip if already validated and not many failures
+  }
 
   try {
     const sessionToken = getSessionToken();
@@ -420,24 +444,69 @@ async function validateSession() {
       return false;
     }
 
-    // Try to validate session
+    lastValidationTime = now;
+    
+    // Try to validate session with retry logic
     const response = await apiRequest("/auth/validate");
     console.log("✅ Session validation successful");
 
-    sessionChecked = true; // ✅ mark as done
-    return response.valid === true;
+    // Check if response is valid and has the expected structure
+    if (response && typeof response === 'object') {
+      if (response.valid === true) {
+        sessionChecked = true;
+        sessionValidationAttempts = 0; // Reset failure count
+        return true;
+      } else {
+        // Session is invalid, but don't immediately logout
+        sessionValidationAttempts++;
+        console.warn(`⚠️ Session validation failed (attempt ${sessionValidationAttempts}/5): ${response.message}`);
+        
+        // Only logout after multiple consecutive failures
+        if (sessionValidationAttempts >= 5) {
+          console.error("🚫 Too many session validation failures, logging out");
+          sessionValidationAttempts = 0;
+          return false;
+        }
+        
+        // Show user-friendly message instead of immediate logout
+        if (sessionValidationAttempts === 1) {
+          if (window.showToast) {
+            window.showToast('warning', 'Session Issue', 'Reconnecting to server...');
+          }
+        }
+        
+        // Try to recover session
+        console.log("🔄 Attempting session recovery...");
+        await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
+        return true; // Give user benefit of doubt for now
+      }
+    } else {
+      console.warn("⚠️ Invalid response structure from session validation");
+      sessionValidationAttempts++;
+      return sessionValidationAttempts < 3; // Be lenient for invalid responses
+    }
   } catch (error) {
     console.error("❌ Session validation failed:", error);
+    sessionValidationAttempts++;
     
-    // If validation fails, clear stored credentials
-    if (error.message?.includes('401')) {
-      console.log("🧹 Clearing invalid session data");
+    // Retry logic for network errors
+    if (retryCount < 2 && (error.message?.includes('fetch') || error.message?.includes('network'))) {
+      console.log(`🔄 Retrying session validation (attempt ${retryCount + 1}/3)`);
+      await new Promise(resolve => setTimeout(resolve, Math.pow(2, retryCount) * 1000)); // Exponential backoff
+      return validateSession(retryCount + 1);
+    }
+    
+    // Only clear session data after multiple failures
+    if (sessionValidationAttempts >= 5) {
+      console.log("🧹 Clearing invalid session data after multiple failures");
       localStorage.removeItem("session_token");
       localStorage.removeItem("user_id");
       sessionStorage.removeItem("session_token");
+      return false;
     }
     
-    return false;
+    // Be lenient with errors - might be temporary server issues
+    return true;
   }
 }
 
@@ -791,7 +860,10 @@ async function loadUserProfile() {
         // Load skills offered
         if (userData.skills_offered && Array.isArray(userData.skills_offered)) {
             skillsOffered = [...userData.skills_offered];
-            renderSkillTags('offered');
+            // Only render skill tags if we're on a page that has the container
+            if (document.getElementById('skills-offered-tags')) {
+                renderSkillTags('offered');
+            }
         }
         
         
@@ -3238,17 +3310,28 @@ function closeSidebar() {
 async function logout() {
     try {
         const sessionToken = localStorage.getItem('session_token');
-        await fetch(`${API_BASE_URL}/logout`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'x_session_token': sessionToken
-            }
-        });
+        
+        // Try to logout on server - use apiRequest for better error handling
+        try {
+            await apiRequest("/auth/logout", { method: "POST" });
+            console.log("✅ Server logout successful");
+        } catch (logoutError) {
+            console.warn("⚠️ Server logout failed, proceeding with local cleanup:", logoutError);
+        }
+        
+        // Always clear local storage regardless of server response
         localStorage.clear();
+        sessionStorage.clear();
+        
+        console.log("🧹 All authentication data cleared");
         window.location.href = './index.html'; // redirect to login
     } catch (err) {
-        console.error('Logout failed:', err);
+        console.error('Logout error:', err);
+        
+        // Even if everything fails, still clear storage and redirect
+        localStorage.clear();
+        sessionStorage.clear();
+        window.location.href = './index.html';
     }
 }
 
@@ -6787,7 +6870,7 @@ async function fetchAcceptedTasks() {
   const user_id = localStorage.getItem("user_id");
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/accepted`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/accepted`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -7285,13 +7368,13 @@ async function fetchAcceptedByOthersTasks() {
 
   try {
     const [acceptedRes, completedRes] = await Promise.all([
-      fetch(`http://127.0.0.1:8000/tasks/my/posted?status=accepted&limit=100`, {
+      fetch(`${API_BASE_URL}/tasks/my/posted?status=accepted&limit=100`, {
         headers: {
           "Content-Type": "application/json",
           "x-user-id": user_id,
         },
       }),
-      fetch(`http://127.0.0.1:8000/tasks/my/posted?status=completed&limit=100`, {
+      fetch(`${API_BASE_URL}/tasks/my/posted?status=completed&limit=100`, {
         headers: {
           "Content-Type": "application/json",
           "x-user-id": user_id,
@@ -7365,7 +7448,7 @@ async function updateAcceptedStatCardCount() {
 async function fetchMyGivenRatings() {
   const user_id = localStorage.getItem("user_id");
   try {
-    const response = await fetch("http://127.0.0.1:8000/ratings/my/given", {
+    const response = await fetch(`${API_BASE_URL}/ratings/my/given`, {
       headers: {
         "Content-Type": "application/json",
         "x-user-id": user_id
@@ -7449,7 +7532,7 @@ async function completeAndRate(taskId) {
   }
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/complete/${taskId}`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/complete/${taskId}`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -7542,7 +7625,7 @@ function openRatingPopup(taskId, acceptedBy) {
 
 
     try {
-      const response = await fetch("http://127.0.0.1:8000/ratings/", {
+      const response = await fetch(`${API_BASE_URL}/ratings/`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -7703,7 +7786,7 @@ async function fetchAcceptedTasks() {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/accepted`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/accepted`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -7861,7 +7944,7 @@ async function fetchDeletePostedTasks() {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=open&limit=100`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/posted?status=open&limit=100`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -7936,7 +8019,7 @@ async function confirmDeleteTask(taskId, btn) {
     btn.textContent = "Deleting...";
 
 
-    const response = await fetch(`http://127.0.0.1:8000/tasks/${taskId}`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/${taskId}`, {
       method: "DELETE",
       headers: {
         "Content-Type": "application/json",
@@ -8064,7 +8147,7 @@ async function fetchMyPostedTasks() {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=open&limit=100`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/posted?status=open&limit=100`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -8520,7 +8603,7 @@ async function fetchMyPostedTasks() {
   const user_id = localStorage.getItem("user_id");
   
   try {
-    const response = await fetch('http://127.0.0.1:8000/tasks/my/posted', {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/posted`, {
       method: 'GET',
       headers: {
         'Content-Type': 'application/json',
@@ -8560,7 +8643,7 @@ async function updatePostedTaskCount() {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=open&limit=100`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/posted?status=open&limit=100`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -8682,7 +8765,7 @@ async function fetchMyCompletedTasks() {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=completed&limit=100`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/posted?status=completed&limit=100`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -8710,7 +8793,7 @@ async function fetchRatingForTask(task_id) {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/ratings/task/${task_id}?limit=10`, {
+    const response = await fetch(`${API_BASE_URL}/ratings/task/${task_id}?limit=10`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -8788,7 +8871,7 @@ async function updateMyCompletedTaskCount() {
 
 
   try {
-    const response = await fetch(`http://127.0.0.1:8000/tasks/my/posted?status=completed&limit=100`, {
+    const response = await fetch(`${API_BASE_URL}/tasks/my/posted?status=completed&limit=100`, {
       method: "GET",
       headers: {
         "Content-Type": "application/json",
@@ -11956,7 +12039,7 @@ class ProfessionalDashboard {
         }
     }
 
-    // API Helper with enhanced error handling
+    // API Helper with enhanced error handling and anti-spam protection
     async apiRequest(endpoint, options = {}) {
         try {
             const headers = getAuthHeaders();
@@ -11972,11 +12055,8 @@ class ProfessionalDashboard {
 
             if (!response.ok) {
                 if (response.status === 401 || response.status === 403) {
-                    console.warn('🔒 Authentication failed, redirecting to login');
-                    showToast('error', 'Session Expired', 'Please log in again');
-                    setTimeout(() => {
-                        window.location.href = 'index.html';
-                    }, 2000);
+                    console.warn(`🔒 Authentication failed for ${endpoint}`);
+                    this.handleAuthenticationError();
                     throw new Error('Authentication required');
                 }
                 
@@ -11990,6 +12070,32 @@ class ProfessionalDashboard {
         } catch (error) {
             console.error(`🔥 API request error for ${endpoint}:`, error);
             throw error;
+        }
+    }
+
+    // Centralized authentication error handler with anti-spam protection
+    handleAuthenticationError() {
+        const now = Date.now();
+        
+        // Prevent spam - only handle one auth error per cooldown period
+        if (sessionErrorState.isHandlingAuthError || 
+            (now - sessionErrorState.lastAuthErrorTime) < sessionErrorState.errorCooldownMs) {
+            console.log('⏸️ Auth error already being handled or in cooldown period');
+            return;
+        }
+        
+        sessionErrorState.isHandlingAuthError = true;
+        sessionErrorState.lastAuthErrorTime = now;
+        
+        console.warn('🔒 Handling authentication failure - showing notification and scheduling redirect');
+        showToast('error', 'Session Expired', 'Please log in again');
+        
+        // Only schedule redirect once
+        if (!sessionErrorState.redirectScheduled) {
+            sessionErrorState.redirectScheduled = true;
+            setTimeout(() => {
+                window.location.href = 'index.html';
+            }, 2000);
         }
     }
 

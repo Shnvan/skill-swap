@@ -1,13 +1,15 @@
 # api/routes/auth.py
 from fastapi import APIRouter, HTTPException, Depends, Header
+from fastapi.responses import JSONResponse
 from typing import Optional, Dict
 import uuid
 import json
 import logging
+from datetime import datetime, timedelta
 from pydantic import BaseModel, EmailStr
 from boto3.dynamodb.conditions import Attr
 
-from api.db import user_table
+from db import user_table
 
 logger = logging.getLogger(__name__)
 
@@ -33,32 +35,103 @@ class SessionResponse(BaseModel):
     is_active: bool
 
 # ================================
-# SESSION MANAGEMENT (In-Memory for now)
+# SESSION MANAGEMENT (Memory + DynamoDB Backup)
 # ================================
 
-# In production, use Redis or DynamoDB for session storage
+# In-memory sessions for performance, DynamoDB for persistence
 active_sessions = {}
 
 def create_session(user_id: str, user_data: Dict) -> str:
     """Create a new session token"""
     session_token = str(uuid.uuid4())
-    active_sessions[session_token] = {
+    session_data = {
         "user_id": user_id,
-        "user_data": user_data
+        "user_data": user_data,
+        "created_at": datetime.now().isoformat(),
+        "expires_at": (datetime.now() + timedelta(hours=24)).isoformat()
     }
+    
+    # Store in memory for fast access
+    active_sessions[session_token] = session_data
+    
+    # Store in DynamoDB for persistence across Lambda restarts
+    try:
+        from db import dynamodb
+        session_table = dynamodb.Table("skillswap-sessions")
+        session_table.put_item(
+            Item={
+                "session_token": session_token,
+                "user_id": user_id,
+                "user_data": json.dumps(user_data),
+                "created_at": session_data["created_at"],
+                "expires_at": session_data["expires_at"],
+                "ttl": int((datetime.now() + timedelta(hours=24)).timestamp())
+            }
+        )
+        logger.info(f"Session stored in DynamoDB for user {user_id}: {session_token}")
+    except Exception as e:
+        logger.warning(f"Failed to store session in DynamoDB: {e}")
+    
     logger.info(f"Session created for user {user_id}: {session_token}")
     return session_token
 
 def get_session(session_token: str) -> Optional[Dict]:
-    """Get session data by token"""
-    return active_sessions.get(session_token)
+    """Get session data by token - check memory first, then DynamoDB"""
+    # First check in-memory cache
+    if session_token in active_sessions:
+        return active_sessions[session_token]
+    
+    # If not in memory, check DynamoDB (Lambda restart recovery)
+    try:
+        from db import dynamodb
+        session_table = dynamodb.Table("skillswap-sessions")
+        response = session_table.get_item(Key={"session_token": session_token})
+        
+        if "Item" in response:
+            item = response["Item"]
+            # Check if session is expired
+            expires_at = datetime.fromisoformat(item["expires_at"])
+            if datetime.now() < expires_at:
+                # Restore to memory cache
+                session_data = {
+                    "user_id": item["user_id"],
+                    "user_data": json.loads(item["user_data"]),
+                    "created_at": item["created_at"],
+                    "expires_at": item["expires_at"]
+                }
+                active_sessions[session_token] = session_data
+                logger.info(f"Session recovered from DynamoDB: {session_token}")
+                return session_data
+            else:
+                # Session expired, clean up
+                session_table.delete_item(Key={"session_token": session_token})
+                logger.info(f"Expired session cleaned up: {session_token}")
+        
+    except Exception as e:
+        logger.error(f"Failed to retrieve session from DynamoDB: {e}")
+    
+    return None
 
 def delete_session(session_token: str) -> bool:
-    """Delete a session"""
+    """Delete a session from both memory and DynamoDB"""
+    deleted = False
+    
+    # Remove from memory
     if session_token in active_sessions:
         del active_sessions[session_token]
-        return True
-    return False
+        deleted = True
+    
+    # Remove from DynamoDB
+    try:
+        from db import dynamodb
+        session_table = dynamodb.Table("skillswap-sessions")
+        session_table.delete_item(Key={"session_token": session_token})
+        logger.info(f"Session deleted from DynamoDB: {session_token}")
+        deleted = True
+    except Exception as e:
+        logger.warning(f"Failed to delete session from DynamoDB: {e}")
+    
+    return deleted
 
 # ================================
 # HELPER FUNCTIONS
@@ -310,11 +383,36 @@ async def get_current_session(current_user: Dict = Depends(get_current_user)):
         is_active=current_user.get("is_active", True)
     )
 
-@router.get("/validate")
-async def validate_session(current_user: Dict = Depends(get_current_user)):
-    """Validate current session"""
-    return {
-        "valid": True,
-        "user_id": current_user["id"],
-        "message": "Session is valid"
-    }
+@router.get("/validate", status_code=200)
+async def validate_session(
+    authorization: Optional[str] = Header(None),
+    x_session_token: Optional[str] = Header(None)
+):
+    """Validate current session - always returns HTTP 200 with JSON response"""
+    logger.info(f"Session validation request - Auth header: {authorization is not None}, Session token: {x_session_token is not None}")
+    logger.info(f"Active sessions: {len(active_sessions)}")
+    
+    try:
+        current_user = await get_current_user(authorization, x_session_token, None)
+        logger.info(f"Session validation successful for user: {current_user['id']}")
+        response_data = {
+            "valid": True,
+            "user_id": current_user["id"],
+            "message": "Session is valid",
+            "user_data": {
+                "id": current_user["id"],
+                "email": current_user["email"],
+                "full_name": current_user["full_name"]
+            }
+        }
+        return JSONResponse(content=response_data, status_code=200)
+    except HTTPException as e:
+        # Always return HTTP 200 with proper JSON structure
+        logger.warning(f"Session validation failed: {e.detail}")
+        response_data = {
+            "valid": False,
+            "user_id": None,
+            "message": "Session expired or invalid",
+            "error": e.detail
+        }
+        return JSONResponse(content=response_data, status_code=200)

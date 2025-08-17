@@ -11,9 +11,9 @@ from boto3.dynamodb.conditions import Attr
 from botocore.exceptions import ClientError
 import uuid
 
-from api.db import user_table, task_table, rating_table, report_table
-from api.models import UserCreate, UserUpdate, UserProfile, PublicUser
-from api.routes.auth import get_current_user, get_current_user_id
+from db import user_table, task_table, rating_table, report_table
+from models import UserCreate, UserUpdate, UserProfile, PublicUser
+from .auth import get_current_user, get_current_user_id
 
 # Configure logging
 logger = logging.getLogger(__name__)

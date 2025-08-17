@@ -2,7 +2,7 @@
 // Add these functions to your main script.js file
 
 // API Configuration - Use global API URL set by main script.js
-const API_BASE_URL = window.API_BASE_URL || "http://127.0.0.1:8000"; // Use global API URL with fallback
+const API_BASE_URL = window.API_BASE_URL || "https://alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws"; // Use global API URL with fallback
 
 // ========== AUTHENTICATION FUNCTIONS ==========
 
@@ -243,8 +243,30 @@ function isAuthenticated() {
   return !!(getSessionToken() && getUserId());
 }
 
-// Function to handle authentication errors
+// Global session error state for anti-spam protection
+let globalSessionErrorState = {
+  isHandlingAuthError: false,
+  lastAuthErrorTime: 0,
+  errorCooldownMs: 5000, // 5 seconds cooldown
+  redirectScheduled: false
+};
+
+// Function to handle authentication errors with anti-spam protection
 function handleAuthError() {
+  const now = Date.now();
+  
+  // Prevent spam - only handle one auth error per cooldown period
+  if (globalSessionErrorState.isHandlingAuthError || 
+      (now - globalSessionErrorState.lastAuthErrorTime) < globalSessionErrorState.errorCooldownMs) {
+    console.log('⏸️ Auth error already being handled or in cooldown period (core.js)');
+    return;
+  }
+  
+  globalSessionErrorState.isHandlingAuthError = true;
+  globalSessionErrorState.lastAuthErrorTime = now;
+  
+  console.warn('🔒 Handling authentication failure (core.js) - clearing data and redirecting');
+  
   // Clear stored auth data
   localStorage.removeItem('session_token');
   localStorage.removeItem('user_id');
@@ -254,21 +276,24 @@ function handleAuthError() {
   // Show login prompt
   showToast('error', 'Session Expired', 'Please log in again to continue.');
   
-  // Redirect to login page (adjust as needed)
-  setTimeout(() => {
-    window.location.href = '/login.html';
-  }, 2000);
+  // Only schedule redirect once
+  if (!globalSessionErrorState.redirectScheduled) {
+    globalSessionErrorState.redirectScheduled = true;
+    setTimeout(() => {
+      window.location.href = 'index.html';
+    }, 2000);
+  }
 }
 
 // ========== GLOBAL EVENT LISTENERS ==========
 
-// Handle authentication errors globally
-window.addEventListener('unhandledrejection', (event) => {
-  if (event.reason?.message?.includes('401') || 
-      event.reason?.message?.includes('unauthorized')) {
-    handleAuthError();
-  }
-});
+// Handle authentication errors globally - DISABLED to prevent conflict with centralized handling
+// window.addEventListener('unhandledrejection', (event) => {
+//   if (event.reason?.message?.includes('401') || 
+//       event.reason?.message?.includes('unauthorized')) {
+//     handleAuthError();
+//   }
+// });
 
 // Handle network errors
 window.addEventListener('online', () => {

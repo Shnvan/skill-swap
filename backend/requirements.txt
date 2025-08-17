@@ -43,18 +43,4 @@ urllib3==2.5.0
 uvicorn==0.24.0
 watchfiles==1.1.0
 websockets==15.0.1
-pydantic[email]
-python-jose[cryptography]
-passlib[bcrypt]
-
-# NEW: Search functionality dependencies
-# For text processing and fuzzy matching (already in Python standard library)
-# difflib - for sequence matching (built-in)
-# re - for regex (built-in)
-# collections - for Counter and defaultdict (built-in)
-
-# Optional: For more advanced search features in the future
-# fuzzywuzzy==0.18.0  # Advanced fuzzy string matching
-# python-Levenshtein==0.21.1  # Fast string distance calculations
-# nltk==3.8.1  # Natural language processing for better search
-# scikit-learn==1.3.0  # For TF-IDF and more advanced relevance scoring
+pydantic[email]==2.11.7

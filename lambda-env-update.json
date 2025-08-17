@@ -1,0 +1,12 @@
+{
+  "Variables": {
+    "GMAIL_APP_PASSWORD": "bxpa lysn fbrn vhbi",
+    "RATING_TABLE_NAME": "sph-skill-swap-ratings",
+    "USER_TABLE_NAME": "sph-skill-swap",
+    "TASK_TABLE_NAME": "sph-skill-swap-task",
+    "GMAIL_EMAIL": "noreplypupskillswap@gmail.com",
+    "REPORT_TABLE_NAME": "sph-skill-swap-reports",
+    "DEBUG": "False",
+    "AWS_DEFAULT_REGION": "ap-northeast-1"
+  }
+}

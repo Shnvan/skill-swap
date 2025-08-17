@@ -10,9 +10,9 @@ from collections import Counter
 from boto3.dynamodb.conditions import Attr, Key
 from botocore.exceptions import ClientError
 
-from api.db import rating_table, user_table, task_table
-from api.routes.auth import get_current_user_id
-from api.models import RatingCreate, RatingOut
+from db import rating_table, user_table, task_table
+from .auth import get_current_user_id
+from models import RatingCreate, RatingOut
 
 # Configure logging
 logger = logging.getLogger(__name__)

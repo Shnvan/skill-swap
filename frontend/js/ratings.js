@@ -50,7 +50,7 @@ async function fallbackInitialization() {
 
     // Basic statistics loading
     try {
-        const API_BASE = window.API_BASE_URL || "http://127.0.0.1:8000";
+        const API_BASE = window.API_BASE_URL || "https://alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws";
         const headers = getCompatibleHeaders();
         
         // Load basic data
