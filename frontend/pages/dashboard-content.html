@@ -21,22 +21,6 @@
                 <span class="alert-count" id="matches-count">0</span>
             </div>
         </div>
-        
-        <!-- Executive KPI Summary -->
-        <div class="kpi-summary" id="executive-kpis">
-            <div class="kpi-item">
-                <div class="kpi-value" id="completion-rate">--</div>
-                <div class="kpi-label">Success Rate</div>
-            </div>
-            <div class="kpi-item">
-                <div class="kpi-value" id="active-projects">--</div>
-                <div class="kpi-label">Active Projects</div>
-            </div>
-            <div class="kpi-item">
-                <div class="kpi-value" id="professional-rating">--</div>
-                <div class="kpi-label">Performance Rating</div>
-            </div>
-        </div>
     </div>
 
     <!-- Section 1: Primary Operations -->
@@ -241,30 +225,6 @@
     font-size: 0.875rem;
 }
 
-.kpi-summary {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 1rem;
-}
-
-.kpi-item {
-    background: rgba(255, 255, 255, 0.1);
-    padding: 1rem;
-    border-radius: 8px;
-    text-align: center;
-    backdrop-filter: blur(10px);
-}
-
-.kpi-value {
-    font-size: 1.5rem;
-    font-weight: 700;
-    margin-bottom: 0.25rem;
-}
-
-.kpi-label {
-    font-size: 0.875rem;
-    opacity: 0.9;
-}
 
 .dashboard-section {
     background: white;
@@ -1137,10 +1097,6 @@
     }
     
     .project-overview {
-        grid-template-columns: 1fr;
-    }
-    
-    .kpi-summary {
         grid-template-columns: 1fr;
     }
     

@@ -834,6 +834,9 @@ async function loadUserProfile() {
             if (ratingScore) ratingScore.textContent = "N/A";
         }
 
+        // Populate the user sidebar with fetched data
+        populateUserSidebar(userData);
+
         console.log("✅ Settings successfully loaded and populated");
         return userData;
     } catch (error) {
@@ -3155,7 +3158,66 @@ function getInitials(name) {
     return name.split(' ').map(n => n[0]).join('').toUpperCase();
 }
 
-
+// Function to populate user sidebar with current user data
+function populateUserSidebar(userData) {
+    console.log('🔄 Populating user sidebar with data:', userData);
+    
+    if (!userData) {
+        console.warn('⚠️ No user data provided to populateUserSidebar');
+        return;
+    }
+    
+    try {
+        // Update avatar circle (top navbar)
+        if (avatar && userData.full_name) {
+            const initials = getInitials(userData.full_name);
+            avatar.textContent = initials;
+            console.log('✅ Updated avatar circle with initials:', initials);
+        }
+        
+        // Update sidebar avatar
+        if (sidebarAvatar && userData.full_name) {
+            const initials = getInitials(userData.full_name);
+            sidebarAvatar.textContent = initials;
+            console.log('✅ Updated sidebar avatar with initials:', initials);
+        }
+        
+        // Update sidebar full name
+        if (fullNameEl && userData.full_name) {
+            fullNameEl.textContent = userData.full_name;
+            console.log('✅ Updated sidebar full name:', userData.full_name);
+        }
+        
+        // Update sidebar skill (use first skill offered or fallback to legacy skill field)
+        if (skillEl) {
+            let skillText = 'No skills listed';
+            
+            if (userData.skills_offered && Array.isArray(userData.skills_offered) && userData.skills_offered.length > 0) {
+                skillText = userData.skills_offered[0]; // Show first skill
+                if (userData.skills_offered.length > 1) {
+                    skillText += ` (+${userData.skills_offered.length - 1} more)`;
+                }
+            } else if (userData.skill && userData.skill.trim()) {
+                skillText = userData.skill;
+            }
+            
+            skillEl.textContent = skillText;
+            console.log('✅ Updated sidebar skill:', skillText);
+        }
+        
+        // Update sidebar bio
+        if (bioEl) {
+            const bioText = userData.bio && userData.bio.trim() ? userData.bio : 'No bio available.';
+            bioEl.textContent = bioText;
+            console.log('✅ Updated sidebar bio:', bioText);
+        }
+        
+        console.log('✅ User sidebar population completed successfully');
+        
+    } catch (error) {
+        console.error('❌ Error populating user sidebar:', error);
+    }
+}
 
 
 // Open sidebar
@@ -11818,9 +11880,6 @@ class ProfessionalDashboard {
         try {
             const response = await this.apiRequest('/users/me/stats');
             
-            this.updateElement('completion-rate', response.completion_rate ? `${response.completion_rate}%` : '--');
-            this.updateElement('active-projects', response.active_projects || '--');
-            this.updateElement('professional-rating', response.average_rating ? `${response.average_rating}/5` : '--');
             this.updateElement('success-rate', response.success_rate ? `${response.success_rate}%` : '--');
             this.updateElement('response-time', response.avg_response_time || '--');
             this.updateElement('completion-percentage', response.completion_rate ? `${response.completion_rate}%` : '--');

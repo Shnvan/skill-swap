@@ -79,79 +79,17 @@
             </div>
         </div>
 
-        <!-- Advanced Analytics Section -->
-        <div class="analytics-section">
-            <div class="analytics-grid">
-                <!-- Rating Distribution Chart -->
-                <div class="analytics-card">
-                    <div class="card-header">
-                        <h3>Rating Distribution</h3>
-                        <span class="material-icons info-icon" title="Breakdown of ratings you've received">info</span>
-                    </div>
-                    <div class="rating-distribution">
-                        <div class="rating-bar" data-rating="5">
-                            <span class="rating-label">5 stars</span>
-                            <div class="bar-container">
-                                <div class="bar-fill" data-rating="5" style="width: 0%"></div>
-                            </div>
-                            <span class="count">0</span>
-                        </div>
-                        <div class="rating-bar" data-rating="4">
-                            <span class="rating-label">4 stars</span>
-                            <div class="bar-container">
-                                <div class="bar-fill" data-rating="4" style="width: 0%"></div>
-                            </div>
-                            <span class="count">0</span>
-                        </div>
-                        <div class="rating-bar" data-rating="3">
-                            <span class="rating-label">3 stars</span>
-                            <div class="bar-container">
-                                <div class="bar-fill" data-rating="3" style="width: 0%"></div>
-                            </div>
-                            <span class="count">0</span>
-                        </div>
-                        <div class="rating-bar" data-rating="2">
-                            <span class="rating-label">2 stars</span>
-                            <div class="bar-container">
-                                <div class="bar-fill" data-rating="2" style="width: 0%"></div>
-                            </div>
-                            <span class="count">0</span>
-                        </div>
-                        <div class="rating-bar" data-rating="1">
-                            <span class="rating-label">1 star</span>
-                            <div class="bar-container">
-                                <div class="bar-fill" data-rating="1" style="width: 0%"></div>
-                            </div>
-                            <span class="count">0</span>
-                        </div>
-                    </div>
+        <!-- Pending Ratings Section -->
+        <div class="pending-section">
+            <div class="pending-card">
+                <div class="card-header">
+                    <h3>Pending Ratings</h3>
+                    <span class="material-icons info-icon" title="Tasks waiting for your rating">info</span>
                 </div>
-
-                <!-- Leaderboard -->
-                <div class="analytics-card">
-                    <div class="card-header">
-                        <h3>Top Rated Users</h3>
-                        <span class="material-icons info-icon" title="Highest rated users in the community">info</span>
-                    </div>
-                    <div class="leaderboard" id="leaderboard-container">
-                        <div class="loading-state">
-                            <div class="spinner"></div>
-                            <span>Loading leaderboard...</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Pending Ratings -->
-                <div class="analytics-card">
-                    <div class="card-header">
-                        <h3>Pending Ratings</h3>
-                        <span class="material-icons info-icon" title="Tasks waiting for your rating">info</span>
-                    </div>
-                    <div class="pending-ratings" id="pending-container">
-                        <div class="loading-state">
-                            <div class="spinner"></div>
-                            <span>Loading pending ratings...</span>
-                        </div>
+                <div class="pending-ratings" id="pending-container">
+                    <div class="loading-state">
+                        <div class="spinner"></div>
+                        <span>Loading pending ratings...</span>
                     </div>
                 </div>
             </div>
@@ -171,42 +109,8 @@
                     Reviews Given
                     <span class="tab-badge" id="given-count">0</span>
                 </button>
-                <button class="tab-btn" data-tab="analytics" id="analytics-tab-btn">
-                    <span class="material-icons">analytics</span>
-                    Analytics
-                    <span class="tab-badge">New</span>
-                </button>
             </div>
 
-            <!-- Filter and Search Controls -->
-            <div class="controls-section">
-                <div class="search-container">
-                    <span class="material-icons">search</span>
-                    <input type="text" id="rating-search" placeholder="Search ratings, comments, or users..." />
-                    <button class="clear-search" id="clear-search" style="display: none;">
-                        <span class="material-icons">close</span>
-                    </button>
-                </div>
-                <div class="filter-controls">
-                    <select id="rating-filter" class="filter-select">
-                        <option value="all">All Ratings</option>
-                        <option value="5">5 Stars</option>
-                        <option value="4">4 Stars</option>
-                        <option value="3">3 Stars</option>
-                        <option value="2">2 Stars</option>
-                        <option value="1">1 Star</option>
-                    </select>
-                    <select id="sort-filter" class="filter-select">
-                        <option value="newest">Newest First</option>
-                        <option value="oldest">Oldest First</option>
-                        <option value="highest">Highest Rating</option>
-                        <option value="lowest">Lowest Rating</option>
-                    </select>
-                    <button class="view-toggle" id="view-toggle" title="Toggle view mode">
-                        <span class="material-icons">view_list</span>
-                    </button>
-                </div>
-            </div>
 
             <!-- Tab Content Areas -->
             <div class="tab-content">
@@ -244,37 +148,6 @@
                     </div>
                 </div>
 
-                <!-- Analytics Tab -->
-                <div class="tab-pane" id="analytics-tab">
-                    <div class="analytics-dashboard">
-                        <div class="analytics-metrics">
-                            <div class="metric-card">
-                                <h4>Mutual Rating Completion</h4>
-                                <div class="metric-value" id="completion-rate">0%</div>
-                                <div class="metric-description">Tasks with completed mutual ratings</div>
-                            </div>
-                            <div class="metric-card">
-                                <h4>Points Earned</h4>
-                                <div class="metric-value" id="points-earned">0</div>
-                                <div class="metric-description">Total points from ratings</div>
-                            </div>
-                            <div class="metric-card">
-                                <h4>Response Rate</h4>
-                                <div class="metric-value" id="response-rate">0%</div>
-                                <div class="metric-description">How quickly you rate others</div>
-                            </div>
-                        </div>
-                        <div class="activity-timeline" id="activity-timeline">
-                            <h4>Recent Rating Activity</h4>
-                            <div class="timeline-content">
-                                <div class="loading-state">
-                                    <div class="spinner"></div>
-                                    <span>Loading activity...</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
             </div>
         </div>
     </div>
@@ -352,6 +225,47 @@
             <div class="modal-footer">
                 <button class="btn secondary" onclick="hideFlagModal()">Cancel</button>
                 <button class="btn danger" onclick="submitFlag()">Submit Report</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Rating Submission Modal -->
+    <div class="modal-overlay" id="rating-modal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Rate Task Completion</h3>
+                <button class="close-btn" onclick="hideRatingModal()">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div id="rating-task-info" class="task-info-summary">
+                    <!-- Task and user info will be populated here -->
+                </div>
+                <form id="rating-form">
+                    <div class="form-group">
+                        <label for="rating-stars">Your Rating *</label>
+                        <div class="rating-input" id="rating-stars">
+                            <span class="rating-star" data-rating="1">★</span>
+                            <span class="rating-star" data-rating="2">★</span>
+                            <span class="rating-star" data-rating="3">★</span>
+                            <span class="rating-star" data-rating="4">★</span>
+                            <span class="rating-star" data-rating="5">★</span>
+                        </div>
+                        <small class="rating-help">Click on a star to rate (1 = Poor, 5 = Excellent)</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="rating-comment">Comment (Optional)</label>
+                        <textarea id="rating-comment" rows="3" placeholder="Share your experience working with this person..." maxlength="500"></textarea>
+                        <div class="char-counter">
+                            <span id="rating-comment-count">0</span>/500 characters
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button class="btn secondary" onclick="hideRatingModal()">Cancel</button>
+                <button class="btn primary" onclick="submitRating()" id="submit-rating-btn">Submit Rating</button>
             </div>
         </div>
     </div>
@@ -534,18 +448,12 @@
             color: #e5e7eb;
         }
 
-        /* ========== ANALYTICS SECTION ========== */
-        .analytics-section {
+        /* ========== PENDING RATINGS SECTION ========== */
+        .pending-section {
             margin-bottom: 32px;
         }
 
-        .analytics-grid {
-            display: grid;
-            grid-template-columns: 1fr 1fr 1fr;
-            gap: 24px;
-        }
-
-        .analytics-card {
+        .pending-card {
             background: white;
             border-radius: 12px;
             padding: 24px;
@@ -572,102 +480,6 @@
             font-size: 1.2rem;
         }
 
-        /* Rating Distribution */
-        .rating-distribution {
-            display: flex;
-            flex-direction: column;
-            gap: 12px;
-        }
-
-        .rating-bar {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            font-size: 0.875rem;
-        }
-
-        .rating-label {
-            width: 60px;
-            color: #64748b;
-            font-weight: 500;
-        }
-
-        .bar-container {
-            flex: 1;
-            height: 8px;
-            background: #f1f5f9;
-            border-radius: 4px;
-            overflow: hidden;
-        }
-
-        .bar-fill {
-            height: 100%;
-            background: linear-gradient(90deg, #fbbf24, #f59e0b);
-            border-radius: 4px;
-            transition: width 0.8s ease;
-        }
-
-        .count {
-            width: 30px;
-            text-align: right;
-            font-weight: 600;
-            color: #374151;
-        }
-
-        /* Leaderboard */
-        .leaderboard {
-            max-height: 300px;
-            overflow-y: auto;
-        }
-
-        .leaderboard-item {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 12px 0;
-            border-bottom: 1px solid #f1f5f9;
-        }
-
-        .leaderboard-item:last-child {
-            border-bottom: none;
-        }
-
-        .rank {
-            width: 24px;
-            height: 24px;
-            background: #f1f5f9;
-            border-radius: 50%;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 600;
-            font-size: 0.75rem;
-        }
-
-        .rank.top-3 {
-            background: linear-gradient(135deg, #fbbf24, #f59e0b);
-            color: white;
-        }
-
-        .user-info {
-            flex: 1;
-        }
-
-        .user-name {
-            font-weight: 600;
-            color: #1e293b;
-            font-size: 0.875rem;
-        }
-
-        .user-stats {
-            font-size: 0.75rem;
-            color: #64748b;
-        }
-
-        .rating-score {
-            font-weight: 600;
-            color: #059669;
-        }
 
         /* Pending Ratings */
         .pending-ratings {
@@ -776,86 +588,6 @@
             color: #3b82f6;
         }
 
-        /* Controls Section */
-        .controls-section {
-            padding: 20px 24px;
-            background: #f8fafc;
-            border-bottom: 1px solid #e2e8f0;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 16px;
-        }
-
-        .search-container {
-            flex: 1;
-            max-width: 400px;
-            position: relative;
-            display: flex;
-            align-items: center;
-        }
-
-        .search-container .material-icons {
-            position: absolute;
-            left: 12px;
-            color: #94a3b8;
-            font-size: 1.2rem;
-        }
-
-        #rating-search {
-            width: 100%;
-            padding: 12px 16px 12px 44px;
-            border: 1px solid #d1d5db;
-            border-radius: 8px;
-            font-size: 0.875rem;
-            background: white;
-            transition: all 0.3s ease;
-        }
-
-        #rating-search:focus {
-            outline: none;
-            border-color: #3b82f6;
-            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
-        }
-
-        .clear-search {
-            position: absolute;
-            right: 8px;
-            background: none;
-            border: none;
-            color: #94a3b8;
-            cursor: pointer;
-            padding: 4px;
-            border-radius: 4px;
-        }
-
-        .filter-controls {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .filter-select {
-            padding: 8px 12px;
-            border: 1px solid #d1d5db;
-            border-radius: 6px;
-            font-size: 0.875rem;
-            background: white;
-            cursor: pointer;
-        }
-
-        .view-toggle {
-            padding: 8px;
-            background: white;
-            border: 1px solid #d1d5db;
-            border-radius: 6px;
-            cursor: pointer;
-            transition: all 0.3s ease;
-        }
-
-        .view-toggle:hover {
-            background: #f8fafc;
-        }
 
         /* Tab Content */
         .tab-content {
@@ -1013,57 +745,6 @@
             background: #2563eb;
         }
 
-        /* Analytics Dashboard */
-        .analytics-dashboard {
-            display: flex;
-            flex-direction: column;
-            gap: 24px;
-        }
-
-        .analytics-metrics {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 20px;
-        }
-
-        .metric-card {
-            background: #f8fafc;
-            padding: 20px;
-            border-radius: 8px;
-            text-align: center;
-            border: 1px solid #e2e8f0;
-        }
-
-        .metric-card h4 {
-            font-size: 0.875rem;
-            color: #64748b;
-            margin-bottom: 8px;
-            font-weight: 600;
-        }
-
-        .metric-value {
-            font-size: 2rem;
-            font-weight: 700;
-            color: #3b82f6;
-            margin-bottom: 4px;
-        }
-
-        .metric-description {
-            font-size: 0.75rem;
-            color: #94a3b8;
-        }
-
-        .activity-timeline {
-            background: #f8fafc;
-            padding: 20px;
-            border-radius: 8px;
-            border: 1px solid #e2e8f0;
-        }
-
-        .activity-timeline h4 {
-            margin-bottom: 16px;
-            color: #1e293b;
-        }
 
         /* Loading States */
         .loading-state {
@@ -1301,16 +982,59 @@
             background: #b91c1c;
         }
 
-        /* ========== RESPONSIVE DESIGN ========== */
-        @media (max-width: 1200px) {
-            .analytics-grid {
-                grid-template-columns: 1fr 1fr;
-            }
-
-            .analytics-grid .analytics-card:last-child {
-                grid-column: 1 / -1;
-            }
+        /* ========== RATING MODAL STYLES ========== */
+        .task-info-summary {
+            background: #f8fafc;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 1px solid #e2e8f0;
         }
+
+        .task-info-summary h4 {
+            color: #1e293b;
+            margin-bottom: 8px;
+            font-size: 1rem;
+        }
+
+        .task-info-summary p {
+            color: #64748b;
+            font-size: 0.875rem;
+            margin: 4px 0;
+        }
+
+        .rating-input {
+            display: flex;
+            gap: 8px;
+            margin: 12px 0;
+            font-size: 2rem;
+        }
+
+        .rating-star {
+            color: #e5e7eb;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            user-select: none;
+        }
+
+        .rating-star:hover,
+        .rating-star.active {
+            color: #fbbf24;
+            transform: scale(1.1);
+        }
+
+        .rating-star.active {
+            text-shadow: 0 0 8px rgba(251, 191, 36, 0.5);
+        }
+
+        .rating-help {
+            color: #64748b;
+            font-style: italic;
+            display: block;
+            margin-top: 8px;
+        }
+
+        /* ========== RESPONSIVE DESIGN ========== */
 
         @media (max-width: 768px) {
             .ratings-page-container {
@@ -1333,32 +1057,12 @@
                 gap: 16px;
             }
 
-            .analytics-grid {
-                grid-template-columns: 1fr;
-                gap: 16px;
-            }
 
             .tab-navigation {
                 flex-direction: column;
             }
 
-            .controls-section {
-                flex-direction: column;
-                gap: 16px;
-                align-items: stretch;
-            }
 
-            .search-container {
-                max-width: none;
-            }
-
-            .filter-controls {
-                justify-content: space-between;
-            }
-
-            .analytics-metrics {
-                grid-template-columns: 1fr;
-            }
 
             .review-header {
                 flex-direction: column;
@@ -1408,11 +1112,6 @@
         let ratingsState = {
             currentTab: 'received',
             currentPage: 1,
-            currentFilters: {
-                search: '',
-                rating: 'all',
-                sort: 'newest'
-            },
             loadedRatings: {
                 received: [],
                 given: []
@@ -1575,7 +1274,6 @@
 
                 // Initialize UI components
                 initializeTabs();
-                initializeSearch();
                 initializeModals();
 
                 // Load initial data
@@ -1583,8 +1281,7 @@
                     loadStatistics(),
                     loadReceivedRatings(),
                     loadGivenRatings(),
-                    loadPendingRatings(),
-                    loadLeaderboard()
+                    loadPendingRatings()
                 ]);
 
                 // Setup periodic refresh
@@ -1637,9 +1334,6 @@
                     case 'given':
                         await loadGivenRatings();
                         break;
-                    case 'analytics':
-                        await loadAnalytics();
-                        break;
                 }
             } catch (error) {
                 console.error(`Error loading tab content for ${tabName}:`, error);
@@ -1688,7 +1382,6 @@
 
                 ratingsState.statistics = stats;
                 updateStatisticsDisplay(stats);
-                updateRatingDistribution(ratingDistribution, receivedCount);
 
             } catch (error) {
                 console.error('Error loading statistics:', error);
@@ -1722,23 +1415,6 @@
             }
         }
 
-        function updateRatingDistribution(distribution, totalCount) {
-            Object.keys(distribution).forEach(rating => {
-                const count = distribution[rating];
-                const percentage = totalCount > 0 ? (count / totalCount) * 100 : 0;
-                
-                const progressFill = document.querySelector(`[data-rating="${rating}"].bar-fill`);
-                const countEl = progressFill?.parentElement?.parentElement?.querySelector('.count');
-                
-                if (progressFill) {
-                    progressFill.style.width = `${percentage}%`;
-                }
-                
-                if (countEl) {
-                    countEl.textContent = count;
-                }
-            });
-        }
 
         async function loadReceivedRatings() {
             try {
@@ -1906,175 +1582,8 @@
             }
         }
 
-        async function loadLeaderboard() {
-            try {
-                const response = await makeAPICall(`${RATINGS_CONFIG.ENDPOINTS.GET_LEADERBOARD}?limit=10`);
-                const container = document.getElementById('leaderboard-container');
-                
-                if (!response.leaderboard || response.leaderboard.length === 0) {
-                    container.innerHTML = `
-                        <div class="empty-state">
-                            <div class="empty-icon">🏆</div>
-                            <h3>No Rankings Yet</h3>
-                            <p>Be the first to earn ratings!</p>
-                        </div>
-                    `;
-                    return;
-                }
 
-                const leaderboardHTML = response.leaderboard.map(user => `
-                    <div class="leaderboard-item">
-                        <div class="rank ${user.rank <= 3 ? 'top-3' : ''}">${user.rank}</div>
-                        <div class="user-info">
-                            <div class="user-name">${escapeHtml(user.name)}</div>
-                            <div class="user-stats">${user.total_ratings} ratings</div>
-                        </div>
-                        <div class="rating-score">${user.average_rating.toFixed(1)}★</div>
-                    </div>
-                `).join('');
 
-                container.innerHTML = leaderboardHTML;
-                
-            } catch (error) {
-                console.error('Error loading leaderboard:', error);
-                const container = document.getElementById('leaderboard-container');
-                container.innerHTML = `
-                    <div class="empty-state">
-                        <div class="empty-icon">⚠️</div>
-                        <h3>Error Loading</h3>
-                        <p>Could not load leaderboard.</p>
-                    </div>
-                `;
-            }
-        }
-
-        async function loadAnalytics() {
-            try {
-                const response = await makeAPICall(RATINGS_CONFIG.ENDPOINTS.GET_ANALYTICS);
-                
-                // Update analytics metrics
-                const completionRateEl = document.getElementById('completion-rate');
-                const pointsEarnedEl = document.getElementById('points-earned');
-                const responseRateEl = document.getElementById('response-rate');
-                
-                if (completionRateEl) {
-                    completionRateEl.textContent = `${response.mutual_completion_rate || 0}%`;
-                }
-                
-                if (pointsEarnedEl) {
-                    pointsEarnedEl.textContent = response.points_statistics?.total_points_awarded || 0;
-                }
-                
-                if (responseRateEl) {
-                    responseRateEl.textContent = '100%'; // Placeholder - calculate based on response times
-                }
-                
-                // Update activity timeline
-                const timelineContainer = document.querySelector('#activity-timeline .timeline-content');
-                if (timelineContainer) {
-                    timelineContainer.innerHTML = `
-                        <div class="empty-state">
-                            <div class="empty-icon">📊</div>
-                            <h3>Analytics Coming Soon</h3>
-                            <p>Detailed activity timeline will be available soon.</p>
-                        </div>
-                    `;
-                }
-                
-            } catch (error) {
-                console.error('Error loading analytics:', error);
-                showToast('error', 'Analytics Error', 'Failed to load analytics data.');
-            }
-        }
-
-        // ========== SEARCH AND FILTERING ==========
-        function initializeSearch() {
-            const searchInput = document.getElementById('rating-search');
-            const clearSearchBtn = document.getElementById('clear-search');
-            const ratingFilter = document.getElementById('rating-filter');
-            const sortFilter = document.getElementById('sort-filter');
-
-            if (searchInput) {
-                let searchTimeout;
-                searchInput.addEventListener('input', function() {
-                    clearTimeout(searchTimeout);
-                    const query = this.value.trim();
-                    
-                    // Show/hide clear button
-                    if (clearSearchBtn) {
-                        clearSearchBtn.style.display = query ? 'block' : 'none';
-                    }
-                    
-                    searchTimeout = setTimeout(() => {
-                        ratingsState.currentFilters.search = query;
-                        applyFiltersAndSearch();
-                    }, 300);
-                });
-            }
-
-            if (clearSearchBtn) {
-                clearSearchBtn.addEventListener('click', () => {
-                    searchInput.value = '';
-                    clearSearchBtn.style.display = 'none';
-                    ratingsState.currentFilters.search = '';
-                    applyFiltersAndSearch();
-                });
-            }
-
-            if (ratingFilter) {
-                ratingFilter.addEventListener('change', function() {
-                    ratingsState.currentFilters.rating = this.value;
-                    applyFiltersAndSearch();
-                });
-            }
-
-            if (sortFilter) {
-                sortFilter.addEventListener('change', function() {
-                    ratingsState.currentFilters.sort = this.value;
-                    applyFiltersAndSearch();
-                });
-            }
-        }
-
-        async function applyFiltersAndSearch() {
-            if (ratingsState.isLoading) return;
-
-            try {
-                ratingsState.isLoading = true;
-                
-                const params = new URLSearchParams({
-                    limit: RATINGS_CONFIG.PAGINATION.DEFAULT_LIMIT.toString(),
-                    sort_by: ratingsState.currentFilters.sort
-                });
-
-                if (ratingsState.currentFilters.search) {
-                    params.append('search', ratingsState.currentFilters.search);
-                }
-
-                if (ratingsState.currentFilters.rating !== 'all') {
-                    params.append('rating_filter', ratingsState.currentFilters.rating);
-                }
-
-                const endpoint = ratingsState.currentTab === 'received' 
-                    ? RATINGS_CONFIG.ENDPOINTS.GET_MY_RECEIVED 
-                    : RATINGS_CONFIG.ENDPOINTS.GET_MY_GIVEN;
-
-                const response = await makeAPICall(`${endpoint}?${params.toString()}`);
-                
-                const containerId = ratingsState.currentTab === 'received' 
-                    ? 'received-reviews-list' 
-                    : 'given-reviews-list';
-
-                await displayRatings(response.ratings, containerId, ratingsState.currentTab);
-                updatePagination(ratingsState.currentTab, response);
-
-            } catch (error) {
-                console.error('Error applying filters:', error);
-                showToast('error', 'Filter Error', 'Failed to apply filters.');
-            } finally {
-                ratingsState.isLoading = false;
-            }
-        }
 
         // ========== PAGINATION ==========
         function updatePagination(type, response) {
@@ -2131,6 +1640,133 @@
             }
         }
 
+        // ========== RATING SUBMISSION ==========
+        let currentRatingData = {
+            taskId: null,
+            userId: null,
+            rating: 0
+        };
+
+        function showRatingModal(taskId, userId, taskTitle, userName) {
+            currentRatingData.taskId = taskId;
+            currentRatingData.userId = userId;
+            currentRatingData.rating = 0;
+            
+            // Populate task info
+            const taskInfoEl = document.getElementById('rating-task-info');
+            if (taskInfoEl) {
+                taskInfoEl.innerHTML = `
+                    <h4>Rating for: ${escapeHtml(taskTitle || 'Task')}</h4>
+                    <p><strong>Collaborator:</strong> ${escapeHtml(userName || 'Unknown User')}</p>
+                    <p>Please rate your experience working with this person on this task.</p>
+                `;
+            }
+            
+            // Reset form
+            resetRatingForm();
+            
+            // Show modal
+            const modal = document.getElementById('rating-modal');
+            if (modal) {
+                modal.classList.add('show');
+                document.body.style.overflow = 'hidden';
+            }
+        }
+
+        function hideRatingModal() {
+            const modal = document.getElementById('rating-modal');
+            if (modal) {
+                modal.classList.remove('show');
+                document.body.style.overflow = '';
+            }
+            resetRatingForm();
+        }
+
+        function resetRatingForm() {
+            // Reset stars
+            document.querySelectorAll('.rating-star').forEach(star => {
+                star.classList.remove('active');
+            });
+            
+            // Reset comment
+            const commentEl = document.getElementById('rating-comment');
+            if (commentEl) {
+                commentEl.value = '';
+            }
+            
+            // Reset counter
+            const counterEl = document.getElementById('rating-comment-count');
+            if (counterEl) {
+                counterEl.textContent = '0';
+            }
+            
+            currentRatingData.rating = 0;
+        }
+
+        async function submitRating() {
+            if (!currentRatingData.taskId || !currentRatingData.userId) {
+                showToast('error', 'Error', 'Missing task or user information.');
+                return;
+            }
+            
+            if (currentRatingData.rating === 0) {
+                showToast('error', 'Rating Required', 'Please select a star rating.');
+                return;
+            }
+            
+            const comment = document.getElementById('rating-comment').value.trim();
+            const submitBtn = document.getElementById('submit-rating-btn');
+            
+            try {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Submitting...';
+                
+                const ratingData = {
+                    to_user_id: currentRatingData.userId,
+                    task_id: currentRatingData.taskId,
+                    rating: currentRatingData.rating,
+                    comment: comment || null
+                };
+                
+                const response = await makeAPICall('/ratings/', {
+                    method: 'POST',
+                    body: JSON.stringify(ratingData)
+                });
+                
+                showToast('success', 'Rating Submitted!', `Successfully rated ${currentRatingData.rating} stars.`);
+                hideRatingModal();
+                
+                // Refresh data
+                await Promise.allSettled([
+                    loadStatistics(),
+                    loadPendingRatings(),
+                    loadReceivedRatings(),
+                    loadGivenRatings()
+                ]);
+                
+            } catch (error) {
+                console.error('Error submitting rating:', error);
+                showToast('error', 'Submission Failed', error.message || 'Please try again.');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Rating';
+            }
+        }
+
+        async function ratePendingTask(taskId, userId) {
+            try {
+                // Get task details for the modal
+                const taskTitle = "Task"; // We'll improve this with actual task data
+                const userName = await getUserName(userId);
+                
+                showRatingModal(taskId, userId, taskTitle, userName);
+                
+            } catch (error) {
+                console.error('Error opening rating modal:', error);
+                showToast('error', 'Error', 'Could not open rating form.');
+            }
+        }
+
         // ========== MODAL FUNCTIONS ==========
         function initializeModals() {
             // Close modal handlers
@@ -2154,6 +1790,33 @@
             if (flagTextarea && flagCounter) {
                 flagTextarea.addEventListener('input', function() {
                     flagCounter.textContent = this.value.length;
+                });
+            }
+
+            // Rating stars click handlers
+            document.querySelectorAll('.rating-star').forEach(star => {
+                star.addEventListener('click', function() {
+                    const rating = parseInt(this.getAttribute('data-rating'));
+                    currentRatingData.rating = rating;
+                    
+                    // Update star display
+                    document.querySelectorAll('.rating-star').forEach((s, index) => {
+                        if (index < rating) {
+                            s.classList.add('active');
+                        } else {
+                            s.classList.remove('active');
+                        }
+                    });
+                });
+            });
+
+            // Character counter for rating comment
+            const ratingTextarea = document.getElementById('rating-comment');
+            const ratingCounter = document.getElementById('rating-comment-count');
+            
+            if (ratingTextarea && ratingCounter) {
+                ratingTextarea.addEventListener('input', function() {
+                    ratingCounter.textContent = this.value.length;
                 });
             }
         }
@@ -2257,6 +1920,11 @@
                 modal.classList.remove('show');
             });
             document.body.style.overflow = '';
+            
+            // Reset rating form if rating modal was open
+            if (document.getElementById('rating-modal').classList.contains('show')) {
+                resetRatingForm();
+            }
         }
 
         async function submitFlag() {
@@ -2336,8 +2004,7 @@
                     loadStatistics(),
                     loadReceivedRatings(),
                     loadGivenRatings(),
-                    loadPendingRatings(),
-                    loadLeaderboard()
+                    loadPendingRatings()
                 ]);
                 
                 showToast('success', 'Refreshed', 'All ratings data has been updated.');
@@ -2371,6 +2038,11 @@
         window.performExport = performExport;
         window.refreshAllData = refreshAllData;
         window.ratingsState = ratingsState;
+        // Rating submission functions
+        window.showRatingModal = showRatingModal;
+        window.hideRatingModal = hideRatingModal;
+        window.submitRating = submitRating;
+        window.ratePendingTask = ratePendingTask;
 
         // Auto-initialize if this page is loaded directly
         if (window.location.pathname.includes('ratings.html')) {
