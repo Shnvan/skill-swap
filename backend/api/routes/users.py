@@ -292,9 +292,29 @@ def validate_pup_specific_fields(data: UserCreate) -> None:
     """
     # Validate branch
     valid_branches = [
-        "Manila", "Taguig", "Quezon City", "San Juan", "Makati", 
-        "Parañaque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
-        "Sto. Tomas (Batangas)", "Cabiao", "Pulilan"
+        "A. Mabini (Main) Campus - Manila",
+        "Alfonso - Cavite",
+        "Bansud - Oriental Mindoro",
+        "Biñan - Laguna",
+        "Cabiao - Nueva Ecija",
+        "Calauan - Laguna",
+        "Lopez - Quezon",
+        "M.H. Del Pilar Campus - Manila",
+        "Maragondon - Cavite",
+        "Mariveles - Bataan",
+        "Mulanay - Quezon",
+        "NDC Compound Campus - Manila",
+        "Paranaque City Campus - Metro Manila",
+        "Pulilan - Bulacan",
+        "PUP OU (Open University) - Manila",
+        "Quezon City Branch - Metro Manila",
+        "Ragay - Camarines Sur",
+        "San Juan City Branch - Metro Manila",
+        "San Pedro - Laguna",
+        "Sta. Rosa - Laguna",
+        "Sto. Tomas - Batangas",
+        "Taguig City Branch - Metro Manila",
+        "Unisan - Quezon"
     ]
     
     if data.branch not in valid_branches:
@@ -1105,9 +1125,29 @@ def validate_pup_specific_fields(data: UserCreate) -> None:
     """
     # Validate branch
     valid_branches = [
-        "Manila", "Taguig", "Quezon City", "San Juan", "Makati", 
-        "Parañaque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
-        "Sto. Tomas (Batangas)", "Cabiao", "Pulilan"
+        "A. Mabini (Main) Campus - Manila",
+        "Alfonso - Cavite",
+        "Bansud - Oriental Mindoro",
+        "Biñan - Laguna",
+        "Cabiao - Nueva Ecija",
+        "Calauan - Laguna",
+        "Lopez - Quezon",
+        "M.H. Del Pilar Campus - Manila",
+        "Maragondon - Cavite",
+        "Mariveles - Bataan",
+        "Mulanay - Quezon",
+        "NDC Compound Campus - Manila",
+        "Paranaque City Campus - Metro Manila",
+        "Pulilan - Bulacan",
+        "PUP OU (Open University) - Manila",
+        "Quezon City Branch - Metro Manila",
+        "Ragay - Camarines Sur",
+        "San Juan City Branch - Metro Manila",
+        "San Pedro - Laguna",
+        "Sta. Rosa - Laguna",
+        "Sto. Tomas - Batangas",
+        "Taguig City Branch - Metro Manila",
+        "Unisan - Quezon"
     ]
     
     if data.branch not in valid_branches:
@@ -1563,5 +1603,81 @@ async def debug_user_raw(
             "user_id": user_id
         }
     
+# ================================
+# BRANCH MIGRATION FUNCTIONS
+# ================================
+
+# Branch Migration Mapping for Data Migration
+BRANCH_MIGRATION_MAP = {
+    "Manila": "A. Mabini (Main) Campus - Manila",
+    "Taguig": "Taguig City Branch - Metro Manila",
+    "Quezon City": "Quezon City Branch - Metro Manila", 
+    "San Juan": "San Juan City Branch - Metro Manila",
+    "Makati": "A. Mabini (Main) Campus - Manila",  # Map to main Manila campus
+    "Parañaque": "Paranaque City Campus - Metro Manila",
+    "Lopez": "Lopez - Quezon",
+    "Mulanay": "Mulanay - Quezon",
+    "Ragay": "Ragay - Camarines Sur",
+    "Sariaya": "A. Mabini (Main) Campus - Manila",  # No direct equivalent, map to main
+    "Sto. Tomas (Batangas)": "Sto. Tomas - Batangas",
+    "Cabiao": "Cabiao - Nueva Ecija",
+    "Pulilan": "Pulilan - Bulacan"
+}
+
+async def migrate_user_branch(user_id: str) -> bool:
+    """
+    Migrate a user's branch from old format to new format
+    """
+    try:
+        # Get current user data
+        response = user_table.get_item(Key={"id": user_id})
+        
+        if "Item" not in response:
+            logger.warning(f"User {user_id} not found for migration")
+            return False
+        
+        user_data = response["Item"]
+        current_branch = user_data.get("branch")
+        
+        if not current_branch:
+            logger.warning(f"User {user_id} has no branch set")
+            return False
+        
+        # Check if branch needs migration
+        if current_branch in BRANCH_MIGRATION_MAP:
+            new_branch = BRANCH_MIGRATION_MAP[current_branch]
+            
+            # Update the user's branch
+            user_table.update_item(
+                Key={"id": user_id},
+                UpdateExpression="SET branch = :new_branch",
+                ExpressionAttributeValues={":new_branch": new_branch}
+            )
+            
+            logger.info(f"Migrated user {user_id} branch: '{current_branch}' → '{new_branch}'")
+            return True
+        else:
+            logger.info(f"User {user_id} branch '{current_branch}' already in new format")
+            return False
+            
+    except Exception as e:
+        logger.error(f"Error migrating user {user_id} branch: {str(e)}")
+        return False
+
+@router.post("/migrate-branch/{user_id}")
+async def migrate_user_branch_endpoint(user_id: str):
+    """
+    Migration endpoint to update a user's branch to new format
+    """
+    try:
+        success = await migrate_user_branch(user_id)
+        if success:
+            return {"message": f"Successfully migrated user {user_id} branch", "migrated": True}
+        else:
+            return {"message": f"No migration needed for user {user_id}", "migrated": False}
+    except Exception as e:
+        logger.error(f"Migration endpoint error for user {user_id}: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Migration failed: {str(e)}")
+
 #UPDATE UPDATE UPDATE2
 #wala munan get my points

@@ -14,9 +14,29 @@ UserBio = Annotated[Optional[str], Field(max_length=250)]
 
 # ---------- NEW: PUP-specific fields ----------
 BranchType = Literal[
-    "Manila", "Taguig", "Quezon City", "San Juan", "Makati", 
-    "ParaÃ±aque", "Lopez", "Mulanay", "Ragay", "Sariaya", 
-    "Sto. Tomas (Batangas)", "Cabiao", "Pulilan"
+    "A. Mabini (Main) Campus - Manila",
+    "Alfonso - Cavite",
+    "Bansud - Oriental Mindoro",
+    "Biñan - Laguna",
+    "Cabiao - Nueva Ecija",
+    "Calauan - Laguna",
+    "Lopez - Quezon",
+    "M.H. Del Pilar Campus - Manila",
+    "Maragondon - Cavite",
+    "Mariveles - Bataan",
+    "Mulanay - Quezon",
+    "NDC Compound Campus - Manila",
+    "Paranaque City Campus - Metro Manila",
+    "Pulilan - Bulacan",
+    "PUP OU (Open University) - Manila",
+    "Quezon City Branch - Metro Manila",
+    "Ragay - Camarines Sur",
+    "San Juan City Branch - Metro Manila",
+    "San Pedro - Laguna",
+    "Sta. Rosa - Laguna",
+    "Sto. Tomas - Batangas",
+    "Taguig City Branch - Metro Manila",
+    "Unisan - Quezon"
 ]
 
 YearLevel = Literal["1st Year", "2nd Year", "3rd Year", "4th Year", "5th Year", "Graduate"]

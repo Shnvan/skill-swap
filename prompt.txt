@@ -1,1 +1,47 @@
-git 
+now, add this new campus branch in signup, settings, and backend. 
+
+A. Mabini (Main) Campus - Manila
+
+PUP OU (Open University) - Manila
+
+Alfonso - Cavite
+
+Bansud - Oriental Mindoro
+
+Biñan - Laguna
+
+Cabiao - Nueva Ecija
+
+Calauan - Laguna
+
+Lopez - Quezon
+
+M.H. Del Pilar Campus - Manila
+
+Maragondon - Cavite
+
+Mariveles - Bataan
+
+Mulanay - Quezon
+
+NDC Compound Campus - Manila
+
+Paranaque City Campus - Metro Manila
+
+Pulilan - Bulacan
+
+Quezon City Branch - Metro Manila
+
+Ragay - Camarines Sur
+
+San Juan City Branch - Metro Manila
+
+San Pedro - Laguna
+
+Sta. Rosa - Laguna
+
+Sto. Tomas - Batangas
+
+Taguig City Branch - Metro Manila
+
+Unisan - Quezon
