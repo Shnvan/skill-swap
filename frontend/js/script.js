@@ -9993,7 +9993,6 @@ class ProfessionalDashboard {
         // Primary Operations
         this.bindClick('create-request', () => this.handleCreateRequest());
         this.bindClick('discovery-engine', () => this.handleDiscoveryEngine());
-        this.bindClick('opportunity-matching', () => this.handleOpportunityMatching());
 
         // Enhanced Project Management Buttons - The 6 buttons we're enhancing
         this.bindEnhancedClick('active-initiated-projects', () => this.handleActiveInitiatedProjects());
@@ -12114,42 +12113,6 @@ class ProfessionalDashboard {
         }
     }
 
-    async handleOpportunityMatching() {
-        try {
-            const response = await this.apiRequest('/tasks/skill-matches');
-            const matches = response.matches || [];
-            
-            const content = `
-                <div class="opportunity-matching-modern">
-                    <h4><i class="fas fa-magic"></i> Strategic Skill Matches</h4>
-                    ${matches.length > 0 ? 
-                        matches.map(match => `
-                            <div class="match-item-modern">
-                                <div class="match-header">
-                                    <h5>${match.title}</h5>
-                                    <span class="match-score-badge">${match.compatibility_score}%</span>
-                                </div>
-                                <p class="match-description">${match.description}</p>
-                                <div class="match-meta">
-                                    <span class="skill-tag-modern">${match.skill_wanted}</span>
-                                    <span class="match-date">${new Date(match.timestamp).toLocaleDateString()}</span>
-                                </div>
-                                <button onclick="window.professionalDashboard.acceptOpportunity('${match.task_id}')" 
-                                        class="btn-modern primary">
-                                    <i class="fas fa-handshake"></i> Accept Opportunity
-                                </button>
-                            </div>
-                        `).join('') :
-                        '<div class="no-matches">No strategic opportunities available at this time.</div>'
-                    }
-                </div>
-            `;
-            
-            this.showProfessionalModal('Strategic Opportunities', content);
-        } catch (error) {
-            showToast('error', 'Error', 'Failed to load opportunities');
-        }
-    }
 
     // Enhanced action handlers
     async rateTask(taskId) {
@@ -12487,21 +12450,6 @@ class ProfessionalDashboard {
         }
     }
 
-    async acceptOpportunity(taskId) {
-        try {
-            showToast('info', 'Processing', 'Accepting opportunity...');
-            const response = await this.apiRequest(`/tasks/${taskId}/accept`, {
-                method: 'POST'
-            });
-            
-            showToast('success', 'Success', 'Opportunity accepted successfully!');
-            this.closeProfessionalModal();
-            
-            await this.loadDashboardData();
-        } catch (error) {
-            showToast('error', 'Error', 'Failed to accept opportunity. Please try again.');
-        }
-    }
 
     async refreshDashboard() {
         console.log('🔄 Refreshing professional dashboard...');

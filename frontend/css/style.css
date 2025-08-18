@@ -2192,6 +2192,7 @@ body {
   text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 1;
+  line-clamp: 1;
   -webkit-box-orient: vertical;
 }
 
@@ -2204,6 +2205,7 @@ body {
   text-overflow: ellipsis;
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
@@ -7474,7 +7476,6 @@ body.modal-open {
 }
 
 /* Task ID display removed - not needed anymore */
-}
 
 .modal-tags {
   display: flex;
