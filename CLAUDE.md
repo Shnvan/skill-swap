@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Backend (FastAPI)
 ```bash
-# Navigate to backend API directory
-cd backend/api
+# Navigate to backend directory
+cd backend
 
 # Create and activate virtual environment
 python -m venv venv
@@ -18,10 +18,11 @@ source venv/bin/activate  # macOS/Linux
 pip install -r requirements.txt
 
 # Run development server with auto-reload
-uvicorn api.main:app --reload
+cd api
+uvicorn main:app --reload
 
 # Run server on specific host/port
-uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 The API will be available at `http://localhost:8000` with interactive docs at `http://localhost:8000/docs`.
@@ -30,6 +31,17 @@ The API will be available at `http://localhost:8000` with interactive docs at `h
 The frontend is a vanilla HTML/CSS/JavaScript application. Serve it using:
 - Open `frontend/index.html` directly in browser for development
 - Use any static file server (e.g., `python -m http.server 8080` from frontend directory)
+
+### Deployment Commands
+```bash
+# Deploy frontend to S3 (replace bucket name as needed)
+aws s3 sync frontend/ s3://sph-skill-swap-bucket/ --delete
+
+# Upload specific file to S3
+aws s3 cp frontend/js/script.js s3://sph-skill-swap-bucket/js/script.js
+
+# Backend is deployed via AWS Lambda (see aws-deployment-plan.md)
+```
 
 ### Testing
 ```bash
@@ -45,10 +57,10 @@ python -m pytest
 ### Application Structure
 SkillSwap ✅ is a student task exchange platform for PUP (Polytechnic University of the Philippines) with:
 
-- **Backend**: FastAPI application with DynamoDB for data persistence
-- **Frontend**: Single-page application (SPA) using vanilla JavaScript with dynamic page loading
+- **Backend**: FastAPI application deployed on AWS Lambda with DynamoDB for data persistence
+- **Frontend**: Single-page application (SPA) hosted on S3, using vanilla JavaScript with dynamic page loading
 - **Authentication**: PUP Webmail verification with OTP-based two-factor authentication
-- **AWS Integration**: Uses DynamoDB for data storage and SES for email services
+- **AWS Integration**: Lambda + API Gateway for backend, S3 for frontend hosting, DynamoDB for data storage, SES for email services
 
 ### Backend Architecture (FastAPI)
 ```
@@ -69,7 +81,9 @@ backend/api/
 - Each route module follows FastAPI router pattern with dependency injection
 - DynamoDB tables: `skillswap-users`, `skillswap-tasks`, `skillswap-ratings`, `skillswap-reports`
 - Session-based authentication with JWT tokens
+- AWS Lambda deployment with Mangum adapter for FastAPI
 - AWS resource configuration through environment variables
+- Production API URL: `https://alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws`
 
 ### Frontend Architecture (Vanilla JS SPA)
 ```

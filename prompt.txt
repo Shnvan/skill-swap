@@ -1,65 +1,163 @@
-fix all this problem in the console, fix the frontend:
-script.js:763 🚀 Starting comprehensive loadUserProfile...
-script.js:769 🔑 Session token exists: true
-script.js:770 👤 User ID: 38ce49f8-8c66-4c5b-a13d-07c34ff71748
-script.js:7327 ✅ Script.js loaded successfully - All functions initialized
-script.js:240 🔑 Using session-based authentication with x-session-token header
-script.js:451 ✅ Session validation successful
-script.js:462 ⚠️ Session validation failed (attempt 1/5): Session expired or invalid
-validateSession @ script.js:462
-script.js:479 🔄 Attempting session recovery...
-script.js:828 📋 FULL USER DATA: Object
-script.js:3235 🔄 Populating user sidebar with data: Object
-script.js:3247 ✅ Updated avatar circle with initials: IL
-script.js:3254 ✅ Updated sidebar avatar with initials: IL
-script.js:3260 ✅ Updated sidebar full name: Ivan Liao
-script.js:3277 ✅ Updated sidebar skill: reading books
-script.js:3284 ✅ Updated sidebar bio: ako nalng plpease
-script.js:3287 ✅ User sidebar population completed successfully
-script.js:912 ✅ Settings successfully loaded and populated
-script.js:2326 📄 Loading page: dashboard-content.html
-script.js:3502 🔄 Settings page initialization reset
-script.js:2423 🏠 Initializing Professional Dashboard
-script.js:14733 🚀 Initializing Enhanced Professional Dashboard (dynamic load) for user: 38ce49f8-8c66-4c5b-a13d-07c34ff71748
-script.js:12053 🌐 Making API request to: /users/me
-script.js:12053 🌐 Making API request to: /ratings/pending
-script.js:12053 🌐 Making API request to: /tasks/skill-matches
-script.js:12053 🌐 Making API request to: /users/me/stats
-script.js:12053 🌐 Making API request to: /tasks/my/posted
-script.js:12053 🌐 Making API request to: /tasks/my/accepted
-script.js:12053 🌐 Making API request to: /ratings/leaderboard
-script.js:12053 🌐 Making API request to: /tasks/search/analytics
-script.js:12075 ✅ API response from /users/me: Object
-alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws/tasks/skill-matches:1  Failed to load resource: the server responded with a status of 404 (Not Found)
-script.js:12070 ❌ API request failed: 404 Not Found
-apiRequest @ script.js:12070
-script.js:12078 🔥 API request error for /tasks/skill-matches: Error: API request failed: 404 Not Found
-    at ProfessionalDashboard.apiRequest (script.js:12071:23)
-    at async ProfessionalDashboard.loadSkillMatches (script.js:11941:30)
-    at async Promise.all (index 2)
-    at async ProfessionalDashboard.loadDashboardData (script.js:11004:13)
-apiRequest @ script.js:12078
-script.js:11954 Skill matches endpoint not available (404), hiding alerts: API request failed: 404 Not Found
-loadSkillMatches @ script.js:11954
-script.js:12075 ✅ API response from /ratings/pending: Object
-script.js:12075 ✅ API response from /ratings/leaderboard: Object
-script.js:12075 ✅ API response from /users/me/stats: Object
-script.js:12075 ✅ API response from /tasks/search/analytics: Object
-script.js:12075 ✅ API response from /tasks/my/posted: Object
-script.js:12075 ✅ API response from /tasks/my/accepted: Object
-script.js:12053 🌐 Making API request to: /tasks/my/posted?status=open&limit=50
-script.js:12075 ✅ API response from /tasks/my/posted?status=open&limit=50: Object
-script.js:12053 🌐 Making API request to: /tasks/my/posted?status=accepted&limit=50
-script.js:12075 ✅ API response from /tasks/my/posted?status=accepted&limit=50: Object
-script.js:12053 🌐 Making API request to: /tasks/complete/1e64fa55-aaa8-4cea-a984-b5bbc0f97cb4
-alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws/tasks/complete/1e64fa55-aaa8-4cea-a984-b5bbc0f97cb4:1  Failed to load resource: the server responded with a status of 409 (Conflict)
-script.js:12070 ❌ API request failed: 409 Conflict
-apiRequest @ script.js:12070
-script.js:12078 🔥 API request error for /tasks/complete/1e64fa55-aaa8-4cea-a984-b5bbc0f97cb4: Error: API request failed: 409 Conflict
-    at ProfessionalDashboard.apiRequest (script.js:12071:23)
-    at async ProfessionalDashboard.markTaskCompleted (script.js:12430:13)
-apiRequest @ script.js:12078
-script.js:12437 Error completing task: Error: API request failed: 409 Conflict
-    at ProfessionalDashboard.apiRequest (script.js:12071:23)
-    at async ProfessionalDashboard.markTaskCompleted (script.js:12430:13)
-markTaskCompleted @ script.js:12437
+<div class="executive-dashboard" id="executive-dashboard">
+    
+    <!-- Status Overview Panel -->
+    <div class="status-overview-panel">
+        <div class="welcome-section">
+            <h2 class="executive-greeting">Welcome back, <span id="user-display-name">Professional</span></h2>
+            <p class="status-subtitle">Strategic Skill Exchange Command Center</p>
+        </div>
+        
+        <!-- Critical Alerts Bar -->
+        <div class="alerts-bar" id="critical-alerts">
+            <div class="alert-item pending-ratings" id="pending-ratings-alert" style="display: none;">
+                <i class="fas fa-exclamation-triangle"></i>
+                <span class="alert-text">Outstanding Evaluations Required</span>
+                <span class="alert-count" id="pending-count">0</span>
+            </div>
+            <div class="alert-item skill-matches" id="skill-matches-alert" style="display: none;">
+                <i class="fas fa-handshake"></i>
+                <span class="alert-text">Strategic Opportunities Available</span>
+                <span class="alert-count" id="matches-count">0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 1: Primary Operations -->
+    <div class="dashboard-section primary-operations">
+        <h3 class="section-title">
+            <i class="fas fa-briefcase"></i>
+            Primary Operations
+        </h3>
+        <div class="operation-cards">
+            <div class="operation-card primary" id="create-request">
+                <div class="card-icon">
+                    <i class="fas fa-plus-circle"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Create Request</h4>
+                    <p>Initiate new skill exchange project</p>
+                </div>
+            </div>
+            
+            <div class="operation-card primary" id="discovery-engine">
+                <div class="card-icon">
+                    <i class="fas fa-search"></i>
+                </div>
+                <div class="card-content">
+                    <h4>Discovery Engine</h4>
+                    <p>Advanced opportunity search</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 2: Project Management Center -->
+    <div class="dashboard-section project-management">
+        <h3 class="section-title">
+            <i class="fas fa-project-diagram"></i>
+            Project Management Center
+        </h3>
+        <div class="project-overview">
+            <div class="project-column">
+                <h4 class="column-header">
+                    <i class="fas fa-rocket"></i>
+                    My Initiated Projects
+                </h4>
+                <div class="project-cards">
+                    <div class="project-card" id="active-initiated-projects">
+                        <div class="project-icon">
+                            <i class="fas fa-play-circle"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Active Projects</div>
+                            <div class="project-count" id="active-posted-count">--</div>
+                            <div class="project-subtitle">Open & In Progress</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="completed-initiated-projects">
+                        <div class="project-icon">
+                            <i class="fas fa-check-circle"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Completed Projects</div>
+                            <div class="project-count" id="completed-posted-count">--</div>
+                            <div class="project-subtitle">Successfully delivered</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="project-administration">
+                        <div class="project-icon">
+                            <i class="fas fa-cog"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Administration</div>
+                            <div class="project-count">Manage</div>
+                            <div class="project-subtitle">Edit & archive projects</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="project-column">
+                <h4 class="column-header">
+                    <i class="fas fa-hands-helping"></i>
+                    My Professional Contributions
+                </h4>
+                <div class="project-cards">
+                    <div class="project-card" id="active-contributions">
+                        <div class="project-icon">
+                            <i class="fas fa-tasks"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Active Engagements</div>
+                            <div class="project-count" id="active-accepted-count">--</div>
+                            <div class="project-subtitle">Currently contributing</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="pending-evaluations">
+                        <div class="project-icon">
+                            <i class="fas fa-star-half-alt"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Pending Evaluations</div>
+                            <div class="project-count" id="pending-evaluations-count">--</div>
+                            <div class="project-subtitle">Awaiting assessment</div>
+                        </div>
+                    </div>
+                    
+                    <div class="project-card" id="completed-contributions">
+                        <div class="project-icon">
+                            <i class="fas fa-award"></i>
+                        </div>
+                        <div class="project-info">
+                            <div class="project-title">Completed Work</div>
+                            <div class="project-count" id="completed-accepted-count">--</div>
+                            <div class="project-subtitle">Successfully delivered</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- Professional Modal System -->
+<div id="professional-modal" class="professional-modal" style="display: none;">
+  <div class="modal-backdrop"></div>
+  <div class="modal-container">
+    <div class="modal-header">
+      <h3 class="modal-title" id="modal-title">Professional Dashboard</h3>
+      <button class="modal-close" id="close-professional-modal">
+        <i class="fas fa-times"></i>
+      </button>
+    </div>
+    <div class="modal-content" id="professional-modal-content">
+      <!-- Dynamic content loaded here -->
+    </div>
+  </div>
+</div>
+
+in this html, what causes to make the whole thing's width thin?
