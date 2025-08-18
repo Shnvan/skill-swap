@@ -1,1 +1,65 @@
-now, in dashboard in my initiated projects, check the active projects. make sure the complete button will work for the accepted status and will be functional same as the backend
+fix all this problem in the console, fix the frontend:
+script.js:763 🚀 Starting comprehensive loadUserProfile...
+script.js:769 🔑 Session token exists: true
+script.js:770 👤 User ID: 38ce49f8-8c66-4c5b-a13d-07c34ff71748
+script.js:7327 ✅ Script.js loaded successfully - All functions initialized
+script.js:240 🔑 Using session-based authentication with x-session-token header
+script.js:451 ✅ Session validation successful
+script.js:462 ⚠️ Session validation failed (attempt 1/5): Session expired or invalid
+validateSession @ script.js:462
+script.js:479 🔄 Attempting session recovery...
+script.js:828 📋 FULL USER DATA: Object
+script.js:3235 🔄 Populating user sidebar with data: Object
+script.js:3247 ✅ Updated avatar circle with initials: IL
+script.js:3254 ✅ Updated sidebar avatar with initials: IL
+script.js:3260 ✅ Updated sidebar full name: Ivan Liao
+script.js:3277 ✅ Updated sidebar skill: reading books
+script.js:3284 ✅ Updated sidebar bio: ako nalng plpease
+script.js:3287 ✅ User sidebar population completed successfully
+script.js:912 ✅ Settings successfully loaded and populated
+script.js:2326 📄 Loading page: dashboard-content.html
+script.js:3502 🔄 Settings page initialization reset
+script.js:2423 🏠 Initializing Professional Dashboard
+script.js:14733 🚀 Initializing Enhanced Professional Dashboard (dynamic load) for user: 38ce49f8-8c66-4c5b-a13d-07c34ff71748
+script.js:12053 🌐 Making API request to: /users/me
+script.js:12053 🌐 Making API request to: /ratings/pending
+script.js:12053 🌐 Making API request to: /tasks/skill-matches
+script.js:12053 🌐 Making API request to: /users/me/stats
+script.js:12053 🌐 Making API request to: /tasks/my/posted
+script.js:12053 🌐 Making API request to: /tasks/my/accepted
+script.js:12053 🌐 Making API request to: /ratings/leaderboard
+script.js:12053 🌐 Making API request to: /tasks/search/analytics
+script.js:12075 ✅ API response from /users/me: Object
+alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws/tasks/skill-matches:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+script.js:12070 ❌ API request failed: 404 Not Found
+apiRequest @ script.js:12070
+script.js:12078 🔥 API request error for /tasks/skill-matches: Error: API request failed: 404 Not Found
+    at ProfessionalDashboard.apiRequest (script.js:12071:23)
+    at async ProfessionalDashboard.loadSkillMatches (script.js:11941:30)
+    at async Promise.all (index 2)
+    at async ProfessionalDashboard.loadDashboardData (script.js:11004:13)
+apiRequest @ script.js:12078
+script.js:11954 Skill matches endpoint not available (404), hiding alerts: API request failed: 404 Not Found
+loadSkillMatches @ script.js:11954
+script.js:12075 ✅ API response from /ratings/pending: Object
+script.js:12075 ✅ API response from /ratings/leaderboard: Object
+script.js:12075 ✅ API response from /users/me/stats: Object
+script.js:12075 ✅ API response from /tasks/search/analytics: Object
+script.js:12075 ✅ API response from /tasks/my/posted: Object
+script.js:12075 ✅ API response from /tasks/my/accepted: Object
+script.js:12053 🌐 Making API request to: /tasks/my/posted?status=open&limit=50
+script.js:12075 ✅ API response from /tasks/my/posted?status=open&limit=50: Object
+script.js:12053 🌐 Making API request to: /tasks/my/posted?status=accepted&limit=50
+script.js:12075 ✅ API response from /tasks/my/posted?status=accepted&limit=50: Object
+script.js:12053 🌐 Making API request to: /tasks/complete/1e64fa55-aaa8-4cea-a984-b5bbc0f97cb4
+alovnqyphwfh7sgab3xugdxpqm0birbo.lambda-url.ap-northeast-1.on.aws/tasks/complete/1e64fa55-aaa8-4cea-a984-b5bbc0f97cb4:1  Failed to load resource: the server responded with a status of 409 (Conflict)
+script.js:12070 ❌ API request failed: 409 Conflict
+apiRequest @ script.js:12070
+script.js:12078 🔥 API request error for /tasks/complete/1e64fa55-aaa8-4cea-a984-b5bbc0f97cb4: Error: API request failed: 409 Conflict
+    at ProfessionalDashboard.apiRequest (script.js:12071:23)
+    at async ProfessionalDashboard.markTaskCompleted (script.js:12430:13)
+apiRequest @ script.js:12078
+script.js:12437 Error completing task: Error: API request failed: 409 Conflict
+    at ProfessionalDashboard.apiRequest (script.js:12071:23)
+    at async ProfessionalDashboard.markTaskCompleted (script.js:12430:13)
+markTaskCompleted @ script.js:12437

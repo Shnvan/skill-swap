@@ -760,7 +760,7 @@ function showToast(type, title, message) {
 // ========== ENHANCED USER PROFILE FUNCTIONS ==========
 async function loadUserProfile() {
     try {
-        console.log('🚀 Starting comprehensive loadUserProfile...');
+        // Loading user profile...
         
         // Get authentication headers
         const sessionToken = getSessionToken();
@@ -2539,70 +2539,8 @@ if (signupBtn) {
     }
   });
 
-// ========== SKILL MATCHING SYSTEM ==========
-async function loadSkillMatches() {
-  try {
-    const response = await apiRequest('/tasks/skill-matches', {
-      method: 'GET'
-    });
-    
-    if (response.matches && response.matches.length > 0) {
-      displaySkillMatchesSuggestion(response.matches);
-    }
-  } catch (error) {
-    console.log('Skill matches not available:', error.message);
-  }
-}
-
-function displaySkillMatchesSuggestion(matches) {
-  // Only show if we're on the task feed page
-  const taskFeedContainer = document.querySelector('.task-feed-container');
-  if (!taskFeedContainer) return;
-  
-  // Remove existing suggestion if present
-  const existingSuggestion = document.getElementById('skill-matches-suggestion');
-  if (existingSuggestion) {
-    existingSuggestion.remove();
-  }
-  
-  // Create skill matches suggestion banner
-  const suggestionHTML = `
-    <div id="skill-matches-suggestion" class="skill-matches-banner">
-      <div class="skill-matches-content">
-        <h3>🎯 Skill Matches Found!</h3>
-        <p>We found ${matches.length} skill exchange${matches.length > 1 ? 's' : ''} that match your profile.</p>
-        <div class="skill-matches-preview">
-          ${matches.slice(0, 3).map(match => `
-            <div class="skill-match-item">
-              <strong>${match.poster_name}</strong> offers <span class="skill-offer">${match.skill_offered}</span>
-              ${match.mutual_match ? '<span class="mutual-badge">🔄 Mutual Match!</span>' : ''}
-            </div>
-          `).join('')}
-        </div>
-        <button class="view-all-matches-btn" onclick="showAllSkillMatches()">View All Matches</button>
-        <button class="close-suggestion-btn" onclick="closeSkillMatchesSuggestion()">&times;</button>
-      </div>
-    </div>
-  `;
-  
-  // Insert after the search section
-  const searchSection = document.querySelector('.search-section');
-  if (searchSection) {
-    searchSection.insertAdjacentHTML('afterend', suggestionHTML);
-  }
-}
-
-function closeSkillMatchesSuggestion() {
-  const suggestion = document.getElementById('skill-matches-suggestion');
-  if (suggestion) {
-    suggestion.remove();
-  }
-}
-
-function showAllSkillMatches() {
-  // Implementation for showing all skill matches in a modal
-  console.log('Show all skill matches - to be implemented');
-}
+// ========== SKILL MATCHING SYSTEM REMOVED ==========
+// Skill matching functionality has been removed as the backend endpoint is not available
 
 // ========== REAL-TIME FORM VALIDATION ==========
 function addRealTimeValidation() {
@@ -11004,7 +10942,6 @@ class ProfessionalDashboard {
             await Promise.all([
                 this.loadUserProfile(),
                 this.loadPendingRatings(),
-                this.loadSkillMatches(),
                 this.loadUserStats(),
                 this.loadProjectCounts(),
                 this.loadLeaderboardData(),
@@ -11936,27 +11873,6 @@ class ProfessionalDashboard {
         }
     }
 
-    async loadSkillMatches() {
-        try {
-            const response = await this.apiRequest('/tasks/skill-matches');
-            const matchesCount = response.matches?.length || 0;
-            
-            const alert = document.getElementById('skill-matches-alert');
-            const countEl = document.getElementById('matches-count');
-            
-            if (matchesCount > 0) {
-                if (alert) alert.style.display = 'flex';
-                if (countEl) countEl.textContent = matchesCount;
-            } else {
-                if (alert) alert.style.display = 'none';
-            }
-        } catch (error) {
-            console.warn('Skill matches endpoint not available (404), hiding alerts:', error.message);
-            // Hide skill matches alert if endpoint is not available
-            const alert = document.getElementById('skill-matches-alert');
-            if (alert) alert.style.display = 'none';
-        }
-    }
 
     async loadUserStats() {
         try {
@@ -11979,7 +11895,7 @@ class ProfessionalDashboard {
                 this.apiRequest('/tasks/my/accepted')
             ]);
 
-            const activePosted = postedTasks.tasks?.filter(t => t.status === 'posted' || t.status === 'accepted').length || 0;
+            const activePosted = postedTasks.tasks?.filter(t => t.status === 'open' || t.status === 'accepted').length || 0;
             const completedPosted = postedTasks.tasks?.filter(t => t.status === 'completed').length || 0;
             const activeAccepted = acceptedTasks.tasks?.filter(t => t.status === 'accepted').length || 0;
             const completedAccepted = acceptedTasks.tasks?.filter(t => t.status === 'completed').length || 0;
@@ -11988,6 +11904,14 @@ class ProfessionalDashboard {
             this.updateElement('completed-posted-count', completedPosted);
             this.updateElement('active-accepted-count', activeAccepted);
             this.updateElement('completed-accepted-count', completedAccepted);
+            
+            // Update project administration count to show total managed tasks
+            const totalManagedTasks = (postedTasks.tasks?.length || 0);
+            const projectAdminCard = document.querySelector('#project-administration .project-count');
+            if (projectAdminCard && projectAdminCard.textContent === 'Manage') {
+                // Only update if it's the default "Manage" text, preserve custom text otherwise
+                projectAdminCard.textContent = totalManagedTasks;
+            }
             
             // Update preview counts after loading project data
             this.updatePreviewCounts();
@@ -12064,7 +11988,6 @@ class ProfessionalDashboard {
             }
 
             const data = await response.json();
-            console.log(`✅ API response from ${endpoint}:`, data);
             return data;
         } catch (error) {
             console.error(`🔥 API request error for ${endpoint}:`, error);
@@ -12427,7 +12350,20 @@ class ProfessionalDashboard {
             
         } catch (error) {
             console.error('Error completing task:', error);
-            showToast('error', 'Error', 'Failed to complete task. Please try again.');
+            
+            // Handle specific error codes
+            let errorMessage = 'Failed to complete task. Please try again.';
+            if (error.message?.includes('409')) {
+                errorMessage = 'This task has already been completed or is in an invalid state for completion.';
+            } else if (error.message?.includes('403')) {
+                errorMessage = 'You do not have permission to complete this task.';
+            } else if (error.message?.includes('404')) {
+                errorMessage = 'Task not found. It may have been deleted.';
+            } else if (error.message?.includes('400')) {
+                errorMessage = 'Invalid request. Please check the task status.';
+            }
+            
+            showToast('error', 'Completion Failed', errorMessage);
         }
     }
 
@@ -12452,7 +12388,6 @@ class ProfessionalDashboard {
 
 
     async refreshDashboard() {
-        console.log('🔄 Refreshing professional dashboard...');
         await this.loadDashboardData();
         showToast('success', 'Updated', 'Dashboard data refreshed');
     }
@@ -12467,7 +12402,16 @@ class ProfessionalDashboard {
     }
 
     viewTaskRatings(taskId) {
-        showToast('info', 'Feature', `Viewing ratings for task ${taskId} - feature coming soon`);
+        showToast('info', 'Navigation', 'Opening ratings page...');
+        this.closeProfessionalModal();
+        
+        // Navigate to ratings page
+        const ratingsPage = document.querySelector('[data-page="ratings.html"]');
+        if (ratingsPage) {
+            ratingsPage.click();
+        } else {
+            showToast('error', 'Error', 'Ratings page not found');
+        }
     }
 
     downloadCertificate(taskId) {
